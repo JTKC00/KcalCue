@@ -306,7 +306,6 @@ export const DISH_IDENTITIES: readonly DishIdentity[] = [
   dish({
     id: "shrimp-wonton-noodle-soup",
     familyId: "wonton-noodle-soup",
-    nutritionCanonicalName: "noodle-soup",
     traditional: ["鮮蝦雲吞麵", "鮮蝦餛飩麵", "鮮蝦雲吞湯麵", "鮮蝦餛飩湯麵"],
     simplified: ["鲜虾云吞面", "鲜虾馄饨面", "鲜虾云吞汤面", "鲜虾馄饨汤面"],
     english: ["shrimp wonton noodles", "shrimp wonton noodle soup"],
@@ -501,7 +500,6 @@ export const DISH_IDENTITIES: readonly DishIdentity[] = [
   dish({
     id: "wonton-noodle-soup",
     familyId: "wonton-noodle-soup",
-    nutritionCanonicalName: "noodle-soup",
     traditional: ["雲吞麵", "餛飩麵", "雲吞湯麵", "餛飩湯麵"],
     simplified: ["云吞面", "馄饨面", "云吞汤面", "馄饨汤面"],
     english: ["wonton noodles", "wonton noodle soup", "wonton mein"],

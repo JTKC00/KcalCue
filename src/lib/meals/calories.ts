@@ -2,7 +2,12 @@ import { z } from "zod";
 import type { EditableFoodItem } from "@/lib/domain/editable-meal";
 import { NutritionService } from "@/lib/nutrition/service";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
-import { mealShowsTotal, roundRange } from "@/lib/nutrition/calculation";
+import {
+  hasUnknownConfirmedPortion,
+  mealReferenceEligibility,
+  mealShowsTotal,
+  roundRange,
+} from "@/lib/nutrition/calculation";
 import type { NutrientRange } from "@/lib/nutrition/types";
 
 export const MAX_MANUAL_KCAL = 20_000;
@@ -74,20 +79,20 @@ export function mealCalories(meal: CalorieMeal): MealCalorieSummary {
       source: "user", coverage: "complete", invalidCorrection: false,
     };
   }
-  // A known subtotal is not a whole-meal estimate when any person's serving
-  // is unknown, even if reference coverage would otherwise clear the threshold.
-  if (meal.items.some(item => item.portionMin === null || item.portionMax === null))
+  // A known subtotal is not a whole-meal estimate when any person's confirmed
+  // serving is unknown, even if reference coverage would otherwise clear the threshold.
+  if (hasUnknownConfirmedPortion(meal.items)) {
     return { ...unknown, coverage: "insufficient" };
+  }
   const reference = new NutritionService(new LocalNutritionProvider()).calculateMeal(meal.items);
-  const range = reference.totals.calories;
-  if (!reference.includedCount || !Number.isFinite(range.min) || !Number.isFinite(range.max)) return unknown;
-  // A sum of one known item is not a final whole-meal estimate when coverage
-  // is below the same threshold used by the result screen.
-  if (!mealShowsTotal(reference.coverage)) return { ...unknown, coverage: "insufficient" };
+  const coverage = mealReferenceEligibility(reference);
+  if (!mealShowsTotal(coverage)) {
+    return { ...unknown, coverage };
+  }
   return {
-    range: { ...range },
+    range: { ...reference.totals.calories },
     source: "reference",
-    coverage: reference.includedCount === reference.totalCount ? "complete" : "partial",
+    coverage,
     invalidCorrection: false,
   };
 }

@@ -114,10 +114,11 @@ describe("curated dish identities", () => {
     expect(clash.identity.qualifiers).toContain("ambiguous");
   });
 
-  it("still calculates shrimp wonton noodles with the existing soup profile", () => {
+  it("calculates shrimp wonton noodles with its USDA recipe template", () => {
     const match = provider.resolve(food("鮮蝦雲吞麵", "鮮蝦雲吞麵"));
     expect(match.includedInTotal).toBe(true);
-    expect(match.profile?.id).toBe("noodle-soup");
+    expect(match.profile?.id).toBe("template:shrimp-wonton-noodle-soup");
+    expect(match.profile?.composite).toBe(true);
     expect(match.identity.dishId).toBe("shrimp-wonton-noodle-soup");
     expect(match.identity.familyId).toBe("wonton-noodle-soup");
     expect(match.identity.hasNutritionProfile).toBe(true);

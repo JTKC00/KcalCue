@@ -8,7 +8,12 @@ import type { EditableFoodItem } from "@/lib/domain/editable-meal";
 import { analysisProvenanceMetadataSchema, type AnalysisProvenance } from "@/lib/domain/analysis-provenance";
 import { NutritionService } from "@/lib/nutrition/service";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
-import { classifyMealCoverage, roundRange } from "@/lib/nutrition/calculation";
+import {
+  classifyMealCoverage,
+  mealReferenceEligibility,
+  mealShowsTotal,
+  roundRange,
+} from "@/lib/nutrition/calculation";
 import { calorieCorrectionInputSchema, type MealCalorieCorrection } from "./calories";
 import { journalNoteInputSchema } from "./journal-note";
 export type { MealCalorieCorrection } from "./calories";
@@ -147,7 +152,7 @@ export function dayNutrition(records: MealRecord[]) {
   const perMeal = records
     .filter((r) => r.mode !== "demo")
     .map((r) => service.calculateMeal(r.items));
-  const foods = perMeal.flatMap((meal) => meal.foods);
+  const foods = perMeal.flatMap((calculated) => calculated.foods);
   const totals = {
     calories: { min: 0, max: 0 },
     protein: { min: 0, max: 0 },
@@ -156,14 +161,18 @@ export function dayNutrition(records: MealRecord[]) {
   };
   let includedCount = 0;
   let confirmedCount = 0;
-  for (const meal of perMeal) {
-    includedCount += meal.includedCount;
-    confirmedCount += meal.foods.filter((item) => item.food.suspectedDuplicateMilk !== true).length;
-    if (meal.includedCount === 0) continue;
-    const calories = roundRange(meal.totals.calories, 5);
-    const protein = roundRange(meal.totals.protein, 1);
-    const carbs = roundRange(meal.totals.carbs, 1);
-    const fat = roundRange(meal.totals.fat, 1);
+  for (const calculated of perMeal) {
+    confirmedCount += calculated.foods.filter(
+      (item) => item.food.suspectedDuplicateMilk !== true,
+    ).length;
+    if (!mealShowsTotal(mealReferenceEligibility(calculated))) {
+      continue;
+    }
+    includedCount += calculated.includedCount;
+    const calories = roundRange(calculated.totals.calories, 5);
+    const protein = roundRange(calculated.totals.protein, 1);
+    const carbs = roundRange(calculated.totals.carbs, 1);
+    const fat = roundRange(calculated.totals.fat, 1);
     totals.calories.min += calories.min;
     totals.calories.max += calories.max;
     totals.protein.min += protein.min;

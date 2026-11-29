@@ -77,12 +77,14 @@ export interface NutrientRange {
   max: number;
 }
 
-export interface NutrientRangePer100g {
+export interface NutrientRangeSet {
   calories: NutrientRange;
   protein: NutrientRange;
   carbs: NutrientRange;
   fat: NutrientRange;
 }
+
+export type NutrientRangePer100g = NutrientRangeSet;
 
 export interface NutritionSource {
   provider: NutritionProviderId;
@@ -101,6 +103,8 @@ export interface NutritionProfile {
   aliases: string[];
   composite: boolean;
   nutrientsPer100g: NutrientRangePer100g;
+  /** Precomputed whole-serving nutrient bounds for discrete recipe units such as bowl/piece. */
+  nutrientsPerUnit?: Partial<Record<PortionUnit, NutrientRangeSet>>;
   gramsPerUnit: Partial<Record<PortionUnit, number>>;
   source: NutritionSource;
   dataNotice: string;

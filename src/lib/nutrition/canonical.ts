@@ -110,7 +110,7 @@ const IDENTITY_RULES: TermRule[] = [
   { keys: ["donburi", "丼飯", "丼"], canonicalName: "donburi", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
   { keys: ["bibimbap", "石鍋拌飯", "拌飯"], canonicalName: "bibimbap", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
   { keys: ["chow mein", "lo mein", "fried noodles", "stir-fried noodles", "stir fried noodles", "fried udon", "stir-fried udon", "stir fried udon", "yaki udon", "yakiudon", "炒麵", "撈麵", "炒烏冬", "乾炒烏冬", "干炒烏冬"], canonicalName: "fried-noodles", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
-  { keys: ["wonton noodles", "wonton noodle soup", "wonton mein", "雲吞麵", "餛飩麵"], canonicalName: "noodle-soup", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
+  { keys: ["wonton noodles", "wonton noodle soup", "wonton mein", "雲吞麵", "餛飩麵"], canonicalName: "wonton-noodle-soup", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
   { keys: ["noodle soup", "soup noodles", "noodles in soup", "noodles in broth", "湯麵", "清湯麵"], canonicalName: "noodle-soup", category: "mixed", kind: "dish_class", qualifiers: ["composite"] },
   { keys: ["rice noodle roll", "rice rolls", "cheung fun", "腸粉"], canonicalName: "rice-noodle-roll", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
   { keys: ["century egg pork congee", "pork congee", "皮蛋瘦肉粥"], canonicalName: "congee", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
@@ -197,6 +197,8 @@ const IDENTITY_RULES: TermRule[] = [
     keys: [
       "clear mushroom soup",
       "mushroom broth",
+      "clear chicken soup",
+      "clear chicken broth",
       "clear soup",
       "clear broth",
       "chicken broth",
@@ -213,7 +215,8 @@ const IDENTITY_RULES: TermRule[] = [
     ],
     canonicalName: "clear-soup",
     category: "vegetable",
-    kind: "specific_food",
+    kind: "dish_class",
+    qualifiers: ["composite"],
   },
   { keys: ["cooked mushrooms", "mushrooms", "mushroom", "shiitake", "菇類", "蘑菇", "冬菇", "鮮菇", "雜菇", "金針菇"], canonicalName: "mushrooms", category: "vegetable", kind: "specific_food" },
   { keys: ["cooked cabbage", "cabbage", "椰菜", "包菜", "高麗菜", "捲心菜"], canonicalName: "cabbage", category: "vegetable", kind: "specific_food" },
@@ -442,6 +445,8 @@ const COMPOSITE_CANONICALS = new Set([
   "bibimbap",
   "fried-noodles",
   "noodle-soup",
+  "wonton-noodle-soup",
+  "shrimp-wonton-noodle-soup",
   "rice-noodle-roll",
   "congee",
   "milk-tea",
@@ -468,6 +473,7 @@ const COMPOSITE_CANONICALS = new Set([
   "creamy-salad",
   "dressed-salad",
   "cream-macaroni",
+  "clear-soup",
 ]);
 
 const SIMPLE_RICE_MODIFIERS = [
@@ -688,6 +694,8 @@ function familyOf(canonicalName: string): IdentityFamily {
     case "bibimbap":
     case "fried-noodles":
     case "noodle-soup":
+    case "wonton-noodle-soup":
+    case "shrimp-wonton-noodle-soup":
     case "rice-noodle-roll":
     case "rice-dish":
     case "noodle-dish":
@@ -1171,7 +1179,12 @@ const SOUP_NOODLE_DISH_IDS = new Set([
   "ramen",
   "macaroni-soup-breakfast",
 ]);
-const SOUP_NOODLE_CANONICALS = new Set(["ramen", "noodle-soup"]);
+const SOUP_NOODLE_CANONICALS = new Set([
+  "ramen",
+  "noodle-soup",
+  "wonton-noodle-soup",
+  "shrimp-wonton-noodle-soup",
+]);
 const RICH_BROTH_NOODLE_CONTRADICTION_RE =
   /咖喱|咖哩|喇沙|叻沙|忌廉|白汁|(?:^|\s)(?:curry|laksa|cream|creamy|carbonara)(?:$|\s)/;
 const GENERIC_DISH_UMBRELLA_CANONICALS = new Set([
@@ -1181,6 +1194,7 @@ const GENERIC_DISH_UMBRELLA_CANONICALS = new Set([
   "congee",
   "sandwich",
   "siu-mei-rice",
+  "clear-soup",
 ]);
 const CONTAINER_BLOCKER_DISH_IDS = new Set(["cha-chaan-teng-set", "hotpot"]);
 const LEMON_TEA_NAME_RE = /檸茶|柠茶|檸檬茶|柠檬茶|(?:^|\s)lemon\s+tea(?:$|\s)/;
@@ -1193,6 +1207,10 @@ const DEEP_FRIED_OR_BATTERED_CUE_RE =
   /油炸|炸|脆漿|脆浆|裹粉|吉列|天婦羅|天妇罗|(?:^|\s)(?:deep\s+fried|battered|breaded|katsu|tempura)(?:$|\s)|(?:^|\s)fried\s+(?:[a-z]+\s+)?fish(?:$|\s)/;
 const NON_CLEAR_BROTH_CUE_RE =
   /拉麵|拉面|豚骨|火鍋|火锅|麻辣|沙嗲|忌廉|濃湯|浓汤|羅宋|罗宋|(?:^|\s)(?:ramen|tonkotsu|hotpot|hot\s+pot|cream|creamy|chowder|bisque|borscht)(?:$|\s)/;
+const CLEAR_SOUP_NON_BROTH_DISH_RE =
+  /麵|面|粉|米線|米线|烏冬|乌冬|通粉|意粉|飯|饭|粥|雲吞|云吞|餛飩|馄饨|餃子|饺子|水餃|水饺|排骨|牛腩|豬骨|猪骨|魚湯|鱼汤|酸辣|冬蔭功|冬阴功|(?:^|\s)(?:noodles?|vermicelli|pasta|macaroni|udon|ho\s+fun|rice|congee|porridge|wonton|dumplings?|tom\s+yum|hot\s+and\s+sour)(?:$|\s)/;
+const CLEAR_SOUP_COMPONENT_ONLY_RE =
+  /(?:湯底|汤底|湯粉|汤粉|味粉)$|(?:^|\s)(?:base|soup\s+base|powder|seasoning)$/;
 const RICE_PLATE_CONTRADICTION_RE =
   /咖喱|咖哩|炒飯|炒饭|焗|燴|烩|煲仔|泡飯|泡饭|湯飯|汤饭|意大利飯|意大利饭|(?:^|\s)(?:curry|fried\s+rice|baked(?:\s+[a-z]+)*\s+rice|braised\s+rice|claypot|clay\s+pot|risotto)(?:$|\s)/;
 
@@ -1279,10 +1297,17 @@ function collectIdentityHits(text: string, food: FoodEstimate): IdentityHit[] {
   const blockSweetLemonTea = isUnsweetenedLemonTea(food);
   const friedFish = hasFriedBatteredFishEvidence(food);
   const processedFish = PROCESSED_FISH_PRODUCT_RE.test(dishNames);
-  const blockClearSoup = NON_CLEAR_BROTH_CUE_RE.test(text);
+  const blockClearSoup =
+    NON_CLEAR_BROTH_CUE_RE.test(text) ||
+    CLEAR_SOUP_NON_BROTH_DISH_RE.test(dishNames) ||
+    CLEAR_SOUP_COMPONENT_ONLY_RE.test(dishNames);
 
   for (const rule of IDENTITY_RULES) {
-    if (blockWholeDishes && (rule.kind === "named_dish" || rule.kind === "dish_class")) continue;
+    if (
+      blockWholeDishes &&
+      rule.canonicalName !== "clear-soup" &&
+      (rule.kind === "named_dish" || rule.kind === "dish_class")
+    ) continue;
     if (blockSoupNoodles && SOUP_NOODLE_CANONICALS.has(rule.canonicalName)) continue;
     if (rule.canonicalName === "milk" && blockDairyMilk) continue;
     if (rule.canonicalName === "cucumber" && blockCucumber) continue;

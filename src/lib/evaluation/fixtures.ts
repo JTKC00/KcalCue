@@ -368,9 +368,9 @@ export const representativeEvaluationCases: EvaluationCase[] = [
   },
   {
     id: "wonton-noodles",
-    description: "wonton noodles use the soup noodle composite profile",
+    description: "wonton noodles use the USDA wonton noodle template profile",
     foods: [food("雲吞麵", "wonton noodles", { identityLevel: "dish" })],
-    expectedCanonicalNames: ["noodle-soup"],
+    expectedCanonicalNames: ["wonton-noodle-soup"],
     expectedIncluded: [true],
     expectedMatchTypes: ["exact_canonical"],
     expectedCoverage: "complete",
