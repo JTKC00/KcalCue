@@ -72,6 +72,15 @@
         "blockedDishes": 0
       },
       {
+        "id": "wonton-noodle-soup",
+        "title": "雲吞麵",
+        "selectionReason": "附錄 A 的港式雲吞麵（含鮮蝦雲吞麵），改以 USDA SR Legacy 原料模板計算以提供透明來源並收窄不合理熱量範圍。",
+        "benchmarkDishes": 1,
+        "completeBenchmarkDishes": 1,
+        "followUpDishes": 0,
+        "blockedDishes": 0
+      },
+      {
         "id": "dim-sum",
         "title": "點心",
         "selectionReason": "附錄 A 有 7 道，與茶餐廳麵並列第二。點心是高頻港式食物。",
@@ -279,12 +288,12 @@
         "familyId": "rice-plate",
         "familyTitle": "碟頭飯／碗頭飯",
         "inBenchmark": true,
-        "rangeRatio": 2.1427,
+        "rangeRatio": 1.8034,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 107.2,
-          "max": 229.7
+          "min": 122.1,
+          "max": 220.2
         },
         "servingCalories": {
           "min": 439.7,
@@ -352,12 +361,12 @@
         "familyId": "rice-plate",
         "familyTitle": "碟頭飯／碗頭飯",
         "inBenchmark": true,
-        "rangeRatio": 1.3166,
+        "rangeRatio": 1.1681,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 141.5,
-          "max": 186.3
+          "min": 151.7,
+          "max": 177.2
         },
         "servingCalories": {
           "min": 558.9,
@@ -423,12 +432,12 @@
         "familyId": "rice-plate",
         "familyTitle": "碟頭飯／碗頭飯",
         "inBenchmark": true,
-        "rangeRatio": 1.3732,
+        "rangeRatio": 1.1867,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 137.2,
-          "max": 188.4
+          "min": 149.4,
+          "max": 177.3
         },
         "servingCalories": {
           "min": 548.7,
@@ -494,12 +503,12 @@
         "familyId": "rice-plate",
         "familyTitle": "碟頭飯／碗頭飯",
         "inBenchmark": true,
-        "rangeRatio": 1.3281,
+        "rangeRatio": 1.1296,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 121.3,
-          "max": 161.1
+          "min": 132.7,
+          "max": 149.9
         },
         "servingCalories": {
           "min": 497.3,
@@ -565,12 +574,12 @@
         "familyId": "rice-plate",
         "familyTitle": "碟頭飯／碗頭飯",
         "inBenchmark": true,
-        "rangeRatio": 1.4224,
+        "rangeRatio": 1.2685,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 144.4,
-          "max": 205.4
+          "min": 155.3,
+          "max": 197
         },
         "servingCalories": {
           "min": 556.1,
@@ -636,12 +645,12 @@
         "familyId": "rice-plate",
         "familyTitle": "碟頭飯／碗頭飯",
         "inBenchmark": true,
-        "rangeRatio": 1.3459,
+        "rangeRatio": 1.157,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 122,
-          "max": 164.2
+          "min": 133.1,
+          "max": 154
         },
         "servingCalories": {
           "min": 494,
@@ -707,12 +716,12 @@
         "familyId": "rice-plate",
         "familyTitle": "碟頭飯／碗頭飯",
         "inBenchmark": true,
-        "rangeRatio": 1.3224,
+        "rangeRatio": 1.1581,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 137.1,
-          "max": 181.3
+          "min": 148,
+          "max": 171.4
         },
         "servingCalories": {
           "min": 541.6,
@@ -768,7 +777,7 @@
           "sourceId": "fdc:167668",
           "sourceName": "Restaurant, Chinese, fried rice, without meat",
           "kcalPer100g": 174,
-          "insideRange": true,
+          "insideRange": false,
           "note": "美國中餐館無肉炒飯，只核對以飯為主的碟的數量級。"
         }
       },
@@ -778,12 +787,12 @@
         "familyId": "rice-plate",
         "familyTitle": "碟頭飯／碗頭飯",
         "inBenchmark": true,
-        "rangeRatio": 1.3989,
+        "rangeRatio": 1.2187,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 139.9,
-          "max": 195.7
+          "min": 151.8,
+          "max": 185
         },
         "servingCalories": {
           "min": 587.6,
@@ -849,12 +858,12 @@
         "familyId": "rice-plate",
         "familyTitle": "碟頭飯／碗頭飯",
         "inBenchmark": true,
-        "rangeRatio": 1.373,
+        "rangeRatio": 1.1776,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 141,
-          "max": 193.6
+          "min": 154.3,
+          "max": 181.7
         },
         "servingCalories": {
           "min": 599.2,
@@ -920,12 +929,12 @@
         "familyId": "rice-plate",
         "familyTitle": "碟頭飯／碗頭飯",
         "inBenchmark": false,
-        "rangeRatio": 1.6797,
+        "rangeRatio": 1.4202,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 115.2,
-          "max": 193.5
+          "min": 126.6,
+          "max": 179.8
         },
         "servingCalories": {
           "min": 466.5,
@@ -1003,12 +1012,12 @@
         "familyId": "rice-plate",
         "familyTitle": "碟頭飯／碗頭飯",
         "inBenchmark": true,
-        "rangeRatio": 1.36,
+        "rangeRatio": 1.1351,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 128.9,
-          "max": 175.3
+          "min": 142.9,
+          "max": 162.2
         },
         "servingCalories": {
           "min": 464.1,
@@ -1054,7 +1063,7 @@
           "sourceId": "fdc:167668",
           "sourceName": "Restaurant, Chinese, fried rice, without meat",
           "kcalPer100g": 174,
-          "insideRange": true,
+          "insideRange": false,
           "note": "美國中餐館無肉炒飯，只核對以飯為主的碟的數量級。"
         }
       },
@@ -1064,12 +1073,12 @@
         "familyId": "rice-plate",
         "familyTitle": "碟頭飯／碗頭飯",
         "inBenchmark": true,
-        "rangeRatio": 1.3802,
+        "rangeRatio": 1.2451,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 129.4,
-          "max": 178.6
+          "min": 137.9,
+          "max": 171.7
         },
         "servingCalories": {
           "min": 530.7,
@@ -1125,7 +1134,7 @@
           "sourceId": "fdc:167668",
           "sourceName": "Restaurant, Chinese, fried rice, without meat",
           "kcalPer100g": 174,
-          "insideRange": true,
+          "insideRange": false,
           "note": "美國中餐館無肉炒飯，只核對以飯為主的碟的數量級。"
         }
       },
@@ -1135,12 +1144,12 @@
         "familyId": "rice-plate",
         "familyTitle": "碟頭飯／碗頭飯",
         "inBenchmark": true,
-        "rangeRatio": 1.3956,
+        "rangeRatio": 1.1905,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 139.8,
-          "max": 195.1
+          "min": 153.3,
+          "max": 182.5
         },
         "servingCalories": {
           "min": 440.3,
@@ -1206,12 +1215,12 @@
         "familyId": "rice-plate",
         "familyTitle": "碟頭飯／碗頭飯",
         "inBenchmark": true,
-        "rangeRatio": 1.3932,
+        "rangeRatio": 1.2395,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 154.9,
-          "max": 215.8
+          "min": 167,
+          "max": 207
         },
         "servingCalories": {
           "min": 604,
@@ -1277,12 +1286,12 @@
         "familyId": "rice-plate",
         "familyTitle": "碟頭飯／碗頭飯",
         "inBenchmark": true,
-        "rangeRatio": 1.5306,
+        "rangeRatio": 1.3695,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 108,
-          "max": 165.3
+          "min": 115.3,
+          "max": 157.9
         },
         "servingCalories": {
           "min": 448.1,
@@ -1368,12 +1377,12 @@
         "familyId": "rice-plate",
         "familyTitle": "碟頭飯／碗頭飯",
         "inBenchmark": true,
-        "rangeRatio": 1.3678,
+        "rangeRatio": 1.1722,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 138.4,
-          "max": 189.3
+          "min": 151.6,
+          "max": 177.7
         },
         "servingCalories": {
           "min": 601.9,
@@ -1449,12 +1458,12 @@
         "familyId": "rice-plate",
         "familyTitle": "碟頭飯／碗頭飯",
         "inBenchmark": true,
-        "rangeRatio": 1.3772,
+        "rangeRatio": 1.2049,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 135.2,
-          "max": 186.2
+          "min": 147.4,
+          "max": 177.6
         },
         "servingCalories": {
           "min": 527.2,
@@ -1520,12 +1529,12 @@
         "familyId": "cha-chaan-teng-noodles",
         "familyTitle": "茶餐廳麵",
         "inBenchmark": true,
-        "rangeRatio": 1.6063,
+        "rangeRatio": 1.7927,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 38.1,
-          "max": 61.2
+          "min": 35.7,
+          "max": 64
         },
         "servingCalories": {
           "min": 236,
@@ -1591,12 +1600,12 @@
         "familyId": "cha-chaan-teng-noodles",
         "familyTitle": "茶餐廳麵",
         "inBenchmark": true,
-        "rangeRatio": 2.5769,
+        "rangeRatio": 2.5092,
         "needsFollowUp": true,
         "complete": true,
         "caloriesPer100g": {
-          "min": 46.8,
-          "max": 120.6
+          "min": 48.7,
+          "max": 122.2
         },
         "servingCalories": {
           "min": 285.2,
@@ -1663,12 +1672,12 @@
         "familyId": "cha-chaan-teng-noodles",
         "familyTitle": "茶餐廳麵",
         "inBenchmark": true,
-        "rangeRatio": 1.6144,
+        "rangeRatio": 1.6848,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 68.2,
-          "max": 110.1
+          "min": 66,
+          "max": 111.2
         },
         "servingCalories": {
           "min": 429.8,
@@ -1734,12 +1743,12 @@
         "familyId": "cha-chaan-teng-noodles",
         "familyTitle": "茶餐廳麵",
         "inBenchmark": true,
-        "rangeRatio": 1.6579,
+        "rangeRatio": 1.6867,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 68.1,
-          "max": 112.9
+          "min": 66.7,
+          "max": 112.5
         },
         "servingCalories": {
           "min": 422.4,
@@ -1815,12 +1824,12 @@
         "familyId": "cha-chaan-teng-noodles",
         "familyTitle": "茶餐廳麵",
         "inBenchmark": true,
-        "rangeRatio": 1.7039,
+        "rangeRatio": 1.7849,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 64.5,
-          "max": 109.9
+          "min": 62.3,
+          "max": 111.2
         },
         "servingCalories": {
           "min": 409.4,
@@ -1896,12 +1905,12 @@
         "familyId": "cha-chaan-teng-noodles",
         "familyTitle": "茶餐廳麵",
         "inBenchmark": true,
-        "rangeRatio": 1.6727,
+        "rangeRatio": 1.8634,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 33.3,
-          "max": 55.7
+          "min": 32.2,
+          "max": 60
         },
         "servingCalories": {
           "min": 203,
@@ -1967,12 +1976,12 @@
         "familyId": "cha-chaan-teng-noodles",
         "familyTitle": "茶餐廳麵",
         "inBenchmark": true,
-        "rangeRatio": 1.6936,
+        "rangeRatio": 1.8626,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 35.9,
-          "max": 60.8
+          "min": 34.2,
+          "max": 63.7
         },
         "servingCalories": {
           "min": 212,
@@ -2033,17 +2042,219 @@
         }
       },
       {
+        "dishId": "wonton-noodle-soup",
+        "displayName": "雲吞麵",
+        "familyId": "wonton-noodle-soup",
+        "familyTitle": "雲吞麵",
+        "inBenchmark": false,
+        "rangeRatio": 1.606,
+        "needsFollowUp": false,
+        "complete": true,
+        "caloriesPer100g": {
+          "min": 63.2,
+          "max": 101.5
+        },
+        "servingCalories": {
+          "min": 367.5,
+          "max": 604
+        },
+        "feasibleGrams": {
+          "min": 500,
+          "max": 640
+        },
+        "components": [
+          {
+            "label": "熟蛋麵",
+            "sourceIds": [
+              "fdc:169732"
+            ],
+            "grams": {
+              "min": 130,
+              "max": 180
+            }
+          },
+          {
+            "label": "雞湯",
+            "sourceIds": [
+              "fdc:174536"
+            ],
+            "grams": {
+              "min": 250,
+              "max": 350
+            }
+          },
+          {
+            "label": "雲吞皮",
+            "sourceIds": [
+              "fdc:172802"
+            ],
+            "grams": {
+              "min": 25,
+              "max": 42
+            }
+          },
+          {
+            "label": "熟蝦",
+            "sourceIds": [
+              "fdc:175180"
+            ],
+            "grams": {
+              "min": 35,
+              "max": 65
+            }
+          },
+          {
+            "label": "熟豬絞肉",
+            "sourceIds": [
+              "fdc:167903"
+            ],
+            "grams": {
+              "min": 15,
+              "max": 35
+            }
+          },
+          {
+            "label": "食油",
+            "sourceIds": [
+              "fdc:171411"
+            ],
+            "grams": {
+              "min": 2,
+              "max": 5
+            }
+          },
+          {
+            "label": "熟白菜仔",
+            "sourceIds": [
+              "fdc:168517"
+            ],
+            "grams": {
+              "min": 15,
+              "max": 35
+            }
+          }
+        ],
+        "sanity": {
+          "sourceId": "fdc:168083",
+          "sourceName": "Restaurant, Chinese, chicken chow mein",
+          "kcalPer100g": 85,
+          "insideRange": true,
+          "note": "美國中餐館雞炒麵（85 kcal／100 g）核對有麵有肉的數量級。"
+        }
+      },
+      {
+        "dishId": "shrimp-wonton-noodle-soup",
+        "displayName": "鮮蝦雲吞麵",
+        "familyId": "wonton-noodle-soup",
+        "familyTitle": "雲吞麵",
+        "inBenchmark": true,
+        "rangeRatio": 1.5876,
+        "needsFollowUp": false,
+        "complete": true,
+        "caloriesPer100g": {
+          "min": 61.1,
+          "max": 97
+        },
+        "servingCalories": {
+          "min": 356.4,
+          "max": 575.5
+        },
+        "feasibleGrams": {
+          "min": 500,
+          "max": 640
+        },
+        "components": [
+          {
+            "label": "熟蛋麵",
+            "sourceIds": [
+              "fdc:169732"
+            ],
+            "grams": {
+              "min": 130,
+              "max": 180
+            }
+          },
+          {
+            "label": "雞湯",
+            "sourceIds": [
+              "fdc:174536"
+            ],
+            "grams": {
+              "min": 250,
+              "max": 350
+            }
+          },
+          {
+            "label": "雲吞皮",
+            "sourceIds": [
+              "fdc:172802"
+            ],
+            "grams": {
+              "min": 25,
+              "max": 42
+            }
+          },
+          {
+            "label": "熟蝦",
+            "sourceIds": [
+              "fdc:175180"
+            ],
+            "grams": {
+              "min": 45,
+              "max": 75
+            }
+          },
+          {
+            "label": "熟豬絞肉",
+            "sourceIds": [
+              "fdc:167903"
+            ],
+            "grams": {
+              "min": 8,
+              "max": 22
+            }
+          },
+          {
+            "label": "食油",
+            "sourceIds": [
+              "fdc:171411"
+            ],
+            "grams": {
+              "min": 2,
+              "max": 5
+            }
+          },
+          {
+            "label": "熟白菜仔",
+            "sourceIds": [
+              "fdc:168517"
+            ],
+            "grams": {
+              "min": 15,
+              "max": 35
+            }
+          }
+        ],
+        "sanity": {
+          "sourceId": "fdc:168083",
+          "sourceName": "Restaurant, Chinese, chicken chow mein",
+          "kcalPer100g": 85,
+          "insideRange": true,
+          "note": "美國中餐館雞炒麵（85 kcal／100 g）核對有麵有肉的數量級。"
+        }
+      },
+      {
         "dishId": "char-siu-bao",
         "displayName": "叉燒包",
         "familyId": "dim-sum",
         "familyTitle": "點心",
         "inBenchmark": true,
-        "rangeRatio": 1.36,
+        "rangeRatio": 1.0201,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 260,
-          "max": 353.6
+          "min": 303.3,
+          "max": 309.4
         },
         "servingCalories": {
           "min": 227.5,
@@ -2089,7 +2300,7 @@
           "sourceId": "fdc:172793",
           "sourceName": "Rolls, dinner, plain, commercially prepared",
           "kcalPer100g": 310,
-          "insideRange": true,
+          "insideRange": false,
           "note": "市售餐包是皮包絡的對照，叉燒包還有肉餡。"
         }
       },
@@ -2099,12 +2310,12 @@
         "familyId": "dim-sum",
         "familyTitle": "點心",
         "inBenchmark": true,
-        "rangeRatio": 1.6286,
+        "rangeRatio": 1.4921,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 185,
-          "max": 301.3
+          "min": 195.7,
+          "max": 292
         },
         "servingCalories": {
           "min": 140.6,
@@ -2150,12 +2361,12 @@
         "familyId": "dim-sum",
         "familyTitle": "點心",
         "inBenchmark": true,
-        "rangeRatio": 1.489,
+        "rangeRatio": 1.2504,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 104.9,
-          "max": 156.2
+          "min": 117,
+          "max": 146.3
         },
         "servingCalories": {
           "min": 194,
@@ -2221,12 +2432,12 @@
         "familyId": "dim-sum",
         "familyTitle": "點心",
         "inBenchmark": true,
-        "rangeRatio": 1.5007,
+        "rangeRatio": 1.1643,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 207.1,
-          "max": 310.8
+          "min": 237.4,
+          "max": 276.4
         },
         "servingCalories": {
           "min": 78.7,
@@ -2282,12 +2493,12 @@
         "familyId": "dim-sum",
         "familyTitle": "點心",
         "inBenchmark": true,
-        "rangeRatio": 1.5986,
+        "rangeRatio": 1.3265,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 130.3,
-          "max": 208.3
+          "min": 147,
+          "max": 195
         },
         "servingCalories": {
           "min": 39.1,
@@ -2323,7 +2534,7 @@
           "sourceId": "fdc:169773",
           "sourceName": "Potsticker or wonton, pork and vegetable, frozen, unprepared",
           "kcalPer100g": 136,
-          "insideRange": true,
+          "insideRange": false,
           "note": "急凍豬肉菜鍋貼不是蝦餃，只核對餃子的數量級。"
         }
       },
@@ -2333,12 +2544,12 @@
         "familyId": "dim-sum",
         "familyTitle": "點心",
         "inBenchmark": true,
-        "rangeRatio": 1.6124,
+        "rangeRatio": 1.3361,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 175.2,
-          "max": 282.5
+          "min": 193.4,
+          "max": 258.4
         },
         "servingCalories": {
           "min": 77.1,
@@ -2394,12 +2605,12 @@
         "familyId": "dim-sum",
         "familyTitle": "點心",
         "inBenchmark": true,
-        "rangeRatio": 1.9854,
+        "rangeRatio": 1.6829,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 185.3,
-          "max": 367.9
+          "min": 203.7,
+          "max": 342.8
         },
         "servingCalories": {
           "min": 98.2,
@@ -2465,12 +2676,12 @@
         "familyId": "cha-chaan-teng-breakfast",
         "familyTitle": "茶餐廳早餐",
         "inBenchmark": true,
-        "rangeRatio": 1.5128,
+        "rangeRatio": 1.152,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 223.5,
-          "max": 338.1
+          "min": 260.5,
+          "max": 300.1
         },
         "servingCalories": {
           "min": 318.5,
@@ -2526,7 +2737,7 @@
           "sourceId": "fdc:174998",
           "sourceName": "French toast, prepared from recipe, made with low fat (2%) milk",
           "kcalPer100g": 229,
-          "insideRange": true,
+          "insideRange": false,
           "note": "USDA 法式吐司用低脂奶、沒有煉奶，應靠近這條範圍的下限。"
         }
       },
@@ -2536,12 +2747,12 @@
         "familyId": "cha-chaan-teng-breakfast",
         "familyTitle": "茶餐廳早餐",
         "inBenchmark": true,
-        "rangeRatio": 1.4847,
+        "rangeRatio": 1.1137,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 278.3,
-          "max": 413.2
+          "min": 328.9,
+          "max": 366.3
         },
         "servingCalories": {
           "min": 233.8,
@@ -2587,7 +2798,7 @@
           "sourceId": "fdc:175034",
           "sourceName": "Sweet rolls, cinnamon, commercially prepared with raisins",
           "kcalPer100g": 372,
-          "insideRange": true,
+          "insideRange": false,
           "note": "市售肉桂甜包用來核對甜麵包的數量級。"
         }
       },
@@ -2597,12 +2808,12 @@
         "familyId": "cha-chaan-teng-breakfast",
         "familyTitle": "茶餐廳早餐",
         "inBenchmark": true,
-        "rangeRatio": 1.4717,
+        "rangeRatio": 1.1478,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 208.4,
-          "max": 306.7
+          "min": 238.1,
+          "max": 273.3
         },
         "servingCalories": {
           "min": 229.2,
@@ -2658,12 +2869,12 @@
         "familyId": "cha-chaan-teng-breakfast",
         "familyTitle": "茶餐廳早餐",
         "inBenchmark": false,
-        "rangeRatio": 1.8217,
+        "rangeRatio": 1.9048,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 46,
-          "max": 83.8
+          "min": 44.1,
+          "max": 84
         },
         "servingCalories": {
           "min": 190.9,
@@ -2729,12 +2940,12 @@
         "familyId": "stir-fried-rice-noodles",
         "familyTitle": "炒河粉／炒米",
         "inBenchmark": true,
-        "rangeRatio": 1.5496,
+        "rangeRatio": 1.3547,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 115,
-          "max": 178.2
+          "min": 124.9,
+          "max": 169.2
         },
         "servingCalories": {
           "min": 390.9,
@@ -2800,7 +3011,7 @@
           "sourceId": "fdc:167677",
           "sourceName": "Restaurant, Chinese, vegetable lo mein, without meat",
           "kcalPer100g": 121,
-          "insideRange": true,
+          "insideRange": false,
           "note": "美國中餐館素菜撈麵沒有牛肉，用來核對炒粉麵的數量級。"
         }
       },
@@ -2810,12 +3021,12 @@
         "familyId": "stir-fried-rice-noodles",
         "familyTitle": "炒河粉／炒米",
         "inBenchmark": true,
-        "rangeRatio": 1.6833,
+        "rangeRatio": 1.422,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 116.5,
-          "max": 196.1
+          "min": 130.1,
+          "max": 185
         },
         "servingCalories": {
           "min": 361,
@@ -2891,7 +3102,7 @@
           "sourceId": "fdc:167677",
           "sourceName": "Restaurant, Chinese, vegetable lo mein, without meat",
           "kcalPer100g": 121,
-          "insideRange": true,
+          "insideRange": false,
           "note": "美國中餐館素菜撈麵用來核對炒粉麵的數量級。"
         }
       },
@@ -2901,12 +3112,12 @@
         "familyId": "bento",
         "familyTitle": "便當",
         "inBenchmark": true,
-        "rangeRatio": 1.9403,
+        "rangeRatio": 1.6312,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 97.1,
-          "max": 188.4
+          "min": 110.9,
+          "max": 180.9
         },
         "servingCalories": {
           "min": 427.3,
@@ -2985,12 +3196,12 @@
         "familyId": "bento",
         "familyTitle": "便當",
         "inBenchmark": true,
-        "rangeRatio": 2.2258,
+        "rangeRatio": 1.8002,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 89.9,
-          "max": 200.1
+          "min": 101.6,
+          "max": 182.9
         },
         "servingCalories": {
           "min": 395.6,
@@ -3070,12 +3281,12 @@
         "familyId": "donburi",
         "familyTitle": "丼飯",
         "inBenchmark": true,
-        "rangeRatio": 1.573,
+        "rangeRatio": 1.3377,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 115.7,
-          "max": 182
+          "min": 122.9,
+          "max": 164.4
         },
         "servingCalories": {
           "min": 497.3,
@@ -3163,12 +3374,12 @@
         "familyId": "donburi",
         "familyTitle": "丼飯",
         "inBenchmark": true,
-        "rangeRatio": 1.6983,
+        "rangeRatio": 1.4763,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 111.7,
-          "max": 189.7
+          "min": 126.4,
+          "max": 186.6
         },
         "servingCalories": {
           "min": 480.4,
@@ -3245,12 +3456,12 @@
         "familyId": "bibimbap",
         "familyTitle": "石鍋拌飯",
         "inBenchmark": true,
-        "rangeRatio": 1.8005,
+        "rangeRatio": 1.5835,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 111.3,
-          "max": 200.4
+          "min": 116.2,
+          "max": 184
         },
         "servingCalories": {
           "min": 534.1,
@@ -3339,12 +3550,12 @@
         "familyId": "ramen",
         "familyTitle": "拉麵",
         "inBenchmark": true,
-        "rangeRatio": 1.8824,
+        "rangeRatio": 1.8631,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 67.2,
-          "max": 126.5
+          "min": 64.3,
+          "max": 119.8
         },
         "servingCalories": {
           "min": 450.4,
@@ -3430,12 +3641,12 @@
         "familyId": "dressed-noodles",
         "familyTitle": "拌麵",
         "inBenchmark": true,
-        "rangeRatio": 1.8804,
+        "rangeRatio": 1.9079,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 103.7,
-          "max": 195
+          "min": 99.9,
+          "max": 190.6
         },
         "servingCalories": {
           "min": 446.1,
@@ -3521,12 +3732,12 @@
         "familyId": "dressed-noodles",
         "familyTitle": "拌麵",
         "inBenchmark": true,
-        "rangeRatio": 1.7389,
+        "rangeRatio": 1.3679,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 128.3,
-          "max": 223.1
+          "min": 149.5,
+          "max": 204.5
         },
         "servingCalories": {
           "min": 487.4,
@@ -3602,12 +3813,12 @@
         "familyId": "burger",
         "familyTitle": "漢堡",
         "inBenchmark": true,
-        "rangeRatio": 2.1987,
+        "rangeRatio": 1.7047,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 168.6,
-          "max": 370.7
+          "min": 186.6,
+          "max": 318.1
         },
         "servingCalories": {
           "min": 362.4,
@@ -3686,12 +3897,12 @@
         "familyId": "sandwich",
         "familyTitle": "三文治",
         "inBenchmark": true,
-        "rangeRatio": 2.263,
+        "rangeRatio": 1.7873,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 158.2,
-          "max": 358
+          "min": 179.1,
+          "max": 320.1
         },
         "servingCalories": {
           "min": 261.1,
@@ -3760,12 +3971,12 @@
         "familyId": "pasta",
         "familyTitle": "意粉",
         "inBenchmark": true,
-        "rangeRatio": 1.7725,
+        "rangeRatio": 1.4587,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 120,
-          "max": 212.7
+          "min": 130.6,
+          "max": 190.5
         },
         "servingCalories": {
           "min": 480.2,
@@ -3842,12 +4053,12 @@
         "familyId": "fish-and-chips",
         "familyTitle": "炸魚薯條",
         "inBenchmark": true,
-        "rangeRatio": 1.4791,
+        "rangeRatio": 1.1227,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 226.9,
-          "max": 335.6
+          "min": 265.7,
+          "max": 298.3
         },
         "servingCalories": {
           "min": 816.9,
@@ -3893,7 +4104,7 @@
           "sourceId": "fdc:169024",
           "sourceName": "DENNY'S, fish fillet, battered or breaded, fried",
           "kcalPer100g": 234,
-          "insideRange": true,
+          "insideRange": false,
           "note": "USDA 脆漿炸魚柳（234 kcal／100 g）作為主料對照。"
         }
       },
@@ -3903,12 +4114,12 @@
         "familyId": "soup",
         "familyTitle": "湯類",
         "inBenchmark": true,
-        "rangeRatio": 2.6415,
+        "rangeRatio": 2.5749,
         "needsFollowUp": true,
         "complete": true,
         "caloriesPer100g": {
-          "min": 21.2,
-          "max": 56
+          "min": 20.7,
+          "max": 53.3
         },
         "servingCalories": {
           "min": 88.9,
@@ -3994,12 +4205,12 @@
         "familyId": "sushi",
         "familyTitle": "壽司",
         "inBenchmark": true,
-        "rangeRatio": 2.0464,
+        "rangeRatio": 1.5034,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 99.2,
-          "max": 203
+          "min": 118.2,
+          "max": 177.7
         },
         "servingCalories": {
           "min": 36.7,
@@ -4056,12 +4267,12 @@
         "familyId": "sushi",
         "familyTitle": "壽司",
         "inBenchmark": true,
-        "rangeRatio": 2.1932,
+        "rangeRatio": 1.6226,
         "needsFollowUp": false,
         "complete": true,
         "caloriesPer100g": {
-          "min": 93.7,
-          "max": 205.5
+          "min": 108.1,
+          "max": 175.4
         },
         "servingCalories": {
           "min": 309.3,
@@ -4125,8 +4336,8 @@
       }
     ],
     "rangeDistribution": {
-      "upTo2": 44,
-      "above2To2_5": 6,
+      "upTo2": 52,
+      "above2To2_5": 0,
       "above2_5To3": 2,
       "above3": 0
     },
@@ -4654,16 +4865,16 @@
     {
       "name": "鮮蝦雲吞麵",
       "identityLevel": "dish",
-      "canonicalName": "noodle-soup",
+      "canonicalName": "shrimp-wonton-noodle-soup",
       "compositeIdentity": true,
       "coverage": "complete",
       "includedInTotal": true,
-      "matchType": "strong_synonym",
-      "profileId": "noodle-soup",
-      "profileCanonicalName": "noodle-soup",
+      "matchType": "exact_canonical",
+      "profileId": "template:shrimp-wonton-noodle-soup",
+      "profileCanonicalName": "shrimp-wonton-noodle-soup",
       "profileComposite": true,
       "coverageReason": null,
-      "userFacingReason": "已對應到同一類標準食物，而不是只靠顯示名稱。",
+      "userFacingReason": "名稱與參考資料的標準名稱一致。",
       "falseConfidentMatch": false,
       "dishId": "shrimp-wonton-noodle-soup",
       "familyId": "wonton-noodle-soup",

@@ -91,7 +91,7 @@ describe("new HK dishes do not inherit generic bases", () => {
     const match = provider.resolve(
       makeFood("雲吞麵", "wonton noodles", { identityLevel: "dish" }),
     );
-    expect(match.profile?.id).toBe("noodle-soup");
+    expect(match.profile?.id).toBe("template:wonton-noodle-soup");
     expect(match.profile?.canonicalName).not.toBe("noodles");
   });
 });
@@ -157,7 +157,7 @@ describe("composite identity precedence", () => {
       canonicalName: "claypot-rice",
     });
     expect(canonicalizeFood(makeFood("雲吞麵", "wonton noodles"))).toMatchObject({
-      canonicalName: "noodle-soup",
+      canonicalName: "wonton-noodle-soup",
     });
     expect(canonicalizeFood(makeFood("白粥", "congee"))).toMatchObject({
       canonicalName: "congee",
@@ -215,7 +215,7 @@ describe("composite vocabulary without recipe aliases", () => {
     ["叉燒飯", "char siu rice", "siu-mei-rice"],
     ["燒味飯", "siu mei rice", "siu-mei-rice"],
     ["煲仔飯", "claypot rice", "claypot-rice"],
-    ["雲吞麵", "wonton noodles", "noodle-soup"],
+    ["雲吞麵", "wonton noodles", "wonton-noodle-soup"],
     ["湯麵", "noodle soup", "noodle-soup"],
     ["白粥", "congee", "congee"],
     ["皮蛋瘦肉粥", "pork congee", "congee"],

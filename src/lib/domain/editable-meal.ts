@@ -120,7 +120,7 @@ export function applyPortionPreset(
   const factors: Record<PortionPreset, readonly [number, number]> = {
     small: [0.75, 0.75],
     regular: [1, 1],
-    large: [1.3, 1.3],
+    large: [1.25, 1.25],
   };
   const [minFactor, maxFactor] = factors[preset];
 

@@ -88,12 +88,11 @@ export function calculateRecipe(input: {
   const servingProtein = nutrientExtent(components, "protein", low, high);
   const servingCarbs = nutrientExtent(components, "carbs", low, high);
   const servingFat = nutrientExtent(components, "fat", low, high);
-  const referenceGrams = (low + high) / 2;
   const per100g: NutrientRangePer100g = {
-    calories: per100(servingCalories, referenceGrams),
-    protein: per100(servingProtein, referenceGrams),
-    carbs: per100(servingCarbs, referenceGrams),
-    fat: per100(servingFat, referenceGrams),
+    calories: densityExtent(components, "calories", low, high),
+    protein: densityExtent(components, "protein", low, high),
+    carbs: densityExtent(components, "carbs", low, high),
+    fat: densityExtent(components, "fat", low, high),
   };
   const rangeRatio = per100g.calories.min > 0
     ? round4(per100g.calories.max / per100g.calories.min)
@@ -170,11 +169,54 @@ function allocate(
   return grams;
 }
 
-function per100(serving: NutrientRange, referenceGrams: number): NutrientRange {
-  return {
-    min: round1((serving.min / referenceGrams) * 100),
-    max: round1((serving.max / referenceGrams) * 100),
-  };
+function densitySide(
+  components: RecipeComponentCalculation[],
+  key: keyof NutrientDensity,
+  low: number,
+  high: number,
+  preferHigh: boolean,
+): number {
+  const end = preferHigh ? "max" : "min";
+  const ordered = components
+    .map((component, index) => ({
+      index,
+      density: component.nutrientsPer100g[key][end],
+      room: Math.max(0, component.grams.max - component.grams.min),
+    }))
+    .sort((left, right) => preferHigh
+      ? right.density - left.density || left.index - right.index
+      : left.density - right.density || left.index - right.index);
+
+  const candidates: number[] = [low, high];
+  let cumulative = sum(components.map((component) => component.grams.min));
+  for (const item of ordered) {
+    cumulative += item.room;
+    if (cumulative > low + EPSILON && cumulative < high - EPSILON) {
+      candidates.push(cumulative);
+    }
+  }
+
+  let best = preferHigh ? 0 : Number.POSITIVE_INFINITY;
+  let evaluated = false;
+  for (const total of candidates) {
+    if (total <= EPSILON) continue;
+    const grams = allocate(components, total, key, preferHigh);
+    const value = (dot(components, grams, key, end) / total) * 100;
+    evaluated = true;
+    best = preferHigh ? Math.max(best, value) : Math.min(best, value);
+  }
+  return evaluated ? best : 0;
+}
+
+function densityExtent(
+  components: RecipeComponentCalculation[],
+  key: keyof NutrientDensity,
+  low: number,
+  high: number,
+): NutrientRange {
+  const min = round1(densitySide(components, key, low, high, false));
+  const max = round1(densitySide(components, key, low, high, true));
+  return { min, max: Math.max(min, max) };
 }
 
 function emptyCalculation(

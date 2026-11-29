@@ -22,6 +22,7 @@ import type { FoodPreparation, NutritionProfile } from "./types";
 export const PILOT_FAMILY_IDS = [
   "rice-plate",
   "cha-chaan-teng-noodles",
+  "wonton-noodle-soup",
   "dim-sum",
   "cha-chaan-teng-breakfast",
   "stir-fried-rice-noodles",
@@ -270,6 +271,31 @@ const families: readonly FamilyInput[] = [
         part("oil", "食油", "oil", g(2, 8)),
         part("vegetable", "熟白菜仔", "pakChoi", g(20, 50)),
       ], "這條河粉是湯河，不是乾炒牛河。", "chunkyChickenNoodle", "美國罐裝塊粒雞麵湯比茶餐廳一碗麵更稀，用來核對連湯麵的下限。"),
+    ],
+  },
+  {
+    id: "wonton-noodle-soup",
+    title: "雲吞麵",
+    selectionReason: "附錄 A 的港式雲吞麵（含鮮蝦雲吞麵），改以 USDA SR Legacy 原料模板計算以提供透明來源並收窄不合理熱量範圍。",
+    dishes: [
+      dish("wonton-noodle-soup", g(500, 640), "bowl", [
+        part("noodles", "熟蛋麵", "eggNoodles", g(130, 180)),
+        part("broth", "雞湯", "broth", g(250, 350)),
+        part("wrapper", "雲吞皮", "wrapper", g(25, 42)),
+        part("shrimp", "熟蝦", "shrimp", g(35, 65)),
+        part("pork", "熟豬絞肉", "groundPork", g(15, 35)),
+        part("oil", "食油", "oil", g(2, 5)),
+        part("vegetable", "熟白菜仔", "pakChoi", g(15, 35)),
+      ], "港式雲吞麵（約 4–5 粒蝦肉雲吞連湯麵），大地魚清湯以清雞湯代理。", "chickenChowMein", "美國中餐館雞炒麵（85 kcal／100 g）核對有麵有肉的數量級。"),
+      dish("shrimp-wonton-noodle-soup", g(500, 640), "bowl", [
+        part("noodles", "熟蛋麵", "eggNoodles", g(130, 180)),
+        part("broth", "雞湯", "broth", g(250, 350)),
+        part("wrapper", "雲吞皮", "wrapper", g(25, 42)),
+        part("shrimp", "熟蝦", "shrimp", g(45, 75)),
+        part("pork", "熟豬絞肉", "groundPork", g(8, 22)),
+        part("oil", "食油", "oil", g(2, 5)),
+        part("vegetable", "熟白菜仔", "pakChoi", g(15, 35)),
+      ], "港式鮮蝦雲吞麵（以蝦仁為主餡連少量豬肉及清湯蛋麵），大地魚清湯以清雞湯代理。", "chickenChowMein", "美國中餐館雞炒麵（85 kcal／100 g）核對有麵有肉的數量級。"),
     ],
   },
   {

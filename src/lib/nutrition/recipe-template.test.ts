@@ -58,7 +58,7 @@ describe("recipe templates", () => {
     }
     expect(selected.has("siu-mei-rice")).toBe(false);
     expect(selected.has("congee")).toBe(false);
-    expect(selected.has("wonton-noodle-soup")).toBe(false);
+    expect(selected.has("wonton-noodle-soup")).toBe(true);
   });
 
   it("keeps component weights inside the dish total and records a source id per value", () => {
@@ -121,8 +121,8 @@ describe("recipe templates", () => {
         {
           grams: { min: 40, max: 90 },
           nutrientsPer100g: densityRange(
-            { calories: 90, protein: 8, carbs: 2, fat: 4 },
-            { calories: 310, protein: 14, carbs: 4, fat: 24 },
+            { calories: 70, protein: 8, carbs: 2, fat: 4 },
+            { calories: 350, protein: 14, carbs: 4, fat: 24 },
           ),
         },
       ],
@@ -174,8 +174,11 @@ describe("recipe templates", () => {
       expect(profile?.id.startsWith("template:")).toBe(false);
     }
     const wonton = new LocalNutritionProvider().resolve(food("鮮蝦雲吞麵"));
-    expect(wonton.profile?.id).toBe("noodle-soup");
-    expect(wonton.profile?.nutrientsPer100g.calories).toEqual({ min: 70, max: 160 });
+    expect(wonton.profile?.id).toBe("template:shrimp-wonton-noodle-soup");
+    expect(wonton.profile?.composite).toBe(true);
+    const genericSoup = new LocalNutritionProvider().resolve(food("湯麵"));
+    expect(genericSoup.profile?.id).toBe("noodle-soup");
+    expect(genericSoup.profile?.nutrientsPer100g.calories).toEqual({ min: 70, max: 160 });
   });
 
   it("keeps cart noodles complete and flagged for follow-up", () => {

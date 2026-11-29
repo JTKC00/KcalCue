@@ -182,7 +182,7 @@ describe("nutrition coverage benchmark", () => {
 
     const included = provider.resolve(benchmarkFoodEstimate("鮮蝦雲吞麵", "鮮蝦雲吞麵", "dish"));
     expect(included.includedInTotal).toBe(true);
-    expect(included.profile?.id).toBe("noodle-soup");
+    expect(included.profile?.id).toBe("template:shrimp-wonton-noodle-soup");
     expect(included).not.toHaveProperty("coverageReason");
 
     const calculated = calculateFoodNutrition(dish, dishMatch);

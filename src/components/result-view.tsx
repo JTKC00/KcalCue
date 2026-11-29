@@ -14,6 +14,7 @@ import {
   roundRange,
   type NutrientRange,
 } from "@/lib/nutrition/calculation";
+import { RANGE_RATIO_FOLLOW_UP } from "@/lib/nutrition/recipe-calculator";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
 import { NutritionService } from "@/lib/nutrition/service";
 import { AlertIcon, CheckIcon, PlusIcon, RefreshIcon, ShieldIcon } from "./icons";
@@ -95,11 +96,12 @@ function weakestNutritionConfidence(
 
 function nutritionSources(
   meal: ReturnType<NutritionService["calculateMeal"]>,
-): string[] {
-  const names = meal.foods
-    .map((item) => item.profile?.source.sourceName)
-    .filter((name): name is string => Boolean(name));
-  return [...new Set(names)];
+): { name: string; sourceName: string }[] {
+  return meal.foods.flatMap((item) => {
+    if (!item.includedInTotal || !item.profile?.source.sourceName) return [];
+    const name = item.food.displayName.trim() || copy.emptyName;
+    return [{ name, sourceName: item.profile.source.sourceName }];
+  });
 }
 
 export function ResultView({
@@ -144,6 +146,12 @@ export function ResultView({
   const finalCalories = mealCalories({ items, mode, calorieCorrection });
   const manualCalories = finalCalories.source === "user" ? finalCalories.range : null;
   const midpoint = Math.round(meal.midpointCalories / 5) * 5;
+  const matchedSources = nutritionSources(meal);
+  const wideMealRange =
+    showTotal &&
+    calories.min > 0 &&
+    calories.max / calories.min > RANGE_RATIO_FOLLOW_UP &&
+    calories.max - calories.min >= 150;
   const uncertainties = analysis
     ? collectUncertaintyReasons({ ...analysis, foods: items })
     : ["手動輸入未能確認實際重量、隱藏材料及烹調用油。"];
@@ -173,7 +181,11 @@ export function ResultView({
           ) : finalCalories.invalidCorrection ? (
             <p className="midpoint" role="alert">已存的手動卡路里無效，請重新填寫或恢復參考估算。</p>
           ) : showTotal ? (
-            <p className="midpoint">{pendingDuplicateCount > 0 ? "已確認部分中間估算" : "中間估算"}：約 {midpoint} kcal</p>
+            wideMealRange ? (
+              <p className="midpoint">估算範圍較闊（上限超過下限 2.5 倍），建議先修正份量或配料，不另列中間值。</p>
+            ) : (
+              <p className="midpoint">{pendingDuplicateCount > 0 ? "已確認部分中間估算" : "中間估算"}：約 {midpoint} kcal</p>
+            )
           ) : null}
         </div>
         {showTotal ? (
@@ -410,11 +422,21 @@ export function ResultView({
           </div>
 
           <div className="data-notice">
-            <span>{copy.nutritionSourceTitle}</span>
+            <span>
+              {meal.includedCount > 0 && meal.includedCount < meal.totalCount
+                ? `${copy.nutritionSourceTitle}（僅覆蓋 ${meal.includedCount} / ${meal.totalCount} 項）`
+                : copy.nutritionSourceTitle}
+            </span>
             <p>
-              {nutritionSources(meal).length > 0
-                ? nutritionSources(meal).join("；")
-                : copy.localNutritionNotice}
+              {matchedSources.length === 0
+                ? copy.localNutritionNotice
+                : meal.foods.length === 1 && matchedSources.length === 1
+                  ? matchedSources[0]!.sourceName
+                  : `${matchedSources.map((entry) => `${entry.name}：${entry.sourceName}`).join("；")}${
+                      meal.includedCount < meal.totalCount
+                        ? "。其餘未計入項目暫無可用參考來源。"
+                        : ""
+                    }`}
             </p>
           </div>
         </aside>

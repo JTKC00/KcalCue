@@ -11,6 +11,7 @@ import {
 } from "@/lib/domain/food-analysis";
 import type { EditableFoodItem, PortionPreset } from "@/lib/domain/editable-meal";
 import { roundRange, type CalculatedFood } from "@/lib/nutrition/calculation";
+import { RANGE_RATIO_FOLLOW_UP } from "@/lib/nutrition/recipe-calculator";
 import { templateRangeNeedsFollowUp } from "@/lib/nutrition/recipe-templates";
 import { MERGED_DUPLICATE_MILK_NOTICE, SUSPECTED_DUPLICATE_MILK_NOTICE } from "@/lib/domain/milk-dedupe";
 import { photoGenericMilkNeedsConfirmation } from "@/lib/nutrition/canonical";
@@ -49,9 +50,9 @@ interface FoodEditorProps {
 }
 
 const presetLabels: Record<PortionPreset, string> = {
-  small: "少",
+  small: "少 -25%",
   regular: "普通",
-  large: "多",
+  large: "多 +25%",
 };
 
 function selectPortion(input: HTMLInputElement) {
@@ -164,6 +165,16 @@ export function FoodEditor({
   const suspectedMilk = item.suspectedDuplicateMilk === true;
   const otherUncertainty = item.uncertaintyReasons.find((reason) =>
     reason !== MERGED_DUPLICATE_MILK_NOTICE && reason !== PHOTO_MILK_OTHER_REASON);
+  const isTemplateFollowUp =
+    templateRangeNeedsFollowUp(calculation.match?.profile) && calculation.includedInTotal;
+  const isWideComposite =
+    !isTemplateFollowUp &&
+    calculation.includedInTotal &&
+    calculation.profile?.composite === true &&
+    calculation.ranges !== null &&
+    calculation.ranges.calories.min > 0 &&
+    calculation.ranges.calories.max / calculation.ranges.calories.min > RANGE_RATIO_FOLLOW_UP &&
+    calculation.ranges.calories.max - calculation.ranges.calories.min >= 150;
 
   return (
     <article className="food-card">
@@ -285,8 +296,10 @@ export function FoodEditor({
         <p className="food-uncertainty" role="status">請核對食物名稱；現有資料不足以判斷你吃了多少。可填寫份量；留空儲存時，本餐 kcal 會標示為未知。</p>
       ) : null}
 
-      {templateRangeNeedsFollowUp(calculation.match?.profile) && calculation.includedInTotal ? (
-        <p className="inline-warning" role="status">{copy.nutritionRangeFollowUp}</p>
+      {isTemplateFollowUp || isWideComposite ? (
+        <p className="inline-warning" role={isTemplateFollowUp ? "status" : undefined}>
+          {copy.nutritionRangeFollowUp}
+        </p>
       ) : null}
 
       {calculation.unavailableReason ? (

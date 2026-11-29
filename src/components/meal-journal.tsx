@@ -34,7 +34,7 @@ import { CalorieCorrectionInput } from "./calorie-correction-input";
 import { PrivateMealPhoto } from "./private-meal-photo";
 import { dayCalories, mealCalories, sameCalorieBasis, type MealCalorieSummary } from "@/lib/meals/calories";
 import { MAX_JOURNAL_NOTE_CODE_POINTS, journalNoteCodePoints, normalizeJournalNote } from "@/lib/meals/journal-note";
-import { CameraIcon, CloseIcon, HistoryIcon, HomeIcon, JournalIcon, PlusIcon, UserIcon } from "./icons";
+import { CalendarIcon, CameraIcon, CloseIcon, HistoryIcon, HomeIcon, JournalIcon, PlusIcon, UserIcon } from "./icons";
 import { RangeRail } from "./range-rail";
 import { ConfirmDialog, type ConfirmRequest } from "./confirm-dialog";
 
@@ -226,32 +226,145 @@ function formatDisplayDate(isoDate: string) {
   return match ? `${match[3]}/${match[2]}/${match[1]}` : isoDate;
 }
 
+function formatDisplayDateTime(value: string | number) {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return String(value);
+  const date = formatDisplayDate(localDate(parsed));
+  const hours = String(parsed.getHours()).padStart(2, "0");
+  const minutes = String(parsed.getMinutes()).padStart(2, "0");
+  return `${date} ${hours}:${minutes}`;
+}
+
+function parseDisplayDate(raw: string): string | null {
+  const trimmed = raw.trim();
+  let year: number;
+  let month: number;
+  let day: number;
+  const dmy = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(trimmed);
+  const ymd = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(trimmed);
+  if (dmy) {
+    day = Number(dmy[1]);
+    month = Number(dmy[2]);
+    year = Number(dmy[3]);
+  } else if (ymd) {
+    year = Number(ymd[1]);
+    month = Number(ymd[2]);
+    day = Number(ymd[3]);
+  } else {
+    return null;
+  }
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) {
+    return null;
+  }
+  const probe = new Date(year, month - 1, day);
+  if (
+    probe.getFullYear() !== year ||
+    probe.getMonth() !== month - 1 ||
+    probe.getDate() !== day
+  ) {
+    return null;
+  }
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
 function DateInput({
   id,
   value,
   onChange,
   required,
   disabled,
+  placeholder = "日/月/年",
 }: {
   id: string;
   value: string;
   onChange: (value: string) => void;
   required?: boolean;
   disabled?: boolean;
+  placeholder?: string;
 }) {
+  const textInputRef = useRef<HTMLInputElement | null>(null);
+  const [editing, setEditing] = useState<{ text: string; baseValue: string } | null>(null);
+  const shown = editing && editing.baseValue === value
+    ? editing.text
+    : value
+      ? formatDisplayDate(value)
+      : "";
   return (
-    <span className={`date-input-wrap${disabled ? " is-disabled" : ""}${!value ? " is-empty" : ""}`}>
-      <span className="date-input-display" aria-hidden="true">
-        {value ? formatDisplayDate(value) : "DD/MM/YYYY"}
-      </span>
+    <span className={`date-input-wrap${disabled ? " is-disabled" : ""}${!shown ? " is-empty" : ""}`}>
       <input
+        ref={textInputRef}
         id={id}
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
         required={required}
         disabled={disabled}
-        type="date"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        value={shown}
+        onChange={(e) => {
+          const next = e.currentTarget.value;
+          const trimmed = next.trim();
+          if (!trimmed) {
+            setEditing({ text: next, baseValue: "" });
+            e.currentTarget.setCustomValidity("");
+            if (!required) onChange("");
+            return;
+          }
+          const iso = parseDisplayDate(next);
+          if (iso) {
+            e.currentTarget.setCustomValidity("");
+            setEditing({ text: next, baseValue: iso });
+            onChange(iso);
+          } else {
+            e.currentTarget.setCustomValidity("請輸入有效日期（日/月/年，例如 29/11/2026）");
+            setEditing({ text: next, baseValue: value });
+          }
+        }}
+        onBlur={(e) => {
+          const trimmed = e.currentTarget.value.trim();
+          if (!trimmed) {
+            if (required) {
+              e.currentTarget.setCustomValidity("請輸入日期（日/月/年，例如 29/11/2026）");
+            } else {
+              e.currentTarget.setCustomValidity("");
+              setEditing(null);
+              onChange("");
+            }
+            return;
+          }
+          const iso = parseDisplayDate(trimmed);
+          if (iso) {
+            e.currentTarget.setCustomValidity("");
+            setEditing(null);
+            onChange(iso);
+          } else {
+            e.currentTarget.setCustomValidity("請輸入有效日期（日/月/年，例如 29/11/2026）");
+          }
+        }}
       />
+      <span className="date-input-picker-trigger" aria-hidden="true">
+        <CalendarIcon />
+        <input
+          className="date-input-picker"
+          type="date"
+          tabIndex={-1}
+          aria-hidden="true"
+          disabled={disabled}
+          value={value}
+          onClick={(e) => {
+            try {
+              (e.currentTarget as HTMLInputElement & { showPicker?: () => void }).showPicker?.();
+            } catch {
+              // Ignore browsers that block or do not implement showPicker().
+            }
+          }}
+          onChange={(e) => {
+            textInputRef.current?.setCustomValidity("");
+            setEditing(null);
+            onChange(e.target.value);
+          }}
+        />
+      </span>
     </span>
   );
 }
@@ -335,6 +448,7 @@ export function MealJournal({
   const [manual, setManual] = useState(false);
   const [syncedAt, setSyncedAt] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
+  const [filterKey, setFilterKey] = useState(0);
   const [notice, setNotice] = useState<JournalNotice>("");
   const [syncNotice, setSyncNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -837,6 +951,25 @@ export function MealJournal({
     };
   }
 
+  async function syncOnlineScope(uid: string, scope: { isCurrent: () => boolean }) {
+    try {
+      await repository.sync(uid);
+      if (scope.isCurrent() && navigator.onLine) {
+        cancelStatusProbe();
+        setOnline(true);
+        setSyncNotice("");
+      }
+    } catch (error) {
+      if (scope.isCurrent()) {
+        setSyncNotice(errorText(error));
+        if (error instanceof TypeError) {
+          cancelStatusProbe();
+          setOnline(false);
+        }
+      }
+    }
+  }
+
   function go(next: string) {
     // State is updated here; hashchange is reserved for browser back/forward.
     if (next !== "new" && isUntouchedSavedMeal(current.current.draft, current.current.savedDraftBaseline)) {
@@ -1084,22 +1217,7 @@ export function MealJournal({
       }
       if (!scope.isCurrent()) return;
       if (navigator.onLine) {
-        try {
-          await repository.sync(id);
-          if (scope.isCurrent() && navigator.onLine) {
-            cancelStatusProbe();
-            setOnline(true);
-            setSyncNotice("");
-          }
-        } catch (error) {
-          if (scope.isCurrent()) {
-            setSyncNotice(errorText(error));
-            if (error instanceof TypeError) {
-              cancelStatusProbe();
-              setOnline(false);
-            }
-          }
-        }
+        await syncOnlineScope(id, scope);
       }
       if (!scope.isCurrent()) return;
       const state = await repository.state(id);
@@ -1198,12 +1316,10 @@ export function MealJournal({
     if (!scope.isCurrent()) return;
     go("today");
   }
-  async function remove(record: MealRecord) {
+  async function queueRemove(record: MealRecord) {
     const scope = operationScope();
     await repository.delete(record);
     if (!scope.isCurrent()) return;
-    setNotice({ kind: "pending-sync", message: "刪除已保留於本機，連線時自動同步。" });
-    void refresh();
     setRecords((value) => value.filter((r) => r.id !== record.id));
     if (current.current.draft?.id === record.id) {
       setDraft(null);
@@ -1215,7 +1331,7 @@ export function MealJournal({
     const scope = operationScope();
     const confirmed = await askConfirm({
       title: "刪除餐點",
-      message: "刪除這餐？連線後會同步刪除。",
+      message: online ? "刪除這餐？會同步從雲端移除。" : "刪除這餐？連線後會同步刪除。",
       confirmLabel: "確認刪除",
       destructive: true,
     });
@@ -1224,7 +1340,29 @@ export function MealJournal({
     setBusy(true);
     refreshGeneration.current++;
     try {
-      await remove(record);
+      await queueRemove(record);
+      if (!scope.isCurrent()) return;
+      if (navigator.onLine) {
+        await syncOnlineScope(scope.id, scope);
+        if (!scope.isCurrent()) return;
+        const state = await repository.state(scope.id);
+        if (!scope.isCurrent()) return;
+        setRecords(visibleMeals(state));
+        setPending(state.jobs);
+        setSyncedAt(state.syncedAt);
+        const stillPending = state.jobs.some(
+          (job) => job.kind === "delete" && job.record.id === record.id,
+        );
+        setNotice(
+          stillPending
+            ? { kind: "pending-sync", message: "刪除已保留於本機，連線時自動同步。" }
+            : state.jobs.length === 0
+              ? ""
+              : pendingSyncNotice(state.jobs.length),
+        );
+      } else {
+        setNotice({ kind: "pending-sync", message: "刪除已保留於本機，連線時自動同步。" });
+      }
     } catch (error) {
       if (scope.isCurrent()) setNotice(errorText(error));
     } finally {
@@ -1250,7 +1388,7 @@ export function MealJournal({
     try {
       for (const record of await repository.list(scope.id)) {
         if (!scope.isCurrent()) return;
-        await remove(record);
+        await queueRemove(record);
       }
       await writes.current;
       if (!scope.isCurrent()) return;
@@ -1263,8 +1401,22 @@ export function MealJournal({
       setDraft(null);
       setSavedDraftBaseline(null);
       setRecords([]);
-      setNotice({ kind: "pending-sync", message: "刪除已保留於本機，連線時自動同步。" });
-      void refresh();
+      if (navigator.onLine) {
+        await syncOnlineScope(scope.id, scope);
+        if (!scope.isCurrent()) return;
+        const state = await repository.state(scope.id);
+        if (!scope.isCurrent()) return;
+        setRecords(visibleMeals(state));
+        setPending(state.jobs);
+        setSyncedAt(state.syncedAt);
+        setNotice(
+          state.jobs.length === 0
+            ? ""
+            : { kind: "pending-sync", message: "刪除已保留於本機，連線時自動同步。" },
+        );
+      } else {
+        setNotice({ kind: "pending-sync", message: "刪除已保留於本機，連線時自動同步。" });
+      }
     } catch (error) {
       if (scope.isCurrent()) setNotice(errorText(error));
     } finally {
@@ -1486,11 +1638,14 @@ export function MealJournal({
     : 0;
   const journalNoteTooLong = journalNoteLength > MAX_JOURNAL_NOTE_CODE_POINTS;
   const todayLabel = journalDateLabel(today);
+  const hasPending = ready && pending.length > 0;
   const syncTone = !online
     ? "is-offline"
-    : ready && syncedAt
-      ? "is-synced"
-      : "is-syncing";
+    : hasPending
+      ? "is-syncing"
+      : ready && syncedAt
+        ? "is-synced"
+        : "is-syncing";
   const entryActions = (
     <div className="journal-title-actions">
       <button
@@ -1546,9 +1701,13 @@ export function MealJournal({
         <span className="journal-status-dot" aria-hidden="true" />
         <span>
           {online
-            ? ready && syncedAt
-              ? `已同步 · ${new Date(syncedAt).toLocaleString("zh-HK")}`
-              : "連線中 · 尚未同步"
+            ? hasPending
+              ? syncing
+                ? "同步中 · 正在同步未完成修改"
+                : "連線中 · 尚有待同步修改"
+              : ready && syncedAt
+                ? `已同步 · ${formatDisplayDateTime(syncedAt)}`
+                : "連線中 · 尚未同步"
             : "離線中 · 修改會保留，重連後自動同步"}
           {!cloudConfigured() && <span> · 雲端尚未設定</span>}
         </span>
@@ -1576,7 +1735,7 @@ export function MealJournal({
           <p>此裝置另有 {otherDrafts.length} 份未儲存草稿。</p>
           {otherDrafts.map((saved) => (
             <div key={saved.revision}>
-              <span>{saved.label} · {formatDisplayDate(saved.date)} · {new Date(saved.updatedAt).toLocaleString("zh-HK")}</span>{" "}
+              <span>{saved.label} · {formatDisplayDate(saved.date)} · {formatDisplayDateTime(saved.updatedAt)}</span>{" "}
               <button className="button button-secondary" onClick={() => void recoverDraft(saved)}>
                 恢復草稿
               </button>
@@ -2133,13 +2292,18 @@ export function MealJournal({
             <div className="date-filter">
               <label htmlFor={filterDateId}>按日期查看</label>
               <DateInput
+                key={filterKey}
                 id={filterDateId}
                 value={filter}
+                placeholder="選擇日期（日/月/年）"
                 onChange={setFilter}
               />
               <button
                 className="button button-ghost"
-                onClick={() => setFilter("")}
+                onClick={() => {
+                  setFilter("");
+                  setFilterKey((key) => key + 1);
+                }}
               >
                 全部日期
               </button>
@@ -2220,7 +2384,7 @@ export function MealJournal({
                     <span>{formatDisplayDate(date)}</span>
                   </div>
                 )}
-                <div className={`day-summary journal-card ${tab === "today" ? "today-summary" : "history-summary"}`} role="region" aria-label={tab === "today" ? "今日摘要" : `${date} 摘要`}>
+                <div className={`day-summary journal-card ${tab === "today" ? "today-summary" : "history-summary"}`} role="region" aria-label={tab === "today" ? "今日摘要" : `${formatDisplayDate(date)} 摘要`}>
                   <div className="day-summary-count"><span>{tab === "today" ? "今日餐數" : "餐數"}</span><strong>{calories.mealCount}</strong><small>餐</small></div>
                   <div className={calorieRange ? "day-summary-kcal" : "day-summary-kcal is-unknown"}>
                     <span>{calorieRange && calories.partialCount + calories.unknownCount > 0 ? "已知部分卡路里" : "卡路里"}</span>
