@@ -5,7 +5,7 @@ import { confidenceCopy, copy } from "@/content/zh-HK";
 import {
   collectUncertaintyReasons,
 } from "@/lib/domain/confidence";
-import { mealShowsTotal } from "@/lib/nutrition/calculation";
+import { mealReferenceEligibility, mealShowsTotal } from "@/lib/nutrition/calculation";
 import type { NutritionConfidence } from "@/lib/nutrition/types";
 import type { FoodAnalysis, ObservedFood, PortionUnit } from "@/lib/domain/food-analysis";
 import { createEditableFoodItems, type EditableFoodItem, type PortionPreset } from "@/lib/domain/editable-meal";
@@ -98,9 +98,20 @@ function nutritionSources(
   meal: ReturnType<NutritionService["calculateMeal"]>,
 ): { name: string; sourceName: string }[] {
   return meal.foods.flatMap((item) => {
-    if (!item.includedInTotal || !item.profile?.source.sourceName) return [];
+    if (!item.match?.includedInTotal || !item.profile?.source.sourceName) return [];
     const name = item.food.displayName.trim() || copy.emptyName;
     return [{ name, sourceName: item.profile.source.sourceName }];
+  });
+}
+
+function excludedNutritionReasons(
+  meal: ReturnType<NutritionService["calculateMeal"]>,
+): { name: string; reason: string }[] {
+  return meal.foods.flatMap((item) => {
+    if (item.includedInTotal) return [];
+    const name = item.food.displayName.trim() || copy.emptyName;
+    const reason = (item.unavailableReason ?? "暫未計入總數。").replace(/[。.]$/, "");
+    return [{ name, reason }];
   });
 }
 
@@ -139,14 +150,13 @@ export function ResultView({
     : [...new Set(recognitionSources.map(source => source.label))].join("／") || "未有 AI 辨認資料";
   const nutritionConfidence = weakestNutritionConfidence(meal);
   const pendingDuplicateCount = items.filter(item => item.suspectedDuplicateMilk === true).length;
-  const unknownPortion = items.some(item =>
-    item.suspectedDuplicateMilk !== true && (item.portionMin === null || item.portionMax === null));
-  const showTotal = !unknownPortion && mealShowsTotal(meal.coverage);
+  const showTotal = mealShowsTotal(mealReferenceEligibility(meal));
   const calories = roundRange(meal.totals.calories, 5);
   const finalCalories = mealCalories({ items, mode, calorieCorrection });
   const manualCalories = finalCalories.source === "user" ? finalCalories.range : null;
   const midpoint = Math.round(meal.midpointCalories / 5) * 5;
   const matchedSources = nutritionSources(meal);
+  const excludedReasons = excludedNutritionReasons(meal);
   const wideMealRange =
     showTotal &&
     calories.min > 0 &&
@@ -423,18 +433,18 @@ export function ResultView({
 
           <div className="data-notice">
             <span>
-              {meal.includedCount > 0 && meal.includedCount < meal.totalCount
-                ? `${copy.nutritionSourceTitle}（僅覆蓋 ${meal.includedCount} / ${meal.totalCount} 項）`
+              {matchedSources.length > 0 && meal.includedCount < meal.totalCount
+                ? `${copy.nutritionSourceTitle}（已計入 ${meal.includedCount} / ${meal.totalCount} 項）`
                 : copy.nutritionSourceTitle}
             </span>
             <p>
               {matchedSources.length === 0
                 ? copy.localNutritionNotice
-                : meal.foods.length === 1 && matchedSources.length === 1
+                : meal.foods.length === 1 && matchedSources.length === 1 && excludedReasons.length === 0
                   ? matchedSources[0]!.sourceName
                   : `${matchedSources.map((entry) => `${entry.name}：${entry.sourceName}`).join("；")}${
-                      meal.includedCount < meal.totalCount
-                        ? "。其餘未計入項目暫無可用參考來源。"
+                      excludedReasons.length > 0
+                        ? `。未計入項目：${excludedReasons.map((entry) => `${entry.name}（${entry.reason}）`).join("；")}。`
                         : ""
                     }`}
             </p>

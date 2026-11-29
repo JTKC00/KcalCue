@@ -15,6 +15,12 @@ const nutrientRange = z.object({
   min: z.number().finite().nonnegative(),
   max: z.number().finite().nonnegative(),
 }).refine(range => range.max >= range.min);
+const nutrientBandSet = z.object({
+  calories: nutrientRange,
+  protein: nutrientRange,
+  carbs: nutrientRange,
+  fat: nutrientRange,
+});
 
 // Validate the network boundary before these values reach calculation, editing
 // or the persisted draft. A bad item must not discard other valid matches.
@@ -27,12 +33,8 @@ export const nutritionMatchResponseSchema: z.ZodType<NutritionMatch> = z.object(
     preparations: z.array(preparation),
     aliases: z.array(z.string()),
     composite: z.boolean(),
-    nutrientsPer100g: z.object({
-      calories: nutrientRange,
-      protein: nutrientRange,
-      carbs: nutrientRange,
-      fat: nutrientRange,
-    }),
+    nutrientsPer100g: nutrientBandSet,
+    nutrientsPerUnit: z.partialRecord(z.enum(portionUnits), nutrientBandSet).optional(),
     gramsPerUnit: z.partialRecord(z.enum(portionUnits), z.number().finite().positive()),
     source: z.object({
       provider: z.enum(["kcalcue-reference", "usda-fdc", "demo"]),

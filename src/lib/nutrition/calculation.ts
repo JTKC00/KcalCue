@@ -4,6 +4,7 @@ import type {
   MealCoverage,
   NutrientRange,
   NutrientRangePer100g,
+  NutrientRangeSet,
   NutritionMatch,
   NutritionProfile,
 } from "./types";
@@ -57,13 +58,20 @@ export function portionRangeToGrams(
   };
 }
 
-function scaleDensityRange(
-  density: NutrientRange,
-  grams: NutrientRange,
-): NutrientRange {
+function scaleNutrientRanges(
+  nutrients: NutrientRangeSet,
+  factor: NutrientRange,
+  divisor = 1,
+): NutritionRanges {
+  const scale = (range: NutrientRange): NutrientRange => ({
+    min: (range.min * factor.min) / divisor,
+    max: (range.max * factor.max) / divisor,
+  });
   return {
-    min: (density.min * grams.min) / 100,
-    max: (density.max * grams.max) / 100,
+    calories: scale(nutrients.calories),
+    protein: scale(nutrients.protein),
+    carbs: scale(nutrients.carbs),
+    fat: scale(nutrients.fat),
   };
 }
 
@@ -71,12 +79,14 @@ export function calculateNutritionRanges(
   nutrients: NutrientRangePer100g,
   grams: NutrientRange,
 ): NutritionRanges {
-  return {
-    calories: scaleDensityRange(nutrients.calories, grams),
-    protein: scaleDensityRange(nutrients.protein, grams),
-    carbs: scaleDensityRange(nutrients.carbs, grams),
-    fat: scaleDensityRange(nutrients.fat, grams),
-  };
+  return scaleNutrientRanges(nutrients, grams, 100);
+}
+
+export function calculateServingRanges(
+  nutrients: NutrientRangeSet,
+  portion: NutrientRange,
+): NutritionRanges {
+  return scaleNutrientRanges(nutrients, portion);
 }
 
 export function classifyMealCoverage(
@@ -91,6 +101,32 @@ export function classifyMealCoverage(
 
 export function mealShowsTotal(coverage: MealCoverage): boolean {
   return coverage === "complete" || coverage === "partial";
+}
+
+export function hasUnknownConfirmedPortion(
+  items: readonly Pick<ObservedFood, "portionMin" | "portionMax" | "suspectedDuplicateMilk">[],
+): boolean {
+  return items.some(
+    (item) =>
+      item.suspectedDuplicateMilk !== true &&
+      (item.portionMin === null || item.portionMax === null),
+  );
+}
+
+/** Shared reference-nutrition eligibility used by meal totals, day totals, and ResultView. */
+export function mealReferenceEligibility(calculated: CalculatedMeal): MealCoverage {
+  if (hasUnknownConfirmedPortion(calculated.foods.map((entry) => entry.food))) {
+    return "insufficient";
+  }
+  const ranges = Object.values(calculated.totals);
+  if (
+    calculated.includedCount === 0 ||
+    ranges.some((range) => !Number.isFinite(range.min) || !Number.isFinite(range.max))
+  ) {
+    return "none";
+  }
+  if (!mealShowsTotal(calculated.coverage)) return "insufficient";
+  return calculated.includedCount === calculated.totalCount ? "complete" : "partial";
 }
 
 export function calculateFoodNutrition(
@@ -123,6 +159,20 @@ export function calculateFoodNutrition(
       includedInTotal: false,
       unavailableReason:
         match?.reasons[0] ?? "未有足夠可靠的營養參考資料，暫不計入總數。",
+    };
+  }
+
+  const perUnit = profile.nutrientsPerUnit?.[food.unit];
+  if (perUnit) {
+    return {
+      food,
+      profile,
+      match,
+      ranges: calculateServingRanges(perUnit, {
+        min: food.portionMin,
+        max: food.portionMax,
+      }),
+      includedInTotal: true,
     };
   }
 

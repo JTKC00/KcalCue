@@ -705,6 +705,14 @@ function profileFor(
     aliases: template.aliases,
     composite: true,
     nutrientsPer100g: template.calculation.per100g,
+    nutrientsPerUnit: {
+      [portion]: {
+        calories: template.calculation.servingCalories,
+        protein: template.calculation.servingProtein,
+        carbs: template.calculation.servingCarbs,
+        fat: template.calculation.servingFat,
+      },
+    },
     gramsPerUnit: { g: 1, [portion]: referenceGrams },
     source: {
       provider: "kcalcue-reference",

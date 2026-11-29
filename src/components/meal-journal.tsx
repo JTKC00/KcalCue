@@ -242,6 +242,7 @@ function parseDisplayDate(raw: string): string | null {
   let day: number;
   const dmy = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(trimmed);
   const ymd = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(trimmed);
+  const compact = /^(\d{2})(\d{2})(\d{4})$/.exec(trimmed);
   if (dmy) {
     day = Number(dmy[1]);
     month = Number(dmy[2]);
@@ -250,6 +251,10 @@ function parseDisplayDate(raw: string): string | null {
     year = Number(ymd[1]);
     month = Number(ymd[2]);
     day = Number(ymd[3]);
+  } else if (compact) {
+    day = Number(compact[1]);
+    month = Number(compact[2]);
+    year = Number(compact[3]);
   } else {
     return null;
   }
@@ -284,6 +289,11 @@ function DateInput({
 }) {
   const textInputRef = useRef<HTMLInputElement | null>(null);
   const [editing, setEditing] = useState<{ text: string; baseValue: string } | null>(null);
+  useEffect(() => {
+    if (!editing || editing.baseValue !== value) {
+      textInputRef.current?.setCustomValidity("");
+    }
+  }, [editing, value]);
   const shown = editing && editing.baseValue === value
     ? editing.text
     : value
@@ -295,7 +305,6 @@ function DateInput({
         ref={textInputRef}
         id={id}
         type="text"
-        inputMode="numeric"
         autoComplete="off"
         required={required}
         disabled={disabled}
@@ -305,9 +314,14 @@ function DateInput({
           const next = e.currentTarget.value;
           const trimmed = next.trim();
           if (!trimmed) {
-            setEditing({ text: next, baseValue: "" });
-            e.currentTarget.setCustomValidity("");
-            if (!required) onChange("");
+            if (required) {
+              setEditing({ text: next, baseValue: value });
+              e.currentTarget.setCustomValidity("請輸入日期（日/月/年，例如 29/11/2026）");
+            } else {
+              setEditing({ text: next, baseValue: "" });
+              e.currentTarget.setCustomValidity("");
+              onChange("");
+            }
             return;
           }
           const iso = parseDisplayDate(next);
@@ -350,7 +364,7 @@ function DateInput({
           tabIndex={-1}
           aria-hidden="true"
           disabled={disabled}
-          value={value}
+          value={editing && !editing.text.trim() ? "" : value}
           onClick={(e) => {
             try {
               (e.currentTarget as HTMLInputElement & { showPicker?: () => void }).showPicker?.();
