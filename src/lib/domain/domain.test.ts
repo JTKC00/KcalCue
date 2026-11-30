@@ -137,14 +137,27 @@ describe("portion adjustment", () => {
     expect(largerAfterSmall.originalPortionMax).toBe(179);
   });
 
-  it("uses tenth-unit precision for countable portions", () => {
-    const [editable] = createEditableFoodItems([
+  it("uses hundredth-unit precision for countable portions so ±25% presets stay exact", () => {
+    const [piece] = createEditableFoodItems([
       makeFood({ portionMin: 1.25, portionMax: 1.75, unit: "piece" }),
     ]);
 
-    expect(applyPortionPreset(editable, "large")).toMatchObject({
-      portionMin: 1.6,
-      portionMax: 2.2,
+    expect(applyPortionPreset(piece, "large")).toMatchObject({
+      portionMin: 1.56,
+      portionMax: 2.19,
+    });
+
+    const [bowl] = createEditableFoodItems([
+      makeFood({ portionMin: 0.8, portionMax: 1, unit: "bowl" }),
+    ]);
+
+    expect(applyPortionPreset(bowl, "small")).toMatchObject({
+      portionMin: 0.6,
+      portionMax: 0.75,
+    });
+    expect(applyPortionPreset(bowl, "large")).toMatchObject({
+      portionMin: 1,
+      portionMax: 1.25,
     });
   });
 

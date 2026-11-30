@@ -81,7 +81,7 @@ export function renameFoodItem(
 }
 
 function roundPortion(value: number, unit: PortionUnit): number {
-  const precision = unit === "g" || unit === "ml" ? 1 : 10;
+  const precision = unit === "g" || unit === "ml" ? 1 : 100;
   return Math.max(0.1, Math.round(value * precision) / precision);
 }
 
