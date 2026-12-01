@@ -23,9 +23,11 @@ import {
 import { PhotoPreparationError, preparePhoto } from "@/lib/meals/photo";
 import { copy as zhCopy, unitCopy } from "@/content/zh-HK";
 import { foodAnalysisSchema } from "@/lib/domain/food-analysis";
-import { assignEntrySource } from "@/lib/domain/editable-meal";
+import { assignEntrySource, hasKnownPortion } from "@/lib/domain/editable-meal";
 import { readAnalysisProvenance } from "@/lib/domain/analysis-provenance";
-import { roundRange } from "@/lib/nutrition/calculation";
+import { displayFoodCalories, roundRange } from "@/lib/nutrition/calculation";
+import { mealPlantMilkContext } from "@/lib/nutrition/canonical";
+import { needsServerCatalogCheck } from "@/lib/nutrition/client";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
 import { NutritionService } from "@/lib/nutrition/service";
 import { KcalCueApp, type EditorFlushResult } from "./kcalcue-app";
@@ -209,7 +211,7 @@ function mealView(record: MealRecord): MealView {
   const foods = userTotal ? [] : placardService.calculateMeal(record.items).foods;
   const placards = record.items.map((item, index): MealPlacard => {
     const food = foods[index];
-    const range = food?.includedInTotal && food.ranges ? roundRange(food.ranges.calories, 5) : null;
+    const range = food ? displayFoodCalories(food) : null;
     return {
       name: item.displayName.trim() || zhCopy.emptyName,
       state: userTotal ? "plain" : range ? "known" : "unknown",
@@ -458,6 +460,7 @@ export function MealJournal({
     uid: "guest", items: [],
   });
   const [initialDraft, setInitialDraft] = useState<MealDraft | undefined>();
+  const [enrichRestoredOnMount, setEnrichRestoredOnMount] = useState(false);
   const [editorKey, setEditorKey] = useState(0);
   const [manual, setManual] = useState(false);
   const [syncedAt, setSyncedAt] = useState<string | null>(null);
@@ -995,7 +998,12 @@ export function MealJournal({
     setTab(next);
     setAccount(false);
   }
-  function openDraft(next: MealDraft, isManual = false, savedBaseline: string | null = null) {
+  function openDraft(
+    next: MealDraft,
+    isManual = false,
+    savedBaseline: string | null = null,
+    enrichOnMount = false,
+  ) {
     photoGeneration.current++;
     preparedFile.current = null;
     preparingRef.current = false;
@@ -1004,6 +1012,7 @@ export function MealJournal({
     setDraft(next);
     setSavedDraftBaseline(savedBaseline);
     setInitialDraft(next);
+    setEnrichRestoredOnMount(enrichOnMount);
     setManual(isManual);
     setEditorKey((key) => key + 1);
     setConflict(false);
@@ -1040,28 +1049,39 @@ export function MealJournal({
     }
   }
   const onDraftChange = useCallback(
-    (change: Pick<MealDraft, "items" | "analysis" | "analysisProvenance" | "mode">) => {
+    (
+      change: Pick<MealDraft, "items" | "analysis" | "analysisProvenance" | "mode"> & {
+        originalItems?: MealDraft["originalItems"];
+      },
+    ) => {
+      const { originalItems: nextOriginalItems, ...draftFields } = change;
       const previous = current.current.draft;
       if (previous && previous.calorieInput !== undefined &&
-        (!sameCalorieBasis(previous.items, change.items) || previous.mode !== change.mode)) {
+        (!sameCalorieBasis(previous.items, draftFields.items) || previous.mode !== draftFields.mode)) {
         setNotice("餐點內容已改，已恢復參考估算；請重新確認手動卡路里。");
       } else if (previous?.calorieCorrection &&
-        (!sameCalorieBasis(previous.items, change.items) || previous.mode !== change.mode)) {
+        (!sameCalorieBasis(previous.items, draftFields.items) || previous.mode !== draftFields.mode)) {
         setNotice("餐點內容已改，已恢復參考估算；請重新確認手動卡路里。");
       }
       setDraft((value) => {
         if (!value) return value;
-        const changed = !sameCalorieBasis(value.items, change.items) || value.mode !== change.mode;
+        const changed = !sameCalorieBasis(value.items, draftFields.items) || value.mode !== draftFields.mode;
+        const resolvedOriginalItems =
+          value.version > 0
+            ? value.originalItems
+            : nextOriginalItems !== undefined
+              ? draftFields.analysis ? nextOriginalItems : []
+              : value.analysis !== draftFields.analysis
+                ? draftFields.analysis ? draftFields.items : []
+                : value.originalItems.length
+                  ? value.originalItems
+                  : draftFields.analysis ? draftFields.items : [];
         return {
           ...value,
-          ...change,
+          ...draftFields,
           calorieCorrection: changed ? null : value.calorieCorrection,
           calorieInput: changed ? undefined : value.calorieInput,
-          originalItems: value.version === 0 && value.analysis !== change.analysis
-            ? change.analysis ? change.items : []
-            : value.originalItems.length
-            ? value.originalItems
-            : change.analysis ? change.items : [],
+          originalItems: resolvedOriginalItems,
         };
       });
     },
@@ -1966,6 +1986,7 @@ export function MealJournal({
                   key={editorKey}
                   initialProviderMode={initialProviderMode}
                   initialDraft={initialDraft ?? draft}
+                  enrichRestoredOnMount={enrichRestoredOnMount}
                   calorieCorrection={draft.calorieCorrection}
                   mealNote={draft.journalNote}
                   manual={manual}
@@ -2221,12 +2242,25 @@ export function MealJournal({
                       }).then((confirmed) => {
                         const latestDraft = current.current.draft;
                         if (!confirmed || busyRef.current || !scope.isCurrent() || !latestDraft) return;
+                        const restoredItems = structuredClone(latestDraft.originalItems);
+                        const restoredContext = mealPlantMilkContext({
+                          analysis: latestDraft.analysis,
+                          mealNote: latestDraft.journalNote,
+                        });
+                        const needsRestoreEnrichment =
+                          latestDraft.version === 0 &&
+                          latestDraft.mode === "live" &&
+                          online &&
+                          restoredItems.some((item) =>
+                            hasKnownPortion(item) &&
+                            needsServerCatalogCheck(item, item.nutritionMatch, restoredContext),
+                          );
                         openDraft({
                           ...latestDraft,
-                          items: structuredClone(latestDraft.originalItems),
+                          items: restoredItems,
                           calorieCorrection: null,
                           calorieInput: undefined,
-                        }, false, current.current.savedDraftBaseline);
+                        }, false, current.current.savedDraftBaseline, needsRestoreEnrichment);
                       });
                     }}
                   >

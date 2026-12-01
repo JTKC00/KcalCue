@@ -10,7 +10,7 @@ import {
   type PortionUnit,
 } from "@/lib/domain/food-analysis";
 import type { EditableFoodItem, PortionPreset } from "@/lib/domain/editable-meal";
-import { roundRange, type CalculatedFood } from "@/lib/nutrition/calculation";
+import { displayFoodCalories, type CalculatedFood } from "@/lib/nutrition/calculation";
 import { RANGE_RATIO_FOLLOW_UP } from "@/lib/nutrition/recipe-calculator";
 import { templateRangeNeedsFollowUp } from "@/lib/nutrition/recipe-templates";
 import { MERGED_DUPLICATE_MILK_NOTICE, SUSPECTED_DUPLICATE_MILK_NOTICE } from "@/lib/domain/milk-dedupe";
@@ -133,8 +133,8 @@ function PortionInput({
 }
 
 function calorieRange(calculation: CalculatedFood): string {
-  if (!calculation.ranges) return "暫未能計算";
-  const calories = roundRange(calculation.ranges.calories, 5);
+  const calories = displayFoodCalories(calculation);
+  if (!calories) return "暫未能計算";
   return `約 ${calories.min}–${calories.max} kcal`;
 }
 

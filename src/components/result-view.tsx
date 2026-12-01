@@ -11,6 +11,7 @@ import type { FoodAnalysis, ObservedFood, PortionUnit } from "@/lib/domain/food-
 import { createEditableFoodItems, type EditableFoodItem, type PortionPreset } from "@/lib/domain/editable-meal";
 import { normalizeFoodName } from "@/lib/nutrition/canonical";
 import {
+  displayMealCalories,
   roundRange,
   type NutrientRange,
 } from "@/lib/nutrition/calculation";
@@ -151,10 +152,10 @@ export function ResultView({
   const nutritionConfidence = weakestNutritionConfidence(meal);
   const pendingDuplicateCount = items.filter(item => item.suspectedDuplicateMilk === true).length;
   const showTotal = mealShowsTotal(mealReferenceEligibility(meal));
-  const calories = roundRange(meal.totals.calories, 5);
+  const calories = displayMealCalories(meal);
   const finalCalories = mealCalories({ items, mode, calorieCorrection });
   const manualCalories = finalCalories.source === "user" ? finalCalories.range : null;
-  const midpoint = Math.round(meal.midpointCalories / 5) * 5;
+  const midpoint = Math.round(((calories.min + calories.max) / 2) / 5) * 5;
   const matchedSources = nutritionSources(meal);
   const excludedReasons = excludedNutritionReasons(meal);
   const wideMealRange =
