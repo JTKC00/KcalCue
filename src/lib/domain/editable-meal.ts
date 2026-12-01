@@ -171,9 +171,54 @@ function profileConversionScale(
   return fromFactor / toFactor;
 }
 
+function profileSupportsAnchorUnit(
+  profile: NutritionProfile | null | undefined,
+  unit: PortionUnit,
+): boolean {
+  if (!profile) return false;
+  if (profile.nutrientsPerUnit?.[unit]) return true;
+  const factor = profile.gramsPerUnit[unit];
+  return typeof factor === "number" && Number.isFinite(factor) && factor > 0;
+}
+
+function projectItemToAnchorUnit<T extends EditableFoodItem>(
+  item: T,
+  anchor: PortionAnchor,
+): T {
+  const nextMin = roundPortion(anchor.portionMin, anchor.unit);
+  const nextMax = roundPortion(anchor.portionMax, anchor.unit);
+  const nextOrigMin = roundPortion(anchor.originalPortionMin, anchor.unit);
+  const nextOrigMax = roundPortion(anchor.originalPortionMax, anchor.unit);
+  const normalized: PortionAnchor = {
+    unit: anchor.unit,
+    portionMin: anchor.portionMin,
+    portionMax: anchor.portionMax,
+    originalPortionMin: anchor.originalPortionMin,
+    originalPortionMax: anchor.originalPortionMax,
+  };
+  const next: T = {
+    ...stripPortionAnchor(item),
+    unit: anchor.unit,
+    portionMin: nextMin,
+    portionMax: nextMax,
+    originalPortionMin: nextOrigMin,
+    originalPortionMax: nextOrigMax,
+  };
+  if (!isRedundantAnchor(next, normalized)) {
+    next.portionAnchor = normalized;
+  }
+  return next;
+}
+
 export interface AnchorReconcileOptions {
   /** Re-project display portions onto the new profile's gram scale (client async enrichment). */
   reprojectOnProfileChange?: boolean;
+  /**
+   * Preserve existing anchor and display when async resolution returns an
+   * unresolved match (e.g. a pack-only sharing box scaled past 1 piece) so
+   * effective portion and preset baseline remain recoverable.
+   */
+  preserveOnUnresolved?: boolean;
   /**
    * Server-trusted fallback profile (e.g. local or previous record profile). If
    * display bounds match this trusted fallback scale, allow re-projection onto
@@ -218,8 +263,47 @@ export function reconcilePortionAnchorWithProfile<T extends EditableFoodItem>(
     return { item: next, anchorDropped: false };
   }
 
+  const fallbackScale = profileConversionScale(
+    options?.allowReprojectFromProfile,
+    anchor.unit,
+    item.unit,
+  );
+  const fallbackVerified =
+    fallbackScale !== null && anchorMatchesDisplayAtScale(item, anchor, fallbackScale);
+
   const authoritativeScale = profileConversionScale(profile, anchor.unit, item.unit);
   if (authoritativeScale === null) {
+    if (!profile) {
+      if (options?.preserveOnUnresolved) {
+        return { item, anchorDropped: false };
+      }
+      if (fallbackVerified && fallbackScale !== null) {
+        return {
+          item: {
+            ...item,
+            portionAnchor: {
+              unit: anchor.unit,
+              portionMin: anchor.portionMin,
+              portionMax: anchor.portionMax,
+              originalPortionMin: anchor.originalPortionMin,
+              originalPortionMax: anchor.originalPortionMax,
+              unitScale: fallbackScale,
+            },
+          },
+          anchorDropped: false,
+        };
+      }
+      return { item: stripPortionAnchor(item), anchorDropped: true };
+    }
+    // New profile cannot convert into the displayed unit, but still supports
+    // the semantic anchor unit: revert display to anchor.unit instead of losing
+    // the effective portion or preset baseline.
+    if (
+      (options?.reprojectOnProfileChange || fallbackVerified) &&
+      profileSupportsAnchorUnit(profile, anchor.unit)
+    ) {
+      return { item: projectItemToAnchorUnit(item, anchor), anchorDropped: false };
+    }
     return { item: stripPortionAnchor(item), anchorDropped: true };
   }
 
@@ -240,14 +324,7 @@ export function reconcilePortionAnchorWithProfile<T extends EditableFoodItem>(
     };
   }
 
-  const fallbackScale = profileConversionScale(
-    options?.allowReprojectFromProfile,
-    anchor.unit,
-    item.unit,
-  );
-  const canReproject =
-    Boolean(options?.reprojectOnProfileChange) ||
-    (fallbackScale !== null && anchorMatchesDisplayAtScale(item, anchor, fallbackScale));
+  const canReproject = Boolean(options?.reprojectOnProfileChange) || fallbackVerified;
   if (!canReproject) {
     return { item: stripPortionAnchor(item), anchorDropped: true };
   }
@@ -257,6 +334,9 @@ export function reconcilePortionAnchorWithProfile<T extends EditableFoodItem>(
   const nextOrigMin = roundPortion(anchor.originalPortionMin * authoritativeScale, item.unit);
   const nextOrigMax = roundPortion(anchor.originalPortionMax * authoritativeScale, item.unit);
   if (nextMax > 5000 || nextOrigMax > 5000) {
+    if (profileSupportsAnchorUnit(profile, anchor.unit)) {
+      return { item: projectItemToAnchorUnit(item, anchor), anchorDropped: false };
+    }
     return { item: stripPortionAnchor(item), anchorDropped: true };
   }
 

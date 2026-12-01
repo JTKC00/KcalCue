@@ -108,6 +108,7 @@ function applyPortionPreview(
   const { portionMin, portionMax } = computePortionRange(item, preview.field, preview.value);
   const portionChanged =
     portionMin !== item.portionMin || portionMax !== item.portionMax;
+  if (!portionChanged) return item;
   const currentEff = effectivePortion(item);
   const piecePackBoundaryCrossed =
     Boolean(item.nutritionMatch?.profile?.id.startsWith(CATALOG_PROFILE_ID_PREFIX)) &&
@@ -115,7 +116,7 @@ function applyPortionPreview(
     (currentEff.unit === "piece" && currentEff.portionMax > 1) !==
       (item.unit === "piece" && portionMax > 1);
   const previewFood = {
-    ...(portionChanged ? clearPortionAnchor(item) : item),
+    ...clearPortionAnchor(item),
     portionMin,
     portionMax,
   };
@@ -661,8 +662,8 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
       return Boolean(
         isValidPortionAnchor(item.portionAnchor) &&
         item.portionAnchor.unit === seed.unit &&
-        resolvedMatch.profile?.gramsPerUnit[item.unit] &&
-        resolvedMatch.profile?.gramsPerUnit[seed.unit],
+        (resolvedMatch.profile?.gramsPerUnit[seed.unit] ||
+          resolvedMatch.profile?.nutrientsPerUnit?.[seed.unit]),
       );
     };
 
@@ -732,7 +733,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
           const reconciled = reconcilePortionAnchorWithProfile(
             { ...item, nutritionMatch: entry.resolvedMatch },
             entry.resolvedMatch.profile,
-            { reprojectOnProfileChange: true },
+            { reprojectOnProfileChange: true, preserveOnUnresolved: true },
           );
           if (reconciled.anchorDropped && hasKnownPortion(reconciled.item)) {
             return {
@@ -1001,7 +1002,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
                 nutritionMatch: entry.match,
               },
               entry.match.profile,
-              { reprojectOnProfileChange: true },
+              { reprojectOnProfileChange: true, preserveOnUnresolved: true },
             );
             if (reconciled.anchorDropped && hasKnownPortion(reconciled.item)) {
               const fallbackMatch = nutritionProvider.resolve(reconciled.item, mealContextRef.current);
@@ -1326,7 +1327,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
                 nutritionMatch: resolvedMatch,
               },
               resolvedMatch.profile,
-              { reprojectOnProfileChange: true },
+              { reprojectOnProfileChange: true, preserveOnUnresolved: true },
             );
             if (reconciled.anchorDropped && hasKnownPortion(reconciled.item)) {
               const fallbackMatch = nutritionProvider.resolve(reconciled.item, mealContextRef.current);
@@ -1498,18 +1499,21 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
     const hadPendingLookup = nameEditTimers.current.has(id) || activeLookupKeysRef.current.has(id);
     const hadKnownPortion = hasKnownPortion(currentItem);
     const { portionMin, portionMax } = computePortionRange(currentItem, field, value);
+    const portionChanged =
+      portionMin !== currentItem.portionMin || portionMax !== currentItem.portionMax;
     const currentEff = effectivePortion(currentItem);
     const pieceBoundaryCrossed =
+      portionChanged &&
       currentEff !== null &&
       (currentEff.unit === "piece" && currentEff.portionMax > 1) !==
         (currentItem.unit === "piece" && portionMax > 1);
     const piecePackBoundaryCrossed =
       pieceBoundaryCrossed &&
       (Boolean(currentItem.nutritionMatch?.profile?.id.startsWith(CATALOG_PROFILE_ID_PREFIX)) ||
-        nutritionPendingRef.current);
+        !currentItem.nutritionMatch?.includedInTotal ||
+        nutritionPendingRef.current ||
+        Boolean(currentItem.notes?.trim()));
 
-    const portionChanged =
-      portionMin !== currentItem.portionMin || portionMax !== currentItem.portionMax;
     const shouldRecomputeMatch =
       !currentItem.nutritionMatch || !hadKnownPortion || piecePackBoundaryCrossed || hadPendingLookup;
     if (!portionChanged && !shouldRecomputeMatch) return;
@@ -1612,18 +1616,19 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
       currentItem.nutritionMatch?.profile ??
       nutritionProvider.findByName(currentItem.normalizedName) ??
       nutritionProvider.findByName(currentItem.displayName);
-    const presetFood = applyPortionPreset(currentItem, preset, profile);
+    const nextFood = applyPortionPreset(currentItem, preset, profile);
     const currentEff = effectivePortion(currentItem);
-    const nextEff = effectivePortion(presetFood);
-    const piecePackBoundaryCrossed =
+    const nextEff = effectivePortion(nextFood);
+    const pieceBoundaryCrossed =
       currentEff?.unit === "piece" &&
       nextEff?.unit === "piece" &&
-      Boolean(currentItem.nutritionMatch?.profile?.id.startsWith(CATALOG_PROFILE_ID_PREFIX)) &&
       (currentEff.portionMax > 1) !== (nextEff.portionMax > 1);
-    const nextFood =
-      piecePackBoundaryCrossed && presetFood.unit !== "piece"
-        ? clearPortionAnchor(presetFood)
-        : presetFood;
+    const piecePackBoundaryCrossed =
+      pieceBoundaryCrossed &&
+      (Boolean(currentItem.nutritionMatch?.profile?.id.startsWith(CATALOG_PROFILE_ID_PREFIX)) ||
+        !currentItem.nutritionMatch?.includedInTotal ||
+        nutritionPendingRef.current ||
+        Boolean(currentItem.notes?.trim()));
 
     const shouldRecomputeMatch =
       !currentItem.nutritionMatch || !hadKnownPortion || piecePackBoundaryCrossed || hadPendingLookup;

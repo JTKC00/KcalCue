@@ -1,6 +1,5 @@
 import {
   effectiveFoodEstimate,
-  isValidPortionAnchor,
   type FoodEstimate,
   type PortionUnit,
 } from "@/lib/domain/food-analysis";
@@ -165,20 +164,20 @@ export async function enrichUnresolvedMatches(
         ...(mealContext ? { mealContext } : {}),
         foods: unresolvedIndexes.map((index) => {
           const food = foods[index];
+          const effective = effectiveFoodEstimate(food);
           return {
             displayName: food.displayName,
             normalizedName: food.normalizedName,
             identityLevel: food.identityLevel,
-            portionMin: food.portionMin,
-            portionMax: food.portionMax,
-            unit: food.unit,
+            portionMin: effective.portionMin,
+            portionMax: effective.portionMax,
+            unit: effective.unit,
             recognitionConfidence: food.recognitionConfidence,
             portionConfidence: food.portionConfidence,
             uncertaintyReasons: food.uncertaintyReasons,
             preparationMethod: food.preparationMethod,
             visibleIngredients: food.visibleIngredients,
             notes: food.notes,
-            ...(isValidPortionAnchor(food.portionAnchor) ? { portionAnchor: food.portionAnchor } : {}),
             ...(food.entrySource ? { entrySource: food.entrySource } : {}),
             ...(food.userMilkTypeChoice ? { userMilkTypeChoice: food.userMilkTypeChoice } : {}),
             ...(food.otherMilkNotice ? { otherMilkNotice: food.otherMilkNotice } : {}),

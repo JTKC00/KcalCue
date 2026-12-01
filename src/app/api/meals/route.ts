@@ -342,9 +342,30 @@ export async function POST(request: Request) {
           return { ...item, nutritionMatch: match };
         }
         const old = previousItems.get(item.id);
-        const fallbackProfile =
+        let fallbackProfile =
           old?.nutritionMatch?.profile ??
           (hasKnownPortion(item) ? local.resolve(item, mealContext).profile : null);
+        // When a cross-unit piece preset crossed > 1 on a pack-only branded item
+        // (e.g. sharing box 1 piece -> 600g -> +25% 1.25 piece -> unresolved),
+        // probe the single-piece pack profile so the server can verify the
+        // original gram conversion without dropping the anchor onto 750g.
+        if (
+          (!match?.profile || match.profile.id.startsWith(CATALOG_PROFILE_ID_PREFIX)) &&
+          !fallbackProfile &&
+          item.portionAnchor.unit === "piece" &&
+          item.portionAnchor.unit !== item.unit &&
+          item.portionAnchor.portionMax > 1 &&
+          hasKnownPortion(item)
+        ) {
+          const singlePieceProbe = {
+            ...item,
+            unit: "piece" as const,
+            portionMin: 1,
+            portionMax: 1,
+            portionAnchor: undefined,
+          };
+          fallbackProfile = resolveWithCatalog(singlePieceProbe).match.profile;
+        }
         const reconciled = reconcilePortionAnchorWithProfile(
           { ...item, nutritionMatch: match },
           match?.profile ?? null,

@@ -2,9 +2,20 @@ import type { Firestore } from "firebase-admin/firestore";
 import { FieldPath, Timestamp } from "firebase-admin/firestore";
 import { z } from "zod";
 import {
-  CURRENT_MEAL_SCHEMA_VERSION, NULLABLE_PORTION_MEAL_SCHEMA_VERSION, photoRefSchema,
-  type MealRecord, type PhotoAction, type PhotoRef,
+  CURRENT_MEAL_SCHEMA_VERSION,
+  JOURNAL_NOTE_MEAL_SCHEMA_VERSION,
+  NULLABLE_PORTION_MEAL_SCHEMA_VERSION,
+  photoRefSchema,
+  type MealRecord,
+  type PhotoAction,
+  type PhotoRef,
 } from "@/lib/meals/types";
+import {
+  isPortionAnchorConsistentWithDisplay,
+  portionAnchorSchema,
+  portionUnits,
+  type PortionUnit,
+} from "@/lib/domain/food-analysis";
 import { accountPath } from "./admin";
 import { HttpError } from "@/lib/server/auth";
 import { resolveJournalNote, storedJournalNoteSchema } from "@/lib/meals/journal-note";
@@ -30,27 +41,105 @@ function validAssetMetadata(data: FirebaseFirestore.DocumentData) {
     data.expiresAt instanceof Timestamp;
 }
 
+function hasStoredPortionAnchor(items: unknown): boolean {
+  return (
+    Array.isArray(items) &&
+    items.some(
+      (item) =>
+        item !== null &&
+        typeof item === "object" &&
+        "portionAnchor" in item &&
+        (item as { portionAnchor?: unknown }).portionAnchor !== undefined,
+    )
+  );
+}
+
+function hasValidStoredPortionAnchors(items: unknown): boolean {
+  if (items === undefined) return true;
+  if (!Array.isArray(items)) return false;
+  for (const item of items) {
+    if (!item || typeof item !== "object" || !("portionAnchor" in item)) continue;
+    const candidate = item as {
+      unit?: unknown;
+      portionMin?: unknown;
+      portionMax?: unknown;
+      originalPortionMin?: unknown;
+      originalPortionMax?: unknown;
+      portionAnchor?: unknown;
+    };
+    if (candidate.portionAnchor === undefined) continue;
+    const parsedAnchor = portionAnchorSchema.safeParse(candidate.portionAnchor);
+    if (!parsedAnchor.success) return false;
+    if (
+      typeof candidate.unit !== "string" ||
+      !(portionUnits as readonly string[]).includes(candidate.unit) ||
+      typeof candidate.portionMin !== "number" ||
+      typeof candidate.portionMax !== "number"
+    ) {
+      return false;
+    }
+    const consistent = isPortionAnchorConsistentWithDisplay({
+      unit: candidate.unit as PortionUnit,
+      portionMin: candidate.portionMin,
+      portionMax: candidate.portionMax,
+      originalPortionMin:
+        typeof candidate.originalPortionMin === "number" ? candidate.originalPortionMin : null,
+      originalPortionMax:
+        typeof candidate.originalPortionMax === "number" ? candidate.originalPortionMax : null,
+      portionAnchor: parsedAnchor.data,
+    });
+    if (!consistent) return false;
+  }
+  return true;
+}
+
 export function assertWritableMealSchema(
-  record: { schemaVersion?: unknown; photoRef?: unknown; journalNote?: unknown } | undefined,
+  record:
+    | {
+        schemaVersion?: unknown;
+        photoRef?: unknown;
+        journalNote?: unknown;
+        items?: unknown;
+        originalItems?: unknown;
+      }
+    | undefined,
 ) {
   const version = record?.schemaVersion;
   if (
     version === PHOTO_SCHEMA_VERSION ||
     version === NULLABLE_PORTION_MEAL_SCHEMA_VERSION ||
+    version === JOURNAL_NOTE_MEAL_SCHEMA_VERSION ||
     version === CURRENT_MEAL_SCHEMA_VERSION
   ) {
     // Versions 4+ retain the explicit photo field after removal. Version 5
     // additionally protects nullable portions. Version 6 also protects the
-    // journal note so an older writer cannot erase it.
+    // journal note. Version 7 adds item-level portionAnchor so older writers
+    // cannot silently strip it during rollback or stale-tab writes.
     if (!record || !("photoRef" in record) ||
         record.photoRef !== null &&
         !photoRefSchema.safeParse(record.photoRef).success)
       throw new HttpError(409, "unsupported_schema");
-    if (version === CURRENT_MEAL_SCHEMA_VERSION) {
+    if (
+      version === JOURNAL_NOTE_MEAL_SCHEMA_VERSION ||
+      version === CURRENT_MEAL_SCHEMA_VERSION
+    ) {
       if (!("journalNote" in record) ||
           !storedJournalNoteSchema.safeParse(record.journalNote).success)
         throw new HttpError(409, "unsupported_schema");
     } else if ("journalNote" in record) {
+      throw new HttpError(409, "unsupported_schema");
+    }
+    if (version === CURRENT_MEAL_SCHEMA_VERSION) {
+      if (
+        !hasValidStoredPortionAnchors(record.items) ||
+        !hasValidStoredPortionAnchors(record.originalItems)
+      ) {
+        throw new HttpError(409, "unsupported_schema");
+      }
+    } else if (
+      hasStoredPortionAnchor(record.items) ||
+      hasStoredPortionAnchor(record.originalItems)
+    ) {
       throw new HttpError(409, "unsupported_schema");
     }
     return;
@@ -63,7 +152,13 @@ export function assertWritableMealSchema(
     version !== 3
   )
     throw new HttpError(409, "unsupported_schema");
-  if (record && ("photoRef" in record || "journalNote" in record))
+  if (
+    record &&
+    ("photoRef" in record ||
+      "journalNote" in record ||
+      hasStoredPortionAnchor(record.items) ||
+      hasStoredPortionAnchor(record.originalItems))
+  )
     throw new HttpError(409, "unsupported_schema");
 }
 

@@ -29,10 +29,12 @@ export const mealTypes = {
   snack: "小食",
 } as const;
 // Version 5 permits an explicitly unknown personal portion. Version 6 adds
-// the protected journal-note field. Older writers reject unknown versions so
-// they cannot erase either distinction during rollback or stale-tab writes.
+// the protected journal-note field. Version 7 adds item-level portionAnchor.
+// Older writers reject unknown versions so they cannot erase those distinctions
+// during rollback or stale-tab writes.
 export const NULLABLE_PORTION_MEAL_SCHEMA_VERSION = 5;
-export const CURRENT_MEAL_SCHEMA_VERSION = 6;
+export const JOURNAL_NOTE_MEAL_SCHEMA_VERSION = 6;
+export const CURRENT_MEAL_SCHEMA_VERSION = 7;
 export const photoRefSchema = z.strictObject({
   attachmentId: z.uuid(),
   generation: z.string().regex(/^[1-9][0-9]{0,31}$/),
