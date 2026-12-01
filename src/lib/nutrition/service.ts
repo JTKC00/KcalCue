@@ -1,4 +1,4 @@
-import type { ObservedFood } from "@/lib/domain/food-analysis";
+import type { ObservedFood, PortionAnchor } from "@/lib/domain/food-analysis";
 import { hasKnownPortion } from "@/lib/domain/editable-meal";
 import {
   calculateFoodNutrition,
@@ -8,6 +8,7 @@ import {
 import type { NutritionMatch, NutritionProvider } from "./types";
 
 export interface ResolvableFood extends ObservedFood {
+  portionAnchor?: PortionAnchor | null;
   nutritionMatch?: NutritionMatch | null;
 }
 

@@ -12,6 +12,7 @@ import {
   effectivePortion,
   hasKnownPortion,
   isValidPortionAnchor,
+  reconcilePortionAnchorWithProfile,
   renameFoodItem,
   type EditableFoodItem,
   type PortionPreset,
@@ -107,11 +108,12 @@ function applyPortionPreview(
   const { portionMin, portionMax } = computePortionRange(item, preview.field, preview.value);
   const portionChanged =
     portionMin !== item.portionMin || portionMax !== item.portionMax;
+  const currentEff = effectivePortion(item);
   const piecePackBoundaryCrossed =
-    item.unit === "piece" &&
     Boolean(item.nutritionMatch?.profile?.id.startsWith(CATALOG_PROFILE_ID_PREFIX)) &&
-    item.portionMax !== null &&
-    (item.portionMax > 1) !== (portionMax > 1);
+    currentEff !== null &&
+    (currentEff.unit === "piece" && currentEff.portionMax > 1) !==
+      (item.unit === "piece" && portionMax > 1);
   const previewFood = {
     ...(portionChanged ? clearPortionAnchor(item) : item),
     portionMin,
@@ -659,10 +661,8 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
       return Boolean(
         isValidPortionAnchor(item.portionAnchor) &&
         item.portionAnchor.unit === seed.unit &&
-        (resolvedMatch.profile?.gramsPerUnit[item.unit] ||
-          resolvedMatch.profile?.nutrientsPerUnit?.[item.unit]) &&
-        (resolvedMatch.profile?.gramsPerUnit[seed.unit] ||
-          resolvedMatch.profile?.nutrientsPerUnit?.[seed.unit]),
+        resolvedMatch.profile?.gramsPerUnit[item.unit] &&
+        resolvedMatch.profile?.gramsPerUnit[seed.unit],
       );
     };
 
@@ -729,7 +729,18 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
           if (!canApplyToCurrentItem(item, entry.food, entry.seedMatchRef, entry.resolvedMatch)) {
             return item;
           }
-          return { ...item, nutritionMatch: entry.resolvedMatch };
+          const reconciled = reconcilePortionAnchorWithProfile(
+            { ...item, nutritionMatch: entry.resolvedMatch },
+            entry.resolvedMatch.profile,
+            { reprojectOnProfileChange: true },
+          );
+          if (reconciled.anchorDropped && hasKnownPortion(reconciled.item)) {
+            return {
+              ...reconciled.item,
+              nutritionMatch: nutritionProvider.resolve(reconciled.item, mealContextRef.current),
+            };
+          }
+          return reconciled.item;
         }));
       })
       .catch(() => {})
@@ -963,15 +974,44 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
           setCommittedItems((current) => current.map((item) => {
             const entry = byId.get(item.id);
             if (!entry) return item;
-            if (item.displayName !== entry.food.displayName || item.unit !== entry.food.unit) return item;
+            if (item.displayName !== entry.food.displayName) return item;
+            const entryEff = effectivePortion(entry.food);
+            const itemEff = effectivePortion(item);
+            const unitCompatible =
+              item.unit === entry.food.unit ||
+              (isValidPortionAnchor(item.portionAnchor) &&
+                entryEff !== null &&
+                item.portionAnchor.unit === entryEff.unit);
+            if (!unitCompatible) return item;
+            if (
+              entryEff?.unit === "piece" &&
+              (!itemEff ||
+                itemEff.unit !== "piece" ||
+                (itemEff.portionMax > 1) !== (entryEff.portionMax > 1))
+            ) {
+              return item;
+            }
             if (item.userMilkTypeChoice || item.suspectedDuplicateMilk === true) return item;
             if (contradictoryDairyMilkLabel(item, mealContextRef.current)) return item;
             if (photoGenericMilkNeedsConfirmation(item, mealContextRef.current)) return item;
-            return {
-              ...item,
-              normalizedName: normalizedNameForMatch(item.displayName, entry.match),
-              nutritionMatch: entry.match,
-            };
+            const reconciled = reconcilePortionAnchorWithProfile(
+              {
+                ...item,
+                normalizedName: normalizedNameForMatch(item.displayName, entry.match),
+                nutritionMatch: entry.match,
+              },
+              entry.match.profile,
+              { reprojectOnProfileChange: true },
+            );
+            if (reconciled.anchorDropped && hasKnownPortion(reconciled.item)) {
+              const fallbackMatch = nutritionProvider.resolve(reconciled.item, mealContextRef.current);
+              return {
+                ...reconciled.item,
+                normalizedName: normalizedNameForMatch(reconciled.item.displayName, fallbackMatch),
+                nutritionMatch: fallbackMatch,
+              };
+            }
+            return reconciled.item;
           }));
         })
         .catch(() => {})
@@ -1266,14 +1306,37 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
           if (signal.aborted || nameEditRevisions.current.get(id) !== revision) return;
           updateItem(id, (item) => {
             if (item.displayName !== targetFood.displayName || item.unit !== targetFood.unit) return item;
+            const targetEff = effectivePortion(targetFood);
+            const itemEff = effectivePortion(item);
+            if (
+              targetEff?.unit === "piece" &&
+              (!itemEff ||
+                itemEff.unit !== "piece" ||
+                (itemEff.portionMax > 1) !== (targetEff.portionMax > 1))
+            ) {
+              return item;
+            }
             if (item.userMilkTypeChoice) return item;
             if (item.suspectedDuplicateMilk === true) return item;
             if (contradictoryDairyMilkLabel(item, mealContextRef.current)) return item;
-            return {
-              ...item,
-              normalizedName: normalizedNameForMatch(item.displayName, resolvedMatch),
-              nutritionMatch: resolvedMatch,
-            };
+            const reconciled = reconcilePortionAnchorWithProfile(
+              {
+                ...item,
+                normalizedName: normalizedNameForMatch(item.displayName, resolvedMatch),
+                nutritionMatch: resolvedMatch,
+              },
+              resolvedMatch.profile,
+              { reprojectOnProfileChange: true },
+            );
+            if (reconciled.anchorDropped && hasKnownPortion(reconciled.item)) {
+              const fallbackMatch = nutritionProvider.resolve(reconciled.item, mealContextRef.current);
+              return {
+                ...reconciled.item,
+                normalizedName: normalizedNameForMatch(reconciled.item.displayName, fallbackMatch),
+                nutritionMatch: fallbackMatch,
+              };
+            }
+            return reconciled.item;
           });
         })
         .catch(() => {})
@@ -1435,10 +1498,11 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
     const hadPendingLookup = nameEditTimers.current.has(id) || activeLookupKeysRef.current.has(id);
     const hadKnownPortion = hasKnownPortion(currentItem);
     const { portionMin, portionMax } = computePortionRange(currentItem, field, value);
+    const currentEff = effectivePortion(currentItem);
     const pieceBoundaryCrossed =
-      currentItem.unit === "piece" &&
-      currentItem.portionMax !== null &&
-      (currentItem.portionMax > 1) !== (portionMax > 1);
+      currentEff !== null &&
+      (currentEff.unit === "piece" && currentEff.portionMax > 1) !==
+        (currentItem.unit === "piece" && portionMax > 1);
     const piecePackBoundaryCrossed =
       pieceBoundaryCrossed &&
       (Boolean(currentItem.nutritionMatch?.profile?.id.startsWith(CATALOG_PROFILE_ID_PREFIX)) ||

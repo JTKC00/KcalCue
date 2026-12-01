@@ -1,4 +1,5 @@
 import type { MealRecord } from "./types";
+import { preservePreviousPortionAnchor } from "@/lib/domain/editable-meal";
 import { resolveCalorieCorrection } from "./calories";
 import { readAnalysisProvenance } from "@/lib/domain/analysis-provenance";
 
@@ -774,17 +775,22 @@ export function visibleMeals(state: SyncState) {
           : confirmed && "photoRef" in confirmed
             ? { photoRef: confirmed.photoRef }
             : {};
+      const previousItems = new Map(previous?.items.map((item) => [item.id, item]) ?? []);
+      const visibleItems = previous
+        ? job.record.items.map((item) => preservePreviousPortionAnchor(item, previousItems.get(item.id)))
+        : job.record.items;
       // An old queued edit may predate the first cloud acknowledgement. Its
       // editable values win, but cannot erase or replace confirmed metadata.
       meals.set(job.record.id, {
         ...job.record,
+        items: visibleItems,
         // Edits cannot replace the accepted/first-queued analysis baseline.
         analysis: previous ? previous.analysis : job.record.analysis,
         originalItems: previous?.originalItems ?? job.record.originalItems,
         analysisProvenance: previous
           ? previous.analysisProvenance ?? null
           : job.record.analysis ? readAnalysisProvenance(job.record.analysisProvenance, job.record.mode) : null,
-        calorieCorrection: resolveCalorieCorrection(job.record.calorieCorrection, job.record.items, previous),
+        calorieCorrection: resolveCalorieCorrection(job.record.calorieCorrection, visibleItems, previous),
         ...("journalNote" in job.record
           ? { journalNote: job.record.journalNote ?? null }
           : previous && "journalNote" in previous

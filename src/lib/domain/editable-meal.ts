@@ -1,30 +1,31 @@
-import type { FoodAnalysis, FoodEstimate, ObservedFood, PortionUnit } from "./food-analysis";
+import {
+  displayMatchesScaledPortion,
+  effectiveFoodEstimate,
+  effectivePortion,
+  isValidPortionAnchor,
+  roundDisplayPortion,
+  type EffectivePortion,
+  type FoodAnalysis,
+  type FoodEstimate,
+  type ObservedFood,
+  type PortionAnchor,
+  type PortionUnit,
+} from "./food-analysis";
 import type { NutritionMatch, NutritionProfile } from "@/lib/nutrition/types";
 import { normalizeFoodName } from "@/lib/nutrition/canonical";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
 import { isMilkTypeUncertainty, photoMilkChoiceByLabel, type UserMilkTypeChoice } from "@/lib/nutrition/photo-milk";
 import { PHOTO_MILK_OTHER_REASON } from "@/lib/nutrition/negative-rules";
 
+export {
+  effectiveFoodEstimate,
+  effectivePortion,
+  isValidPortionAnchor,
+  type EffectivePortion,
+  type PortionAnchor,
+};
+
 export type PortionPreset = "small" | "regular" | "large";
-
-export interface PortionAnchor {
-  /** Semantic unit that established the portion bounds (used for calculation and presets). */
-  unit: PortionUnit;
-  /** Exact unrounded effective portion bounds in `unit`. */
-  portionMin: number;
-  portionMax: number;
-  /** Exact unrounded original baseline bounds in `unit` for preset scaling. */
-  originalPortionMin: number;
-  originalPortionMax: number;
-  /** Ratio `gramsPerUnit[anchor.unit] / gramsPerUnit[displayUnit]` for projecting presets into `food.unit`. */
-  unitScale?: number;
-}
-
-export interface EffectivePortion {
-  unit: PortionUnit;
-  portionMin: number;
-  portionMax: number;
-}
 
 export interface EditableFoodItem extends ObservedFood {
   id: string;
@@ -48,47 +49,11 @@ export interface EditableFoodItem extends ObservedFood {
   userMilkTypeChoice?: UserMilkTypeChoice;
 }
 
-export function isValidPortionAnchor(
-  anchor: PortionAnchor | null | undefined,
-): anchor is PortionAnchor {
-  return Boolean(
-    anchor &&
-    Number.isFinite(anchor.portionMin) &&
-    Number.isFinite(anchor.portionMax) &&
-    anchor.portionMin > 0 &&
-    anchor.portionMax >= anchor.portionMin &&
-    Number.isFinite(anchor.originalPortionMin) &&
-    Number.isFinite(anchor.originalPortionMax) &&
-    anchor.originalPortionMin > 0 &&
-    anchor.originalPortionMax >= anchor.originalPortionMin,
-  );
-}
-
-export function effectivePortion(
-  food: Pick<ObservedFood, "unit" | "portionMin" | "portionMax"> & {
-    portionAnchor?: PortionAnchor | null;
-  },
-): EffectivePortion | null {
-  if (food.portionMin === null || food.portionMax === null) return null;
-  if (isValidPortionAnchor(food.portionAnchor)) {
-    return {
-      unit: food.portionAnchor.unit,
-      portionMin: food.portionAnchor.portionMin,
-      portionMax: food.portionAnchor.portionMax,
-    };
-  }
-  return {
-    unit: food.unit,
-    portionMin: food.portionMin,
-    portionMax: food.portionMax,
-  };
-}
-
 export function hasKnownPortion<T extends ObservedFood>(food: T): food is T & FoodEstimate {
   return food.portionMin !== null && food.portionMax !== null;
 }
 
-function stripPortionAnchor(food: EditableFoodItem): EditableFoodItem {
+function stripPortionAnchor<T extends EditableFoodItem>(food: T): T {
   if (!("portionAnchor" in food)) return food;
   const next = { ...food };
   delete next.portionAnchor;
@@ -148,8 +113,212 @@ export function renameFoodItem(
 }
 
 function roundPortion(value: number, unit: PortionUnit): number {
-  const precision = unit === "g" || unit === "ml" ? 1 : 100;
-  return Math.max(0.1, Math.round(value * precision) / precision);
+  return roundDisplayPortion(value, unit);
+}
+
+function anchorMatchesDisplayAtScale(
+  item: Pick<
+    EditableFoodItem,
+    "unit" | "portionMin" | "portionMax" | "originalPortionMin" | "originalPortionMax"
+  >,
+  anchor: PortionAnchor,
+  scale: number,
+): boolean {
+  if (
+    item.portionMin === null ||
+    item.portionMax === null ||
+    item.originalPortionMin === null ||
+    item.originalPortionMax === null
+  ) {
+    return false;
+  }
+  return (
+    displayMatchesScaledPortion(anchor.portionMin, item.portionMin, scale, item.unit) &&
+    displayMatchesScaledPortion(anchor.portionMax, item.portionMax, scale, item.unit) &&
+    displayMatchesScaledPortion(
+      anchor.originalPortionMin,
+      item.originalPortionMin,
+      scale,
+      item.unit,
+    ) &&
+    displayMatchesScaledPortion(
+      anchor.originalPortionMax,
+      item.originalPortionMax,
+      scale,
+      item.unit,
+    )
+  );
+}
+
+function profileConversionScale(
+  profile: NutritionProfile | null | undefined,
+  fromUnit: PortionUnit,
+  toUnit: PortionUnit,
+): number | null {
+  if (!profile) return null;
+  const fromFactor = profile.gramsPerUnit[fromUnit];
+  const toFactor = profile.gramsPerUnit[toUnit];
+  if (
+    typeof fromFactor !== "number" ||
+    !Number.isFinite(fromFactor) ||
+    fromFactor <= 0 ||
+    typeof toFactor !== "number" ||
+    !Number.isFinite(toFactor) ||
+    toFactor <= 0
+  ) {
+    return null;
+  }
+  return fromFactor / toFactor;
+}
+
+export interface AnchorReconcileOptions {
+  /** Re-project display portions onto the new profile's gram scale (client async enrichment). */
+  reprojectOnProfileChange?: boolean;
+  /**
+   * Server-trusted fallback profile (e.g. local or previous record profile). If
+   * display bounds match this trusted fallback scale, allow re-projection onto
+   * the authoritative catalog profile; otherwise drop unverified client anchors.
+   */
+  allowReprojectFromProfile?: NutritionProfile | null;
+}
+
+export function reconcilePortionAnchorWithProfile<T extends EditableFoodItem>(
+  item: T,
+  profile: NutritionProfile | null | undefined,
+  options?: AnchorReconcileOptions,
+): { item: T; anchorDropped: boolean } {
+  if (item.portionAnchor === undefined) {
+    return { item, anchorDropped: false };
+  }
+  if (
+    !hasKnownPortion(item) ||
+    item.originalPortionMin === null ||
+    item.originalPortionMax === null ||
+    !isValidPortionAnchor(item.portionAnchor)
+  ) {
+    return { item: stripPortionAnchor(item), anchorDropped: true };
+  }
+
+  const anchor = item.portionAnchor;
+  if (anchor.unit === item.unit) {
+    if (!anchorMatchesDisplayAtScale(item, anchor, 1)) {
+      return { item: stripPortionAnchor(item), anchorDropped: true };
+    }
+    const normalized: PortionAnchor = {
+      unit: anchor.unit,
+      portionMin: anchor.portionMin,
+      portionMax: anchor.portionMax,
+      originalPortionMin: anchor.originalPortionMin,
+      originalPortionMax: anchor.originalPortionMax,
+    };
+    const next = stripPortionAnchor(item);
+    if (!isRedundantAnchor(next, normalized)) {
+      next.portionAnchor = normalized;
+    }
+    return { item: next, anchorDropped: false };
+  }
+
+  const authoritativeScale = profileConversionScale(profile, anchor.unit, item.unit);
+  if (authoritativeScale === null) {
+    return { item: stripPortionAnchor(item), anchorDropped: true };
+  }
+
+  if (anchorMatchesDisplayAtScale(item, anchor, authoritativeScale)) {
+    return {
+      item: {
+        ...item,
+        portionAnchor: {
+          unit: anchor.unit,
+          portionMin: anchor.portionMin,
+          portionMax: anchor.portionMax,
+          originalPortionMin: anchor.originalPortionMin,
+          originalPortionMax: anchor.originalPortionMax,
+          unitScale: authoritativeScale,
+        },
+      },
+      anchorDropped: false,
+    };
+  }
+
+  const fallbackScale = profileConversionScale(
+    options?.allowReprojectFromProfile,
+    anchor.unit,
+    item.unit,
+  );
+  const canReproject =
+    Boolean(options?.reprojectOnProfileChange) ||
+    (fallbackScale !== null && anchorMatchesDisplayAtScale(item, anchor, fallbackScale));
+  if (!canReproject) {
+    return { item: stripPortionAnchor(item), anchorDropped: true };
+  }
+
+  const nextMin = roundPortion(anchor.portionMin * authoritativeScale, item.unit);
+  const nextMax = roundPortion(anchor.portionMax * authoritativeScale, item.unit);
+  const nextOrigMin = roundPortion(anchor.originalPortionMin * authoritativeScale, item.unit);
+  const nextOrigMax = roundPortion(anchor.originalPortionMax * authoritativeScale, item.unit);
+  if (nextMax > 5000 || nextOrigMax > 5000) {
+    return { item: stripPortionAnchor(item), anchorDropped: true };
+  }
+
+  return {
+    item: {
+      ...item,
+      portionMin: nextMin,
+      portionMax: nextMax,
+      originalPortionMin: nextOrigMin,
+      originalPortionMax: nextOrigMax,
+      portionAnchor: {
+        unit: anchor.unit,
+        portionMin: anchor.portionMin,
+        portionMax: anchor.portionMax,
+        originalPortionMin: anchor.originalPortionMin,
+        originalPortionMax: anchor.originalPortionMax,
+        unitScale: authoritativeScale,
+      },
+    },
+    anchorDropped: false,
+  };
+}
+
+/**
+ * Preserves a previously saved `portionAnchor` when an older frontend/tab
+ * submits an edit (e.g. journal note or time change) without knowing about the
+ * `portionAnchor` field, provided the displayed food identity and bounds did
+ * not change.
+ */
+export function preservePreviousPortionAnchor<T extends EditableFoodItem>(
+  item: T,
+  previous: EditableFoodItem | null | undefined,
+): T {
+  if (item.portionAnchor !== undefined || !previous || !isValidPortionAnchor(previous.portionAnchor)) {
+    return item;
+  }
+  if (
+    !hasKnownPortion(item) ||
+    item.originalPortionMin === null ||
+    item.originalPortionMax === null
+  ) {
+    return item;
+  }
+  const sameDisplayedItem =
+    item.id === previous.id &&
+    item.displayName === previous.displayName &&
+    item.identityLevel === previous.identityLevel &&
+    item.unit === previous.unit &&
+    item.portionMin === previous.portionMin &&
+    item.portionMax === previous.portionMax &&
+    item.originalPortionMin === previous.originalPortionMin &&
+    item.originalPortionMax === previous.originalPortionMax &&
+    (item.preparationMethod ?? "") === (previous.preparationMethod ?? "") &&
+    (item.notes ?? "") === (previous.notes ?? "") &&
+    item.userMilkTypeChoice === previous.userMilkTypeChoice &&
+    (item.visibleIngredients ?? []).join("\u0000") ===
+      (previous.visibleIngredients ?? []).join("\u0000");
+  if (!sameDisplayedItem) return item;
+  return {
+    ...item,
+    portionAnchor: previous.portionAnchor,
+  };
 }
 
 function isRedundantAnchor(

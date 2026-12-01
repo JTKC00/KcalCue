@@ -1,7 +1,9 @@
 import { z } from "zod";
 import {
   foodAnalysisSchema,
+  isPortionAnchorConsistentWithDisplay,
   observedFoodSchema,
+  portionAnchorSchema,
   type FoodAnalysis,
 } from "@/lib/domain/food-analysis";
 import type { EditableFoodItem } from "@/lib/domain/editable-meal";
@@ -10,6 +12,7 @@ import { NutritionService } from "@/lib/nutrition/service";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
 import {
   classifyMealCoverage,
+  displayMealCalories,
   mealReferenceEligibility,
   mealShowsTotal,
   roundRange,
@@ -128,8 +131,9 @@ export const mealInputSchema = z.object({
     .array(
       observedFoodSchema.safeExtend({
         id: z.string().min(1).max(180),
-        originalPortionMin: z.number().positive().max(5000).nullable(),
-        originalPortionMax: z.number().positive().max(5000).nullable(),
+        originalPortionMin: z.number().finite().positive().max(5000).nullable(),
+        originalPortionMax: z.number().finite().positive().max(5000).nullable(),
+        portionAnchor: portionAnchorSchema.optional(),
         entrySource: z.enum(["photo", "manual"]).optional(),
         userMilkTypeChoice: z.enum(["whole", "low-fat", "oat", "soy", "other"]).optional(),
         otherMilkNotice: z.string().trim().min(1).max(180).optional(),
@@ -140,6 +144,9 @@ export const mealInputSchema = z.object({
         item.originalPortionMax >= item.originalPortionMin, {
         message: "originalPortionMax must be greater than or equal to originalPortionMin",
         path: ["originalPortionMax"],
+      }).refine(item => isPortionAnchorConsistentWithDisplay(item), {
+        message: "portionAnchor must be consistent with displayed portions and absent when portion is unknown",
+        path: ["portionAnchor"],
       }),
     )
     .min(1)
@@ -169,7 +176,7 @@ export function dayNutrition(records: MealRecord[]) {
       continue;
     }
     includedCount += calculated.includedCount;
-    const calories = roundRange(calculated.totals.calories, 5);
+    const calories = displayMealCalories(calculated);
     const protein = roundRange(calculated.totals.protein, 1);
     const carbs = roundRange(calculated.totals.carbs, 1);
     const fat = roundRange(calculated.totals.fat, 1);

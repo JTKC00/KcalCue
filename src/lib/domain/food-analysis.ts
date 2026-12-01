@@ -33,7 +33,185 @@ const foodFields = {
    */
   suspectedDuplicateMilk: z.literal(true).optional(),
 };
-const positivePortionSchema = z.number().positive().max(5000);
+const positivePortionSchema = z.number().finite().positive().max(5000);
+
+export const portionAnchorSchema = z
+  .object({
+    unit: z.enum(portionUnits),
+    portionMin: positivePortionSchema,
+    portionMax: positivePortionSchema,
+    originalPortionMin: positivePortionSchema,
+    originalPortionMax: positivePortionSchema,
+    unitScale: z.number().finite().positive().max(50_000).optional(),
+  })
+  .strip()
+  .refine((anchor) => anchor.portionMax >= anchor.portionMin, {
+    message: "portionAnchor.portionMax must be greater than or equal to portionAnchor.portionMin",
+    path: ["portionMax"],
+  })
+  .refine((anchor) => anchor.originalPortionMax >= anchor.originalPortionMin, {
+    message: "portionAnchor.originalPortionMax must be greater than or equal to portionAnchor.originalPortionMin",
+    path: ["originalPortionMax"],
+  });
+
+export type PortionAnchor = z.infer<typeof portionAnchorSchema>;
+
+export interface EffectivePortion {
+  unit: PortionUnit;
+  portionMin: number;
+  portionMax: number;
+}
+
+export function isValidPortionAnchor(
+  anchor: PortionAnchor | null | undefined,
+): anchor is PortionAnchor {
+  return Boolean(
+    anchor &&
+    Number.isFinite(anchor.portionMin) &&
+    Number.isFinite(anchor.portionMax) &&
+    anchor.portionMin > 0 &&
+    anchor.portionMax >= anchor.portionMin &&
+    Number.isFinite(anchor.originalPortionMin) &&
+    Number.isFinite(anchor.originalPortionMax) &&
+    anchor.originalPortionMin > 0 &&
+    anchor.originalPortionMax >= anchor.originalPortionMin &&
+    (anchor.unitScale === undefined ||
+      (Number.isFinite(anchor.unitScale) && anchor.unitScale > 0)),
+  );
+}
+
+export function effectivePortion(
+  food: {
+    unit: PortionUnit;
+    portionMin: number | null;
+    portionMax: number | null;
+    portionAnchor?: PortionAnchor | null;
+  },
+): EffectivePortion | null {
+  if (food.portionMin === null || food.portionMax === null) return null;
+  if (isValidPortionAnchor(food.portionAnchor)) {
+    return {
+      unit: food.portionAnchor.unit,
+      portionMin: food.portionAnchor.portionMin,
+      portionMax: food.portionAnchor.portionMax,
+    };
+  }
+  return {
+    unit: food.unit,
+    portionMin: food.portionMin,
+    portionMax: food.portionMax,
+  };
+}
+
+export function effectiveFoodEstimate(
+  food: {
+    unit: PortionUnit;
+    portionMin: number;
+    portionMax: number;
+    portionAnchor?: PortionAnchor | null;
+  },
+): EffectivePortion {
+  if (isValidPortionAnchor(food.portionAnchor)) {
+    return {
+      unit: food.portionAnchor.unit,
+      portionMin: food.portionAnchor.portionMin,
+      portionMax: food.portionAnchor.portionMax,
+    };
+  }
+  return {
+    unit: food.unit,
+    portionMin: food.portionMin,
+    portionMax: food.portionMax,
+  };
+}
+
+export function roundDisplayPortion(value: number, unit: PortionUnit): number {
+  const precision = unit === "g" || unit === "ml" ? 1 : 100;
+  return Math.max(0.1, Math.round(value * precision) / precision);
+}
+
+function displayPortionTolerance(unit: PortionUnit): number {
+  return unit === "g" || unit === "ml" ? 0.5001 : 0.0051;
+}
+
+export function displayMatchesScaledPortion(
+  rawValue: number,
+  displayValue: number,
+  scale: number,
+  displayUnit: PortionUnit,
+): boolean {
+  if (
+    !Number.isFinite(rawValue) ||
+    !Number.isFinite(displayValue) ||
+    !Number.isFinite(scale) ||
+    scale <= 0
+  ) {
+    return false;
+  }
+  const scaled = rawValue * scale;
+  const expected = roundDisplayPortion(scaled, displayUnit);
+  if (Math.abs(expected - displayValue) <= 1e-6) return true;
+  return Math.abs(Math.max(0.1, scaled) - displayValue) <= displayPortionTolerance(displayUnit);
+}
+
+export function isPortionAnchorConsistentWithDisplay(item: {
+  unit: PortionUnit;
+  portionMin: number | null;
+  portionMax: number | null;
+  originalPortionMin?: number | null;
+  originalPortionMax?: number | null;
+  portionAnchor?: PortionAnchor | null;
+}): boolean {
+  if (item.portionAnchor === undefined || item.portionAnchor === null) return true;
+  if (item.portionMin === null || item.portionMax === null) return false;
+  const hasOriginals =
+    item.originalPortionMin !== undefined || item.originalPortionMax !== undefined;
+  if (
+    hasOriginals &&
+    (item.originalPortionMin == null || item.originalPortionMax == null)
+  ) {
+    return false;
+  }
+  if (!isValidPortionAnchor(item.portionAnchor)) return false;
+  const anchor = item.portionAnchor;
+  const pairs: Array<readonly [number, number]> = [
+    [anchor.portionMin, item.portionMin],
+    [anchor.portionMax, item.portionMax],
+  ];
+  if (
+    typeof item.originalPortionMin === "number" &&
+    typeof item.originalPortionMax === "number"
+  ) {
+    pairs.push(
+      [anchor.originalPortionMin, item.originalPortionMin],
+      [anchor.originalPortionMax, item.originalPortionMax],
+    );
+  }
+  if (anchor.unit === item.unit) {
+    if (anchor.unitScale !== undefined && Math.abs(anchor.unitScale - 1) > 1e-6) {
+      return false;
+    }
+    return pairs.every(([raw, display]) =>
+      displayMatchesScaledPortion(raw, display, 1, item.unit),
+    );
+  }
+  if (anchor.unitScale !== undefined) {
+    return pairs.every(([raw, display]) =>
+      displayMatchesScaledPortion(raw, display, anchor.unitScale!, item.unit),
+    );
+  }
+  const tol = displayPortionTolerance(item.unit);
+  let minScale = 0;
+  let maxScale = Number.POSITIVE_INFINITY;
+  for (const [raw, display] of pairs) {
+    const low = display <= 0.1 + 1e-6 ? 0 : Math.max(0, (display - tol) / raw);
+    const high = (display + tol) / raw;
+    minScale = Math.max(minScale, low);
+    maxScale = Math.min(maxScale, high);
+    if (minScale > maxScale) return false;
+  }
+  return maxScale > 0;
+}
 
 // Numeric estimates remain the contract for reference nutrition providers.
 export const foodEstimateSchema = z

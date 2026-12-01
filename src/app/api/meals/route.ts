@@ -15,7 +15,14 @@ import {
   assertWritableMealSchema,
 } from "@/lib/firebase/meals";
 import { accountPath } from "@/lib/firebase/admin";
-import { createEditableFoodItems, hasKnownPortion } from "@/lib/domain/editable-meal";
+import {
+  createEditableFoodItems,
+  effectiveFoodEstimate,
+  effectivePortion,
+  hasKnownPortion,
+  preservePreviousPortionAnchor,
+  reconcilePortionAnchorWithProfile,
+} from "@/lib/domain/editable-meal";
 import { canReuseNutritionMatchForNameEdit, needsServerCatalogCheck } from "@/lib/nutrition/client";
 import { blocksUsdaLiveLookup, isCompositeIdentity, mealPlantMilkContext } from "@/lib/nutrition/canonical";
 import {
@@ -172,13 +179,18 @@ export async function POST(request: Request) {
       mealNote: previous?.journalNote ?? null,
     });
     const noteChanged = resolvedNote !== (previous?.journalNote ?? null);
+    const previousItems = new Map(previous?.items.map((item) => [item.id, item]) ?? []);
+    // Older frontends/tabs strip portionAnchor before submitting; preserve the
+    // stored anchor when displayed food identity and bounds did not change.
+    const normalizedInputItems = input.items.map((item) =>
+      preservePreviousPortionAnchor(item, previousItems.get(item.id)),
+    );
     const reusePreviousNutrition =
       journalNote !== undefined &&
       !!previous &&
       input.mode === previous.mode &&
-      sameCalorieBasis(input.items, previous.items);
-    const previousItems = new Map(previous?.items.map((item) => [item.id, item]) ?? []);
-    const plantMilkGuardUnchanged = (item: typeof input.items[number]) =>
+      sameCalorieBasis(normalizedInputItems, previous.items);
+    const plantMilkGuardUnchanged = (item: typeof normalizedInputItems[number]) =>
       blocksUsdaLiveLookup(item, mealContext) === blocksUsdaLiveLookup(item, previousContext);
 
     // Only load Firestore catalog shards when at least one item actually requires catalog lookup
@@ -191,7 +203,7 @@ export async function POST(request: Request) {
         const photoFood = { ...food, entrySource: "photo" as const };
         return needsServerCatalogCheck(photoFood, local.resolve(photoFood, mealContext), mealContext);
       }));
-    const itemsNeedCatalog = input.items.some((item) => {
+    const itemsNeedCatalog = normalizedInputItems.some((item) => {
       if (!hasKnownPortion(item)) return false;
       const old = previousItems.get(item.id);
       const oldIsCatalog = Boolean(old?.nutritionMatch?.profile?.id.startsWith(CATALOG_PROFILE_ID_PREFIX));
@@ -203,7 +215,14 @@ export async function POST(request: Request) {
         (reusePreviousNutrition ||
           (hasKnownPortion(old) && canReuseNutritionMatchForNameEdit(old, item, old.nutritionMatch)));
       if (canReuse) return false;
-      return needsServerCatalogCheck(item, local.resolve(item, mealContext), mealContext);
+      if (needsServerCatalogCheck(item, local.resolve(item, mealContext), mealContext)) {
+        return true;
+      }
+      if (item.portionAnchor && item.portionAnchor.unit !== item.unit) {
+        const stripped = { ...item, portionAnchor: undefined };
+        return needsServerCatalogCheck(stripped, local.resolve(stripped, mealContext), mealContext);
+      }
+      return false;
     });
     if (itemsNeedCatalog || analysisNeedsCatalog) {
       catalogIndex = await loadFirestoreNutritionCatalogIndex(db);
@@ -224,7 +243,7 @@ export async function POST(request: Request) {
 
     const catalogHandledIds = new Set<string>();
     const reusedItemIds = new Set<string>();
-    const initialItems = input.items.map((item) => {
+    const initialItems = normalizedInputItems.map((item) => {
       if (!hasKnownPortion(item)) return { ...item, nutritionMatch: null };
       const old = previousItems.get(item.id);
       const baseReusable =
@@ -261,7 +280,7 @@ export async function POST(request: Request) {
       hasKnownPortion(food) &&
       match !== null &&
       !match.includedInTotal &&
-      supportsUsdaPortionUnit(food.unit) &&
+      supportsUsdaPortionUnit(effectiveFoodEstimate(food).unit) &&
       !isCompositeIdentity(match.identity) &&
       !blocksUsdaLiveLookup(food, mealContext);
     const needsRemote = (item: typeof initialItems[number]) =>
@@ -319,7 +338,31 @@ export async function POST(request: Request) {
         if (needsRemote(item) && match && hasKnownPortion(item)) {
           match = await resolveRemote(item, match);
         }
-        return { ...item, nutritionMatch: match };
+        if (item.portionAnchor === undefined) {
+          return { ...item, nutritionMatch: match };
+        }
+        const old = previousItems.get(item.id);
+        const fallbackProfile =
+          old?.nutritionMatch?.profile ??
+          (hasKnownPortion(item) ? local.resolve(item, mealContext).profile : null);
+        const reconciled = reconcilePortionAnchorWithProfile(
+          { ...item, nutritionMatch: match },
+          match?.profile ?? null,
+          { allowReprojectFromProfile: fallbackProfile },
+        );
+        if (!reconciled.anchorDropped) {
+          return reconciled.item;
+        }
+        // Unverified cross-unit client anchor was dropped: re-resolve using
+        // displayed unit/bounds so spoofed anchors cannot steer resolution.
+        const stripped = reconciled.item;
+        if (!hasKnownPortion(stripped)) return { ...stripped, nutritionMatch: null };
+        const reResolved = resolveWithCatalog(stripped);
+        let nextMatch = reResolved.match;
+        if (isRemoteEligible(stripped, nextMatch, reResolved.catalogHandled)) {
+          nextMatch = await resolveRemote(stripped, nextMatch);
+        }
+        return { ...stripped, nutritionMatch: nextMatch };
       }));
       const analysis = previous ? previous.analysis : input.analysis;
       const originalItems = previous?.originalItems
@@ -332,18 +375,25 @@ export async function POST(request: Request) {
               }));
               const resolvedOriginalMatches = await Promise.all(seeded.map(async (origItem) => {
                 if (!hasKnownPortion(origItem)) return null;
-                const matchingCurrent = items.find((current) =>
-                  current.id === origItem.id &&
-                  current.displayName === origItem.displayName &&
-                  current.normalizedName === origItem.normalizedName &&
-                  current.identityLevel === origItem.identityLevel &&
-                  current.unit === origItem.unit &&
-                  (current.preparationMethod ?? "") === (origItem.preparationMethod ?? "") &&
-                  (current.notes ?? "") === (origItem.notes ?? "") &&
-                  current.userMilkTypeChoice === origItem.userMilkTypeChoice &&
-                  (origItem.unit !== "piece" ||
-                    (current.portionMax !== null && (current.portionMax > 1) === (origItem.portionMax > 1))),
-                );
+                const matchingCurrent = items.find((current) => {
+                  if (
+                    current.id !== origItem.id ||
+                    current.displayName !== origItem.displayName ||
+                    current.normalizedName !== origItem.normalizedName ||
+                    current.identityLevel !== origItem.identityLevel ||
+                    (current.preparationMethod ?? "") !== (origItem.preparationMethod ?? "") ||
+                    (current.notes ?? "") !== (origItem.notes ?? "") ||
+                    current.userMilkTypeChoice !== origItem.userMilkTypeChoice
+                  ) {
+                    return false;
+                  }
+                  const currentEff = effectivePortion(current);
+                  if (!currentEff || currentEff.unit !== origItem.unit) return false;
+                  return (
+                    origItem.unit !== "piece" ||
+                    (currentEff.portionMax > 1) === (origItem.portionMax > 1)
+                  );
+                });
                 if (matchingCurrent?.nutritionMatch) return matchingCurrent.nutritionMatch;
                 const resolved = resolveWithCatalog(origItem);
                 if (isRemoteEligible(origItem, resolved.match, resolved.catalogHandled)) {
@@ -359,7 +409,7 @@ export async function POST(request: Request) {
           : items;
       const record: Omit<MealRecord, "updatedAt"> = {
         ...mealInput,
-        calorieCorrection: resolveCalorieCorrection(input.calorieCorrection, input.items, previous),
+        calorieCorrection: resolveCalorieCorrection(input.calorieCorrection, items, previous),
         journalNote: resolvedNote,
         items,
         analysis,
