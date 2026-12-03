@@ -483,8 +483,8 @@ export function applyPortionPreset(
     originalPortionMax: food.originalPortionMax,
     unitScale: 1,
   };
-  const nextAnchorMin = anchor.originalPortionMin * minFactor;
-  const nextAnchorMax = anchor.originalPortionMax * maxFactor;
+  const nextAnchorMin = Number((anchor.originalPortionMin * minFactor).toPrecision(12));
+  const nextAnchorMax = Number((anchor.originalPortionMax * maxFactor).toPrecision(12));
 
   const effectiveProfile = profile ?? food.nutritionMatch?.profile ?? null;
   let scale = 1;

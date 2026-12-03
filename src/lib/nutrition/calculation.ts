@@ -258,9 +258,12 @@ export function roundRange(
   range: NutrientRange,
   increment = 1,
 ): NutrientRange {
+  const eps = 1e-9;
+  const min = Math.floor(range.min / increment + eps) * increment;
+  const max = range.max <= 0 ? 0 : Math.ceil(range.max / increment - eps) * increment;
   return {
-    min: Math.floor(range.min / increment) * increment,
-    max: Math.ceil(range.max / increment) * increment,
+    min: Object.is(min, -0) ? 0 : min,
+    max: Object.is(max, -0) ? 0 : max,
   };
 }
 

@@ -6,6 +6,7 @@ import { PLANT_MILK_PHOTO_NOTICE } from "@/lib/domain/photo-milk-analysis";
 
 import { confidenceCopy, copy, unitCopy } from "@/content/zh-HK";
 import {
+  formatDisplayPortion,
   portionUnits,
   type PortionUnit,
 } from "@/lib/domain/food-analysis";
@@ -81,7 +82,8 @@ function PortionInput({
     value: null,
   });
   const activeEditing = editing && editing.unit === unit ? editing.text : null;
-  const shown = activeEditing ?? (value == null ? "" : String(value));
+  const formattedValue = value == null ? "" : formatDisplayPortion(value, unit);
+  const shown = activeEditing ?? formattedValue;
   return <><input id={id} type="number" inputMode="decimal" min="0.1" max="5000" step="any"
     value={shown} placeholder="未知" aria-invalid={error || undefined} aria-describedby={error ? `${id}-error` : undefined}
     onFocus={event => {
@@ -122,10 +124,14 @@ function PortionInput({
     }}
     onBlur={event => {
       const raw = event.currentTarget.value;
-      const number = Number(raw);
       const anchor = peerAnchorRef.current.active ? peerAnchorRef.current.value : undefined;
       peerAnchorRef.current = { active: false, value: null };
       onPreview?.(null);
+      if (activeEditing === null && raw === formattedValue) {
+        setError(false);
+        return;
+      }
+      const number = Number(raw);
       if (!raw) { onCommit(null); setEditing(null); setError(false); return; }
       if (!Number.isFinite(number) || number < .1 || number > 5000) { setError(true); return; }
       onCommit(number, anchor); setEditing(null); setError(false);

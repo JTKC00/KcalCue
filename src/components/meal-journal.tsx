@@ -22,7 +22,7 @@ import {
 } from "@/lib/meals/types";
 import { PhotoPreparationError, preparePhoto } from "@/lib/meals/photo";
 import { copy as zhCopy, unitCopy } from "@/content/zh-HK";
-import { foodAnalysisSchema } from "@/lib/domain/food-analysis";
+import { foodAnalysisSchema, formatDisplayPortion } from "@/lib/domain/food-analysis";
 import { assignEntrySource, hasKnownPortion } from "@/lib/domain/editable-meal";
 import { readAnalysisProvenance } from "@/lib/domain/analysis-provenance";
 import { displayFoodCalories, roundRange } from "@/lib/nutrition/calculation";
@@ -414,7 +414,7 @@ function OriginalAnalysisDetails({ record }: { record: MealRecord }) {
                 <li key={index}>
                   {food.displayName}：{food.portionMin === null || food.portionMax === null
                     ? "個人食用份量未知"
-                    : `約 ${food.portionMin}–${food.portionMax} ${unitCopy[food.unit]}`}
+                    : `約 ${formatDisplayPortion(food.portionMin, food.unit)}–${formatDisplayPortion(food.portionMax, food.unit)} ${unitCopy[food.unit]}`}
                 </li>
               ))}
             </ul>

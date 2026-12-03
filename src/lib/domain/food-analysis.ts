@@ -127,7 +127,21 @@ export function effectiveFoodEstimate(
 
 export function roundDisplayPortion(value: number, unit: PortionUnit): number {
   const precision = unit === "g" || unit === "ml" ? 1 : 100;
-  return Math.max(0.1, Math.round(value * precision) / precision);
+  return Math.max(0.1, Math.round(Number((value * precision).toPrecision(12))) / precision);
+}
+
+export function formatDisplayPortion(value: number, unit: PortionUnit): string {
+  if (!Number.isFinite(value)) return "";
+  const cleaned = Number(value.toPrecision(7));
+  const text = String(cleaned);
+  if (text.includes("e") || text.includes("E")) {
+    return String(roundDisplayPortion(value, unit));
+  }
+  const dot = text.indexOf(".");
+  if (dot !== -1 && text.length - dot - 1 > 3) {
+    return String(roundDisplayPortion(cleaned, unit));
+  }
+  return text;
 }
 
 function displayPortionTolerance(unit: PortionUnit): number {
