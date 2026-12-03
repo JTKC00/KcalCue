@@ -1,4 +1,8 @@
-import type { FoodEstimate } from "@/lib/domain/food-analysis";
+import {
+  effectiveFoodEstimate,
+  type FoodEstimate,
+  type PortionUnit,
+} from "@/lib/domain/food-analysis";
 import type { ResolvableFood } from "./resolver";
 import {
   canonicalizeFood,
@@ -79,31 +83,31 @@ function nutritionIdentityKey(
 }
 
 export function canReuseNutritionMatchForNameEdit(
-  currentFood: FoodEstimate,
-  nextFood: FoodEstimate,
+  currentFood: ResolvableFood,
+  nextFood: ResolvableFood,
   match: NutritionMatch | null | undefined,
 ): match is NutritionMatch {
   if (!match?.profile) return false;
 
   // An unchanged name cannot preserve a match whose density cannot express
-  // the edited unit. The persisted includedInTotal flag must agree with the
+  // the effective unit. The persisted includedInTotal flag must agree with the
   // value that calculateFoodNutrition can actually include.
-  const currentFactor = match.profile.gramsPerUnit[currentFood.unit];
-  const nextFactor = match.profile.gramsPerUnit[nextFood.unit];
-  if (
-    typeof currentFactor !== "number" || !Number.isFinite(currentFactor) || currentFactor <= 0 ||
-    typeof nextFactor !== "number" || !Number.isFinite(nextFactor) || nextFactor <= 0
-  ) return false;
+  const currentEff = effectiveFoodEstimate(currentFood);
+  const nextEff = effectiveFoodEstimate(nextFood);
+  const supportsUnit = (unit: PortionUnit) => {
+    if (match.profile!.nutrientsPerUnit?.[unit]) return true;
+    const factor = match.profile!.gramsPerUnit[unit];
+    return typeof factor === "number" && Number.isFinite(factor) && factor > 0;
+  };
+  if (!supportsUnit(currentEff.unit) || !supportsUnit(nextEff.unit)) return false;
 
   // Catalog matches can depend on item notes (brand/barcode) or piece count semantics
   // (e.g. 1 box of 6pc McNuggets vs 6 individual pieces). Re-resolve when those change.
   if (match.profile.id.startsWith(CATALOG_PROFILE_ID_PREFIX)) {
     if ((currentFood.notes ?? "").trim() !== (nextFood.notes ?? "").trim()) return false;
-    if (
-      currentFood.unit === "piece" &&
-      nextFood.unit === "piece" &&
-      (currentFood.portionMax > 1) !== (nextFood.portionMax > 1)
-    ) {
+    const currentMultiPiece = currentEff.unit === "piece" && currentEff.portionMax > 1;
+    const nextMultiPiece = nextEff.unit === "piece" && nextEff.portionMax > 1;
+    if (currentMultiPiece !== nextMultiPiece) {
       return false;
     }
   }
@@ -160,13 +164,14 @@ export async function enrichUnresolvedMatches(
         ...(mealContext ? { mealContext } : {}),
         foods: unresolvedIndexes.map((index) => {
           const food = foods[index];
+          const effective = effectiveFoodEstimate(food);
           return {
             displayName: food.displayName,
             normalizedName: food.normalizedName,
             identityLevel: food.identityLevel,
-            portionMin: food.portionMin,
-            portionMax: food.portionMax,
-            unit: food.unit,
+            portionMin: effective.portionMin,
+            portionMax: effective.portionMax,
+            unit: effective.unit,
             recognitionConfidence: food.recognitionConfidence,
             portionConfidence: food.portionConfidence,
             uncertaintyReasons: food.uncertaintyReasons,
@@ -214,7 +219,7 @@ export async function enrichUnresolvedMatches(
 }
 
 export async function resolveNutritionMatchWithFallback(
-  food: FoodEstimate,
+  food: ResolvableFood,
   localMatch: NutritionMatch,
   signal?: AbortSignal,
   mealContext?: MealPlantMilkContext,

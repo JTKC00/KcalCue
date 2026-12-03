@@ -1,7 +1,9 @@
 import { z } from "zod";
 import {
   foodAnalysisSchema,
+  isPortionAnchorConsistentWithDisplay,
   observedFoodSchema,
+  portionAnchorSchema,
   type FoodAnalysis,
 } from "@/lib/domain/food-analysis";
 import type { EditableFoodItem } from "@/lib/domain/editable-meal";
@@ -10,6 +12,7 @@ import { NutritionService } from "@/lib/nutrition/service";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
 import {
   classifyMealCoverage,
+  displayMealCalories,
   mealReferenceEligibility,
   mealShowsTotal,
   roundRange,
@@ -26,10 +29,12 @@ export const mealTypes = {
   snack: "小食",
 } as const;
 // Version 5 permits an explicitly unknown personal portion. Version 6 adds
-// the protected journal-note field. Older writers reject unknown versions so
-// they cannot erase either distinction during rollback or stale-tab writes.
+// the protected journal-note field. Version 7 adds item-level portionAnchor.
+// Older writers reject unknown versions so they cannot erase those distinctions
+// during rollback or stale-tab writes.
 export const NULLABLE_PORTION_MEAL_SCHEMA_VERSION = 5;
-export const CURRENT_MEAL_SCHEMA_VERSION = 6;
+export const JOURNAL_NOTE_MEAL_SCHEMA_VERSION = 6;
+export const CURRENT_MEAL_SCHEMA_VERSION = 7;
 export const photoRefSchema = z.strictObject({
   attachmentId: z.uuid(),
   generation: z.string().regex(/^[1-9][0-9]{0,31}$/),
@@ -128,8 +133,9 @@ export const mealInputSchema = z.object({
     .array(
       observedFoodSchema.safeExtend({
         id: z.string().min(1).max(180),
-        originalPortionMin: z.number().positive().max(5000).nullable(),
-        originalPortionMax: z.number().positive().max(5000).nullable(),
+        originalPortionMin: z.number().finite().positive().max(5000).nullable(),
+        originalPortionMax: z.number().finite().positive().max(5000).nullable(),
+        portionAnchor: portionAnchorSchema.optional(),
         entrySource: z.enum(["photo", "manual"]).optional(),
         userMilkTypeChoice: z.enum(["whole", "low-fat", "oat", "soy", "other"]).optional(),
         otherMilkNotice: z.string().trim().min(1).max(180).optional(),
@@ -140,6 +146,9 @@ export const mealInputSchema = z.object({
         item.originalPortionMax >= item.originalPortionMin, {
         message: "originalPortionMax must be greater than or equal to originalPortionMin",
         path: ["originalPortionMax"],
+      }).refine(item => isPortionAnchorConsistentWithDisplay(item), {
+        message: "portionAnchor must be consistent with displayed portions and absent when portion is unknown",
+        path: ["portionAnchor"],
       }),
     )
     .min(1)
@@ -169,7 +178,7 @@ export function dayNutrition(records: MealRecord[]) {
       continue;
     }
     includedCount += calculated.includedCount;
-    const calories = roundRange(calculated.totals.calories, 5);
+    const calories = displayMealCalories(calculated);
     const protein = roundRange(calculated.totals.protein, 1);
     const carbs = roundRange(calculated.totals.carbs, 1);
     const fat = roundRange(calculated.totals.fat, 1);

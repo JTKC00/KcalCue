@@ -1,8 +1,9 @@
 import { z } from "zod";
-import type { EditableFoodItem } from "@/lib/domain/editable-meal";
+import { effectivePortion, type EditableFoodItem } from "@/lib/domain/editable-meal";
 import { NutritionService } from "@/lib/nutrition/service";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
 import {
+  displayMealCalories,
   hasUnknownConfirmedPortion,
   mealReferenceEligibility,
   mealShowsTotal,
@@ -21,16 +22,19 @@ export type MealCalorieCorrection = z.infer<typeof storedCorrectionSchema>;
 
 function foodBasis(items: readonly EditableFoodItem[]) {
   // Only meal content belongs here. Resolver metadata can change asynchronously.
-  return items.map((item) => JSON.stringify([
-    item.id,
-    item.displayName.trim(),
-    item.identityLevel,
-    item.portionMin,
-    item.portionMax,
-    item.unit,
-    item.preparationMethod?.trim() || null,
-    (item.visibleIngredients ?? []).map((name) => name.trim()).sort(),
-  ])).sort();
+  return items.map((item) => {
+    const portion = effectivePortion(item);
+    return JSON.stringify([
+      item.id,
+      item.displayName.trim(),
+      item.identityLevel,
+      portion?.portionMin ?? item.portionMin,
+      portion?.portionMax ?? item.portionMax,
+      portion?.unit ?? item.unit,
+      item.preparationMethod?.trim() || null,
+      (item.visibleIngredients ?? []).map((name) => name.trim()).sort(),
+    ]);
+  }).sort();
 }
 
 export function sameCalorieBasis(
@@ -90,7 +94,7 @@ export function mealCalories(meal: CalorieMeal): MealCalorieSummary {
     return { ...unknown, coverage };
   }
   return {
-    range: { ...reference.totals.calories },
+    range: displayMealCalories(reference),
     source: "reference",
     coverage,
     invalidCorrection: false,

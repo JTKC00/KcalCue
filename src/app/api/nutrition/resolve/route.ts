@@ -1,6 +1,13 @@
 import { NextResponse } from "next/server";
 import { authenticated, apiError } from "@/lib/server/auth";
-import { foodEstimateSchema } from "@/lib/domain/food-analysis";
+import {
+  displayMatchesScaledPortion,
+  effectiveFoodEstimate,
+  foodEstimateSchema,
+  isPortionAnchorConsistentWithDisplay,
+  isValidPortionAnchor,
+  portionAnchorSchema,
+} from "@/lib/domain/food-analysis";
 import { blocksUsdaLiveLookup, isCompositeIdentity, type MealPlantMilkContext } from "@/lib/nutrition/canonical";
 import { resolveFromCatalogIndex } from "@/lib/nutrition/catalog-entry";
 import { needsServerCatalogCheck } from "@/lib/nutrition/client";
@@ -32,15 +39,48 @@ const mealContextSchema = z.object({
   uncertaintyText: z.array(z.string().trim().min(1).max(180)).max(36).optional(),
   mealNote: z.string().max(2000).nullable().optional(),
 }).strict();
-const resolveFoodSchema = foodEstimateSchema.safeExtend({
-  entrySource: z.enum(["photo", "manual"]).optional(),
-  userMilkTypeChoice: z.enum(["whole", "low-fat", "oat", "soy", "other"]).optional(),
-  otherMilkNotice: z.string().trim().min(1).max(180).optional(),
-});
+const resolveFoodSchema = foodEstimateSchema
+  .safeExtend({
+    portionAnchor: portionAnchorSchema.optional(),
+    entrySource: z.enum(["photo", "manual"]).optional(),
+    userMilkTypeChoice: z.enum(["whole", "low-fat", "oat", "soy", "other"]).optional(),
+    otherMilkNotice: z.string().trim().min(1).max(180).optional(),
+  })
+  .refine((food) => isPortionAnchorConsistentWithDisplay(food), {
+    message: "portionAnchor must be consistent with displayed portions",
+    path: ["portionAnchor"],
+  });
 const requestSchema = z.object({
   foods: z.array(resolveFoodSchema).max(12),
   mealContext: mealContextSchema.optional(),
 });
+
+function crossUnitAnchorVerifiedByProfile(
+  food: z.infer<typeof resolveFoodSchema>,
+  profile: NutritionMatch["profile"] | null | undefined,
+): boolean {
+  if (!isValidPortionAnchor(food.portionAnchor) || food.portionAnchor.unit === food.unit) {
+    return true;
+  }
+  if (!profile) return false;
+  const fromFactor = profile.gramsPerUnit[food.portionAnchor.unit];
+  const toFactor = profile.gramsPerUnit[food.unit];
+  if (
+    typeof fromFactor !== "number" ||
+    !Number.isFinite(fromFactor) ||
+    fromFactor <= 0 ||
+    typeof toFactor !== "number" ||
+    !Number.isFinite(toFactor) ||
+    toFactor <= 0
+  ) {
+    return false;
+  }
+  const scale = fromFactor / toFactor;
+  return (
+    displayMatchesScaledPortion(food.portionAnchor.portionMin, food.portionMin, scale, food.unit) &&
+    displayMatchesScaledPortion(food.portionAnchor.portionMax, food.portionMax, scale, food.unit)
+  );
+}
 const MAX_PARALLEL_USDA_LOOKUPS = 3;
 const USDA_ENRICHMENT_DEADLINE_MS = 12_000;
 
@@ -91,7 +131,9 @@ export async function POST(request: Request) {
   const local = new LocalNutritionProvider();
   const apiKey = getNutritionApiKey();
   const mealContext: MealPlantMilkContext | undefined = parsed.data.mealContext;
-  const matches: NutritionMatch[] = parsed.data.foods.map((food) => local.resolve(food, mealContext));
+  const effectiveFoods = [...parsed.data.foods];
+  const localMatches: NutritionMatch[] = effectiveFoods.map((food) => local.resolve(food, mealContext));
+  const matches: NutritionMatch[] = [...localMatches];
   const warnings: Array<{ index: number; code: string }> = [];
   const startedAt = performance.now();
 
@@ -128,16 +170,26 @@ export async function POST(request: Request) {
 
     const catalogDb = getNutritionCatalogDb();
     const catalogIndexes = catalogDb
-      ? parsed.data.foods.flatMap((food, index) =>
-        needsServerCatalogCheck(food, matches[index], mealContext) ? [index] : [])
+      ? effectiveFoods.flatMap((food, index) => {
+          if (needsServerCatalogCheck(food, matches[index], mealContext)) return [index];
+          if (food.portionAnchor && food.portionAnchor.unit !== food.unit) {
+            const stripped = { ...food, portionAnchor: undefined };
+            if (needsServerCatalogCheck(stripped, local.resolve(stripped, mealContext), mealContext)) {
+              return [index];
+            }
+          }
+          return [];
+        })
       : [];
     const catalogHandled = new Set<number>();
+    let loadedCatalogIndex: Awaited<ReturnType<typeof loadFirestoreNutritionCatalogIndex>> | null = null;
     if (catalogDb && catalogIndexes.length > 0 && !request.signal.aborted) {
-      const catalogIndex = await loadFirestoreNutritionCatalogIndex(catalogDb);
+      loadedCatalogIndex = await loadFirestoreNutritionCatalogIndex(catalogDb);
       for (const index of catalogIndexes) {
+        if (!needsServerCatalogCheck(effectiveFoods[index], matches[index], mealContext)) continue;
         const catalogMatch = resolveFromCatalogIndex(
-          parsed.data.foods[index],
-          catalogIndex,
+          effectiveFoods[index],
+          loadedCatalogIndex,
           matches[index],
           mealContext,
         );
@@ -149,12 +201,40 @@ export async function POST(request: Request) {
       }
     }
 
+    // Drop unverified cross-unit client anchors and re-resolve from displayed units.
+    for (let index = 0; index < effectiveFoods.length; index++) {
+      const food = effectiveFoods[index];
+      if (!food.portionAnchor || food.portionAnchor.unit === food.unit) continue;
+      const verified =
+        crossUnitAnchorVerifiedByProfile(food, matches[index]?.profile) ||
+        crossUnitAnchorVerifiedByProfile(food, localMatches[index]?.profile);
+      if (verified) continue;
+      const stripped = { ...food };
+      delete stripped.portionAnchor;
+      effectiveFoods[index] = stripped;
+      catalogHandled.delete(index);
+      const strippedLocal = local.resolve(stripped, mealContext);
+      matches[index] = strippedLocal;
+      if (loadedCatalogIndex && needsServerCatalogCheck(stripped, strippedLocal, mealContext)) {
+        const catalogMatch = resolveFromCatalogIndex(
+          stripped,
+          loadedCatalogIndex,
+          strippedLocal,
+          mealContext,
+        );
+        if (catalogMatch && (catalogMatch.includedInTotal || !strippedLocal.includedInTotal)) {
+          matches[index] = catalogMatch;
+          catalogHandled.add(index);
+        }
+      }
+    }
+
     const remoteIndexes = apiKey ? matches.flatMap((match, index) =>
       !match.includedInTotal &&
       !catalogHandled.has(index) &&
-      supportsUsdaPortionUnit(parsed.data.foods[index].unit) &&
+      supportsUsdaPortionUnit(effectiveFoodEstimate(effectiveFoods[index]).unit) &&
       !isCompositeIdentity(match.identity) &&
-      !blocksUsdaLiveLookup(parsed.data.foods[index], mealContext) ? [index] : []) : [];
+      !blocksUsdaLiveLookup(effectiveFoods[index], mealContext) ? [index] : []) : [];
     if (apiKey && remoteIndexes.length > 0 && !request.signal.aborted) {
       const deadline = new AbortController();
       const timeout = setTimeout(() => deadline.abort(), USDA_ENRICHMENT_DEADLINE_MS);
@@ -210,7 +290,7 @@ export async function POST(request: Request) {
             // Taking an index is synchronous; workers cannot claim it twice.
             const index = remoteIndexes[next++];
             try {
-              const remote = await usda.resolve(parsed.data.foods[index], signal);
+              const remote = await usda.resolve(effectiveFoods[index], signal);
               if (remote.includedInTotal) matches[index] = remote;
             } catch (error) {
               warnings.push({

@@ -1,11 +1,23 @@
-import type { FoodEstimate } from "@/lib/domain/food-analysis";
+import {
+  effectiveFoodEstimate,
+  type FoodEstimate,
+  type PortionAnchor,
+  type PortionUnit,
+} from "@/lib/domain/food-analysis";
 
 export type ResolvableFood = FoodEstimate & {
+  portionAnchor?: PortionAnchor | null;
   entrySource?: "photo" | "manual";
   userMilkTypeChoice?: UserMilkTypeChoice;
   otherMilkNotice?: string;
   suspectedDuplicateMilk?: true;
 };
+
+function profileSupportsUnit(profile: NutritionProfile, unit: PortionUnit): boolean {
+  if (profile.nutrientsPerUnit?.[unit]) return true;
+  const factor = profile.gramsPerUnit[unit];
+  return typeof factor === "number" && Number.isFinite(factor) && factor > 0;
+}
 import {
   canonicalizeFood,
   chocolateMilkName,
@@ -304,6 +316,7 @@ export function resolveNutritionMatch(
     }, "INSUFFICIENT_COVERAGE");
   }
   const subject = milkResolveSubject(food);
+  const effectiveUnit = effectiveFoodEstimate(subject).unit;
   const explicitChoice = food.userMilkTypeChoice != null;
   const identity = canonicalizeFood(subject);
   // Only a user's chooser action selects these reference entries. Model
@@ -323,11 +336,10 @@ export function resolveNutritionMatch(
         reasons: ["未有足夠可靠的營養參考資料可以配對。"], identity: selectedIdentity,
       }, "INSUFFICIENT_COVERAGE");
     }
-    const factor = profile.gramsPerUnit[subject.unit];
-    if (typeof factor !== "number" || !Number.isFinite(factor) || factor <= 0) {
+    if (!profileSupportsUnit(profile, effectiveUnit)) {
       return unmatched({
         profile: null, confidence: "low", matchType: "unresolved",
-        reasons: [`未有 ${subject.unit} 的可靠克重換算，因此不納入總數。`], identity: selectedIdentity,
+        reasons: [`未有 ${effectiveUnit} 的可靠克重換算，因此不納入總數。`], identity: selectedIdentity,
       }, "UNIT_CONVERSION_MISSING");
     }
     return {
@@ -373,13 +385,12 @@ export function resolveNutritionMatch(
         identity,
       }, "INSUFFICIENT_COVERAGE");
     }
-    const gramsPerUnit = lowFatProfile.gramsPerUnit[subject.unit];
-    if (typeof gramsPerUnit !== "number" || !Number.isFinite(gramsPerUnit) || gramsPerUnit <= 0) {
+    if (!profileSupportsUnit(lowFatProfile, effectiveUnit)) {
       return unmatched({
         profile: null,
         confidence: "low",
         matchType: "unresolved",
-        reasons: [`未有 ${subject.unit} 的可靠克重換算，因此不納入總數。`],
+        reasons: [`未有 ${effectiveUnit} 的可靠克重換算，因此不納入總數。`],
         identity,
       }, "UNIT_CONVERSION_MISSING");
     }
@@ -465,13 +476,12 @@ export function resolveNutritionMatch(
     }, "AMBIGUOUS_MATCH");
   }
 
-  const gramsPerUnit = best.profile.gramsPerUnit[subject.unit];
-  if (typeof gramsPerUnit !== "number" || !Number.isFinite(gramsPerUnit) || gramsPerUnit <= 0) {
+  if (!profileSupportsUnit(best.profile, effectiveUnit)) {
     return unmatched({
       profile: null,
       confidence: "low",
       matchType: "unresolved",
-      reasons: [`未有 ${subject.unit} 的可靠克重換算，因此不納入總數。`],
+      reasons: [`未有 ${effectiveUnit} 的可靠克重換算，因此不納入總數。`],
       identity,
     }, "UNIT_CONVERSION_MISSING");
   }

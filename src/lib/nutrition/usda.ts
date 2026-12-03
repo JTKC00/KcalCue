@@ -1,4 +1,8 @@
-import type { FoodEstimate } from "@/lib/domain/food-analysis";
+import {
+  effectiveFoodEstimate,
+  type FoodEstimate,
+  type PortionAnchor,
+} from "@/lib/domain/food-analysis";
 import {
   canonicalizeFood,
   isCompositeIdentity,
@@ -256,8 +260,12 @@ function toPointProfile(food: UsdaFood): NutritionProfile | null {
   };
 }
 
+type UsdaResolvableFood = FoodEstimate & {
+  portionAnchor?: PortionAnchor | null;
+};
+
 function nutritionCacheKey(
-  food: FoodEstimate,
+  food: UsdaResolvableFood,
   identity: ReturnType<typeof canonicalizeFood>,
   query: string,
 ): string {
@@ -268,7 +276,7 @@ function nutritionCacheKey(
     identity.category,
     identity.preparation,
     [...identity.qualifiers].sort().join(","),
-    food.unit,
+    effectiveFoodEstimate(food).unit,
   ].join("|");
 }
 
@@ -328,7 +336,7 @@ export class UsdaNutritionClient {
       : reserveLookup ? `client:${crypto.randomUUID()}` : "public";
   }
 
-  async resolve(food: FoodEstimate, signal?: AbortSignal): Promise<NutritionMatch> {
+  async resolve(food: UsdaResolvableFood, signal?: AbortSignal): Promise<NutritionMatch> {
     if (signal?.aborted) throw canceledLookup();
     const identity = canonicalizeFood(food);
     if (isCompositeIdentity(identity)) {
@@ -344,12 +352,13 @@ export class UsdaNutritionClient {
     if (!this.apiKey.trim()) {
       throw new UsdaNutritionError("missing_key", "USDA API key is not configured.");
     }
-    if (!supportsUsdaPortionUnit(food.unit)) {
+    const effectiveUnit = effectiveFoodEstimate(food).unit;
+    if (!supportsUsdaPortionUnit(effectiveUnit)) {
       return {
         profile: null,
         confidence: "low",
         matchType: "unresolved",
-        reasons: [`USDA 未有 ${food.unit} 的可靠克重換算，因此不納入總數。`],
+        reasons: [`USDA 未有 ${effectiveUnit} 的可靠克重換算，因此不納入總數。`],
         identity,
         includedInTotal: false,
       };
@@ -430,7 +439,7 @@ export class UsdaNutritionClient {
   }
 
   private async lookup(
-    food: FoodEstimate,
+    food: UsdaResolvableFood,
     identity: ReturnType<typeof canonicalizeFood>,
     query: string,
     signal: AbortSignal,
@@ -492,7 +501,8 @@ export class UsdaNutritionClient {
         return unresolved;
       }
 
-      const includedInTotal = typeof profile.gramsPerUnit[food.unit] === "number";
+      const effectiveUnit = effectiveFoodEstimate(food).unit;
+      const includedInTotal = typeof profile.gramsPerUnit[effectiveUnit] === "number";
       const match: NutritionMatch = {
         profile,
         confidence: "medium",
@@ -501,7 +511,7 @@ export class UsdaNutritionClient {
           "已從 USDA FoodData Central 找到通用食物資料，烹調細節仍然未知。",
           ...(includedInTotal
             ? []
-            : [`USDA 未有 ${food.unit} 的可靠克重換算，因此不納入總數。`]),
+            : [`USDA 未有 ${effectiveUnit} 的可靠克重換算，因此不納入總數。`]),
         ],
         identity,
         includedInTotal,

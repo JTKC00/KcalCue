@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { portionUnits, type PortionUnit } from "@/lib/domain/food-analysis";
+import {
+  effectiveFoodEstimate,
+  portionUnits,
+  type PortionUnit,
+} from "@/lib/domain/food-analysis";
 import {
   blocksUsdaLiveLookup,
   canonicalizeFood,
@@ -612,8 +616,9 @@ function hasSemanticConflict(
   const entryIsLiquidBeverage =
     Boolean(entry.gramsPerUnit.ml) ||
     (EXPLICIT_BEVERAGE_CUE_RE.test(entryText) && !SOLID_CONFECTION_OR_SNACK_RE.test(entryText));
+  const effectiveUnit = effectiveFoodEstimate(food).unit;
   const queryIsLiquidBeverage =
-    food.unit === "ml" ||
+    effectiveUnit === "ml" ||
     (EXPLICIT_BEVERAGE_CUE_RE.test(foodNameText) && !SOLID_CONFECTION_OR_SNACK_RE.test(foodNameText));
   if (querySolidConfection && entryIsLiquidBeverage) return true;
   if (queryIsLiquidBeverage && entrySolidConfection) return true;
@@ -650,13 +655,17 @@ function finalizeCatalogMatch(
   reason: string,
 ): NutritionMatch {
   const profile = materializeNutritionProfile(item.entry, item.defaults);
-  const gramsPerUnit = profile.gramsPerUnit[food.unit];
-  if (typeof gramsPerUnit !== "number" || !Number.isFinite(gramsPerUnit) || gramsPerUnit <= 0) {
+  const effectiveUnit = effectiveFoodEstimate(food).unit;
+  const gramsPerUnit = profile.gramsPerUnit[effectiveUnit];
+  const hasUnit =
+    Boolean(profile.nutrientsPerUnit?.[effectiveUnit]) ||
+    (typeof gramsPerUnit === "number" && Number.isFinite(gramsPerUnit) && gramsPerUnit > 0);
+  if (!hasUnit) {
     return {
       profile: null,
       confidence: "low",
       matchType: "unresolved",
-      reasons: [`未有 ${food.unit} 的可靠克重換算，因此不納入總數。`],
+      reasons: [`未有 ${effectiveUnit} 的可靠克重換算，因此不納入總數。`],
       identity,
       includedInTotal: false,
       coverageReason: "UNIT_CONVERSION_MISSING",
@@ -679,7 +688,8 @@ function resolveBranded(
 ): NutritionMatch | null {
   if (index.brandedBySource.size === 0) return null;
 
-  const isMultiPieceQuery = food.unit === "piece" && food.portionMax > 1;
+  const effective = effectiveFoodEstimate(food);
+  const isMultiPieceQuery = effective.unit === "piece" && effective.portionMax > 1;
   const hitScores = new Map<string, { item: IndexedCatalogEntry; score: number }>();
 
   const recordHit = (item: IndexedCatalogEntry, score: number) => {
@@ -690,7 +700,7 @@ function resolveBranded(
       return;
     }
     if (hasSemanticConflict(food, item.entry)) return;
-    const unitBonus = item.entry.gramsPerUnit[food.unit] ? 8 : 0;
+    const unitBonus = item.entry.gramsPerUnit[effective.unit] ? 8 : 0;
     const total = score + unitBonus;
     const existing = hitScores.get(item.entry.id);
     if (!existing || total > existing.score) {
@@ -784,6 +794,7 @@ function resolveRegional(
   const seen = new Set<string>();
   const hits: Array<{ item: IndexedCatalogEntry; score: number }> = [];
 
+  const effectiveUnit = effectiveFoodEstimate(food).unit;
   for (const key of keys) {
     for (const item of index.regionalMap.get(key) ?? []) {
       if (seen.has(item.entry.id)) continue;
@@ -794,7 +805,7 @@ function resolveRegional(
       if (hasSemanticConflict(food, item.entry)) continue;
       seen.add(item.entry.id);
       const prepScore = preparationBonus(identity.preparation, item.entry.preparations);
-      const unitBonus = item.entry.gramsPerUnit[food.unit] ? 10 : 0;
+      const unitBonus = item.entry.gramsPerUnit[effectiveUnit] ? 10 : 0;
       hits.push({
         item,
         score: item.defaults.priority * 10 + prepScore + unitBonus,
@@ -871,6 +882,7 @@ function resolveUsdaOffline(
   }
   if (candidateCounts.size === 0) return null;
 
+  const effectiveUnit = effectiveFoodEstimate(food).unit;
   let bestItem: IndexedCatalogEntry | null = null;
   let bestScore = -1;
 
@@ -882,7 +894,7 @@ function resolveUsdaOffline(
     const exactQueryCoverage = overlap === queryTokens.size;
     if (similarity < USDA_OFFLINE_SIMILARITY_THRESHOLD) continue;
     // Only consider items that actually support the requested unit and compatible preparation.
-    if (!item.entry.gramsPerUnit[food.unit]) continue;
+    if (!item.entry.gramsPerUnit[effectiveUnit]) continue;
     if (!preparationCompatibleForCatalog(identity.preparation, item.entry.preparations)) continue;
     if (hasSemanticConflict(food, item.entry)) continue;
 
@@ -1009,7 +1021,7 @@ function resolvePackagedBranded(
     }
 
     if (similarity >= PACKAGED_BRANDED_SIMILARITY_THRESHOLD) {
-      const unitBonus = item.entry.gramsPerUnit[food.unit] ? 0.02 : 0;
+      const unitBonus = item.entry.gramsPerUnit[effectiveFoodEstimate(food).unit] ? 0.02 : 0;
       scored.push({ item, score: similarity + unitBonus });
     }
   }
