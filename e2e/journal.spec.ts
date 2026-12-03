@@ -8,7 +8,7 @@ import { c3Run1SingleOatCartonAnalysis, c4TwoMilkContainersAnalysis, m6CartonAnd
 import { preparePhotoMilkAnalysis } from "../src/lib/domain/photo-milk-analysis";
 import { qaSuspectedMilkAnalysis } from "../src/lib/domain/qa-suspected-milk";
 import { createEditableFoodItems } from "../src/lib/domain/editable-meal";
-import { roundRange } from "../src/lib/nutrition/calculation";
+import { displayMealCalories, roundRange } from "../src/lib/nutrition/calculation";
 import { LocalNutritionProvider } from "../src/lib/nutrition/local-provider";
 import { NutritionService } from "../src/lib/nutrition/service";
 
@@ -2304,7 +2304,7 @@ test("suspected oat row can be counted as a separate serving, saved, and read ba
   await expect(page.getByRole("button", { name: "係另一份，計入", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "係重複，移除", exact: true })).toHaveCount(0);
   await expect(page.locator(".food-card")).toHaveCount(2);
-  await expect(page.getByRole("heading", { name: "約 310–315 kcal", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "約 310–320 kcal", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "儲存餐點", exact: true }).click();
   await expect.poll(() => backend.records.size).toBe(1);
   const saved = () => [...backend.records.values()][0].items as Array<{ suspectedDuplicateMilk?: boolean }>;
@@ -2313,7 +2313,7 @@ test("suspected oat row can be counted as a separate serving, saved, and read ba
   await page.getByRole("button", { name: "歷史", exact: true }).click();
   await page.getByRole("button", { name: "查看／修正", exact: true }).click();
   await expect(page.locator(".food-card")).toHaveCount(2);
-  await expect(page.getByRole("heading", { name: "約 310–315 kcal", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "約 310–320 kcal", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "係另一份，計入", exact: true })).toHaveCount(0);
   expect(backend.mealReadUrls.length).toBeGreaterThan(0);
 });
@@ -2724,7 +2724,7 @@ function visibleNutrition(foods: ObservedFood[]) {
       ...(item.normalizedName === "whole milk" ? { userMilkTypeChoice: "whole" as const } : {}),
     })),
   );
-  const calories = roundRange(meal.totals.calories, 5);
+  const calories = displayMealCalories(meal);
   const macro = (range: { min: number; max: number }) => {
     const rounded = roundRange(range, 1);
     return `${rounded.min}–${rounded.max}g`;
