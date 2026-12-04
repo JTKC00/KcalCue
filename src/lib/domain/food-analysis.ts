@@ -33,7 +33,21 @@ const foodFields = {
    */
   suspectedDuplicateMilk: z.literal(true).optional(),
 };
-const positivePortionSchema = z.number().finite().positive().max(5000);
+export function normalizePortionNumber(value: number): number {
+  if (!Number.isFinite(value)) return value;
+  // Clean IEEE-754 float32 round-trip tails (e.g. 1.1399999856948853 -> 1.14,
+  // 1.100000023841858 -> 1.1) while keeping genuine float64 anchor precision
+  // (e.g. 400 / 350 = 1.1428571428571428).
+  if (Math.fround(value) === value) {
+    const clean7 = Number(value.toPrecision(7));
+    if (Number.isFinite(clean7) && Math.fround(clean7) === value) {
+      return clean7;
+    }
+  }
+  return Number(value.toPrecision(12));
+}
+
+const positivePortionSchema = z.number().finite().positive().max(5000).transform(normalizePortionNumber);
 
 export const portionAnchorSchema = z
   .object({
@@ -127,15 +141,18 @@ export function effectiveFoodEstimate(
 
 export function roundDisplayPortion(value: number, unit: PortionUnit): number {
   const precision = unit === "g" || unit === "ml" ? 1 : 100;
-  return Math.max(0.1, Math.round(Number((value * precision).toPrecision(12))) / precision);
+  return normalizePortionNumber(
+    Math.max(0.1, Math.round(Number((value * precision).toPrecision(12))) / precision),
+  );
 }
 
 export function formatDisplayPortion(value: number, unit: PortionUnit): string {
   if (!Number.isFinite(value)) return "";
-  const cleaned = Number(value.toPrecision(7));
+  const normalized = normalizePortionNumber(value);
+  const cleaned = Number(normalized.toPrecision(7));
   const text = String(cleaned);
   if (text.includes("e") || text.includes("E")) {
-    return String(roundDisplayPortion(value, unit));
+    return String(roundDisplayPortion(normalized, unit));
   }
   const dot = text.indexOf(".");
   if (dot !== -1 && text.length - dot - 1 > 3) {

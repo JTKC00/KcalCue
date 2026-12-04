@@ -203,6 +203,19 @@ export async function POST(request: Request) {
         const photoFood = { ...food, entrySource: "photo" as const };
         return needsServerCatalogCheck(photoFood, local.resolve(photoFood, mealContext), mealContext);
       }));
+    const oldSupportsDisplayedUnit = (
+      old: { nutritionMatch?: { profile?: { gramsPerUnit: Partial<Record<string, number>>; nutrientsPerUnit?: Partial<Record<string, unknown>> } | null } | null } | undefined,
+      item: typeof normalizedInputItems[number],
+    ) => {
+      if (!item.portionAnchor || item.portionAnchor.unit === item.unit) return true;
+      const oldProfile = old?.nutritionMatch?.profile;
+      if (!oldProfile) return false;
+      const factor = oldProfile.gramsPerUnit[item.unit];
+      return Boolean(
+        oldProfile.nutrientsPerUnit?.[item.unit] ||
+        (typeof factor === "number" && Number.isFinite(factor) && factor > 0),
+      );
+    };
     const itemsNeedCatalog = normalizedInputItems.some((item) => {
       if (!hasKnownPortion(item)) return false;
       const old = previousItems.get(item.id);
@@ -212,6 +225,7 @@ export async function POST(request: Request) {
         old &&
         plantMilkGuardUnchanged(item) &&
         !noteChanged &&
+        oldSupportsDisplayedUnit(old, item) &&
         (reusePreviousNutrition ||
           (hasKnownPortion(old) && canReuseNutritionMatchForNameEdit(old, item, old.nutritionMatch)));
       if (canReuse) return false;
@@ -249,6 +263,7 @@ export async function POST(request: Request) {
       const baseReusable =
         old &&
         plantMilkGuardUnchanged(item) &&
+        oldSupportsDisplayedUnit(old, item) &&
         (reusePreviousNutrition ||
           (hasKnownPortion(old) && canReuseNutritionMatchForNameEdit(old, item, old.nutritionMatch)));
 
@@ -343,7 +358,7 @@ export async function POST(request: Request) {
         }
         const old = previousItems.get(item.id);
         let fallbackProfile =
-          old?.nutritionMatch?.profile ??
+          (oldSupportsDisplayedUnit(old, item) ? old?.nutritionMatch?.profile : null) ??
           (hasKnownPortion(item) ? local.resolve(item, mealContext).profile : null);
         // When a cross-unit piece preset crossed > 1 on a pack-only branded item
         // (e.g. sharing box 1 piece -> 600g -> +25% 1.25 piece -> unresolved),

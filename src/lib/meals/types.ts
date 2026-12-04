@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   foodAnalysisSchema,
   isPortionAnchorConsistentWithDisplay,
+  normalizePortionNumber,
   observedFoodSchema,
   portionAnchorSchema,
   type FoodAnalysis,
@@ -60,6 +61,8 @@ export interface MealDraft {
   analysisProvenance?: AnalysisProvenance | null;
   items: EditableFoodItem[];
   originalItems: EditableFoodItem[];
+  /** Client-only draft marker recording the meal context under which originalItems finished server enrichment. */
+  originalEnrichmentContext?: string | null;
   calorieCorrection?: MealCalorieCorrection | null;
   journalNote?: string | null;
   calorieInput?: string;
@@ -73,7 +76,7 @@ export interface MealDraft {
   removePhoto?: boolean;
   pendingMutation?: { id: string; fingerprint: string; uploadId?: string };
 }
-export interface MealRecord extends Omit<MealDraft, "photo" | "savePhoto" | "removePhoto" | "calorieInput"> {
+export interface MealRecord extends Omit<MealDraft, "photo" | "savePhoto" | "removePhoto" | "calorieInput" | "originalEnrichmentContext"> {
   userId: string;
   updatedAt: string;
   mutationId: string;
@@ -133,8 +136,8 @@ export const mealInputSchema = z.object({
     .array(
       observedFoodSchema.safeExtend({
         id: z.string().min(1).max(180),
-        originalPortionMin: z.number().finite().positive().max(5000).nullable(),
-        originalPortionMax: z.number().finite().positive().max(5000).nullable(),
+        originalPortionMin: z.number().finite().positive().max(5000).transform(normalizePortionNumber).nullable(),
+        originalPortionMax: z.number().finite().positive().max(5000).transform(normalizePortionNumber).nullable(),
         portionAnchor: portionAnchorSchema.optional(),
         entrySource: z.enum(["photo", "manual"]).optional(),
         userMilkTypeChoice: z.enum(["whole", "low-fat", "oat", "soy", "other"]).optional(),

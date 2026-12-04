@@ -128,11 +128,20 @@ export function canReuseNutritionMatchForNameEdit(
   );
 }
 
+export function enrichmentContextKey(mealContext?: MealPlantMilkContext): string {
+  return JSON.stringify({
+    mealNote: mealContext?.mealNote?.trim() || null,
+    visibleEvidence: mealContext?.visibleEvidence ?? [],
+    uncertaintyText: mealContext?.uncertaintyText ?? [],
+  });
+}
+
 export async function enrichUnresolvedMatches(
   foods: ResolvableFood[],
   localMatches: NutritionMatch[],
   signal?: AbortSignal,
   mealContext?: MealPlantMilkContext,
+  options?: { onStatus?: (succeeded: boolean) => void },
 ): Promise<NutritionMatch[]> {
   const unresolvedIndexes = localMatches
     .map((match, index) => (
@@ -142,7 +151,10 @@ export async function enrichUnresolvedMatches(
     ))
     .filter((index) => index >= 0);
 
-  if (unresolvedIndexes.length === 0) return localMatches;
+  if (unresolvedIndexes.length === 0) {
+    options?.onStatus?.(true);
+    return localMatches;
+  }
 
   const failedMatch = (match: NutritionMatch): NutritionMatch => signal?.aborted || match.includedInTotal
     ? match
@@ -150,9 +162,12 @@ export async function enrichUnresolvedMatches(
       ...match,
       reasons: [copy.nutritionLookupFailed, ...match.reasons.filter(reason => reason !== copy.nutritionLookupFailed)],
     };
-  const failedLookup = () => localMatches.map((match, index) =>
-    unresolvedIndexes.includes(index) ? failedMatch(match) : match,
-  );
+  const failedLookup = () => {
+    options?.onStatus?.(false);
+    return localMatches.map((match, index) =>
+      unresolvedIndexes.includes(index) ? failedMatch(match) : match,
+    );
+  };
 
   try {
     const { authorizedFetch } = await import("@/lib/firebase/client");
@@ -194,9 +209,11 @@ export async function enrichUnresolvedMatches(
     const warningIndexes = new Set(Array.isArray(payload.warnings)
       ? payload.warnings.map(warning => warning?.index)
       : []);
+    let allValid = warningIndexes.size === 0;
     unresolvedIndexes.forEach((index, offset) => {
       const parsed = nutritionMatchResponseSchema.safeParse(payload.matches?.[offset]);
       if (!parsed.success) {
+        allValid = false;
         next[index] = failedMatch(localMatches[index]);
         return;
       }
@@ -212,6 +229,7 @@ export async function enrichUnresolvedMatches(
         next[index] = match;
       }
     });
+    options?.onStatus?.(!signal?.aborted && allValid);
     return next;
   } catch {
     return failedLookup();
