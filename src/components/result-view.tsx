@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { confidenceCopy, copy } from "@/content/zh-HK";
 import {
-  collectUncertaintyReasons,
+  collectActiveUncertaintyReasons,
 } from "@/lib/domain/confidence";
 import { mealReferenceEligibility, mealShowsTotal } from "@/lib/nutrition/calculation";
 import type { NutritionConfidence } from "@/lib/nutrition/types";
@@ -164,7 +164,7 @@ export function ResultView({
     calories.max / calories.min > RANGE_RATIO_FOLLOW_UP &&
     calories.max - calories.min >= 150;
   const uncertainties = analysis
-    ? collectUncertaintyReasons({ ...analysis, foods: items })
+    ? collectActiveUncertaintyReasons(analysis, items)
     : ["手動輸入未能確認實際重量、隱藏材料及烹調用油。"];
 
   return (

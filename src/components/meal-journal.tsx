@@ -26,8 +26,13 @@ import { foodAnalysisSchema, formatDisplayPortion } from "@/lib/domain/food-anal
 import { assignEntrySource, hasKnownPortion } from "@/lib/domain/editable-meal";
 import { readAnalysisProvenance } from "@/lib/domain/analysis-provenance";
 import { displayFoodCalories, roundRange } from "@/lib/nutrition/calculation";
-import { mealPlantMilkContext } from "@/lib/nutrition/canonical";
-import { needsServerCatalogCheck } from "@/lib/nutrition/client";
+import {
+  contradictoryDairyMilkLabel,
+  mealPlantMilkContext,
+  photoGenericMilkNeedsConfirmation,
+} from "@/lib/nutrition/canonical";
+import { CATALOG_PROFILE_ID_PREFIX } from "@/lib/nutrition/catalog-entry";
+import { enrichmentContextKey, needsServerCatalogCheck } from "@/lib/nutrition/client";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
 import { NutritionService } from "@/lib/nutrition/service";
 import { KcalCueApp, type EditorFlushResult } from "./kcalcue-app";
@@ -90,6 +95,7 @@ function commandFingerprint(draft: MealDraft) {
     schemaVersion: undefined,
     createdAt: undefined,
     calorieInput: undefined,
+    originalEnrichmentContext: undefined,
     photo: undefined,
     pendingMutation: undefined,
   });
@@ -722,6 +728,8 @@ export function MealJournal({
       setSavedDraftBaseline(null);
       setSavedDrafts({ uid: id, items: saved });
       setInitialDraft(local.draft ?? undefined);
+      setEnrichRestoredOnMount(false);
+      setNutritionPending(false);
       setEditorKey((key) => key + 1);
       setSyncedAt(knownSyncedAt);
       setReady(true);
@@ -863,6 +871,8 @@ export function MealJournal({
         : "today";
       if (next === "new") {
         setInitialDraft(current.current.draft ?? undefined);
+        setEnrichRestoredOnMount(false);
+        setNutritionPending(false);
         setEditorKey((key) => key + 1);
       } else if (isUntouchedSavedMeal(current.current.draft, current.current.savedDraftBaseline)) {
         setDraft(null);
@@ -1008,6 +1018,7 @@ export function MealJournal({
     preparedFile.current = null;
     preparingRef.current = false;
     setPreparing(false);
+    setNutritionPending(false);
     setPhotoFailure(null);
     setDraft(next);
     setSavedDraftBaseline(savedBaseline);
@@ -1052,9 +1063,14 @@ export function MealJournal({
     (
       change: Pick<MealDraft, "items" | "analysis" | "analysisProvenance" | "mode"> & {
         originalItems?: MealDraft["originalItems"];
+        originalEnrichmentContext?: string | null;
       },
     ) => {
-      const { originalItems: nextOriginalItems, ...draftFields } = change;
+      const {
+        originalItems: nextOriginalItems,
+        originalEnrichmentContext: nextOriginalEnrichmentContext,
+        ...draftFields
+      } = change;
       const previous = current.current.draft;
       if (previous && previous.calorieInput !== undefined &&
         (!sameCalorieBasis(previous.items, draftFields.items) || previous.mode !== draftFields.mode)) {
@@ -1076,12 +1092,21 @@ export function MealJournal({
                 : value.originalItems.length
                   ? value.originalItems
                   : draftFields.analysis ? draftFields.items : [];
+        const resolvedOriginalEnrichmentContext =
+          value.version > 0
+            ? value.originalEnrichmentContext
+            : nextOriginalEnrichmentContext !== undefined
+              ? draftFields.analysis ? nextOriginalEnrichmentContext : null
+              : value.analysis !== draftFields.analysis
+                ? null
+                : value.originalEnrichmentContext ?? null;
         return {
           ...value,
           ...draftFields,
           calorieCorrection: changed ? null : value.calorieCorrection,
           calorieInput: changed ? undefined : value.calorieInput,
           originalItems: resolvedOriginalItems,
+          originalEnrichmentContext: resolvedOriginalEnrichmentContext,
         };
       });
     },
@@ -1280,6 +1305,8 @@ export function MealJournal({
       setDraft(null);
       setSavedDraftBaseline(null);
       setInitialDraft(undefined);
+      setEnrichRestoredOnMount(false);
+      setNutritionPending(false);
       setNotice(
         proved
           ? ""
@@ -1337,6 +1364,8 @@ export function MealJournal({
     preparedFile.current = null;
     preparingRef.current = false;
     setPreparing(false);
+    setNutritionPending(false);
+    setEnrichRestoredOnMount(false);
     setDraft(null);
     setSavedDraftBaseline(null);
     setInitialDraft(undefined);
@@ -1723,6 +1752,8 @@ export function MealJournal({
           disabled={busy}
           onClick={() => {
             setInitialDraft(draft ?? undefined);
+            setEnrichRestoredOnMount(false);
+            setNutritionPending(false);
             setEditorKey((key) => key + 1);
             setAccount((value) => !value);
           }}
@@ -2247,14 +2278,45 @@ export function MealJournal({
                           analysis: latestDraft.analysis,
                           mealNote: latestDraft.journalNote,
                         });
+                        const restoredContextKey = enrichmentContextKey(restoredContext);
+                        const alreadyEnriched =
+                          latestDraft.originalEnrichmentContext === restoredContextKey;
+                        const contextChanged =
+                          Boolean(latestDraft.originalEnrichmentContext) &&
+                          latestDraft.originalEnrichmentContext !== restoredContextKey;
+                        const restoreLocalProvider = contextChanged
+                          ? new LocalNutritionProvider()
+                          : null;
                         const needsRestoreEnrichment =
                           latestDraft.version === 0 &&
                           latestDraft.mode === "live" &&
                           online &&
-                          restoredItems.some((item) =>
-                            hasKnownPortion(item) &&
-                            needsServerCatalogCheck(item, item.nutritionMatch, restoredContext),
-                          );
+                          !alreadyEnriched &&
+                          restoredItems.some((item) => {
+                            if (!hasKnownPortion(item)) return false;
+                            if (contextChanged && restoreLocalProvider) {
+                              if (
+                                item.userMilkTypeChoice ||
+                                item.suspectedDuplicateMilk === true ||
+                                contradictoryDairyMilkLabel(item, restoredContext) ||
+                                photoGenericMilkNeedsConfirmation(item, restoredContext)
+                              ) {
+                                return false;
+                              }
+                              const freshLocal = restoreLocalProvider.resolve(item, restoredContext);
+                              const hadCatalog = Boolean(
+                                item.nutritionMatch?.profile?.id.startsWith(CATALOG_PROFILE_ID_PREFIX),
+                              );
+                              const hadUsda =
+                                item.nutritionMatch?.profile?.source.provider === "usda-fdc";
+                              return (
+                                hadCatalog ||
+                                hadUsda ||
+                                needsServerCatalogCheck(item, freshLocal, restoredContext)
+                              );
+                            }
+                            return needsServerCatalogCheck(item, item.nutritionMatch, restoredContext);
+                          });
                         openDraft({
                           ...latestDraft,
                           items: restoredItems,

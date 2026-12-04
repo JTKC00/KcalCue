@@ -3,7 +3,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
 import { copy, errorCopy } from "@/content/zh-HK";
-import { foodAnalysisSchema, type FoodAnalysis, type PortionUnit } from "@/lib/domain/food-analysis";
+import {
+  foodAnalysisSchema,
+  normalizePortionNumber,
+  type FoodAnalysis,
+  type PortionUnit,
+} from "@/lib/domain/food-analysis";
 import {
   applyPortionPreset,
   assignEntrySource,
@@ -12,6 +17,7 @@ import {
   effectivePortion,
   hasKnownPortion,
   isValidPortionAnchor,
+  normalizeEditableFoodPortions,
   reconcilePortionAnchorWithProfile,
   renameFoodItem,
   type EditableFoodItem,
@@ -24,11 +30,12 @@ import { PHOTO_GENERIC_MILK_CONFIRMATION_REASON, PHOTO_MILK_OTHER_REASON, PLANT_
 import { PHOTO_MILK_CHOICES, type PhotoMilkChoiceId } from "@/lib/nutrition/photo-milk";
 import {
   canReuseNutritionMatchForNameEdit,
+  enrichmentContextKey,
   enrichUnresolvedMatches,
   needsServerCatalogCheck,
   resolveNutritionMatchWithFallback,
 } from "@/lib/nutrition/client";
-import { CATALOG_PROFILE_ID_PREFIX } from "@/lib/nutrition/catalog-entry";
+import { CATALOG_PROFILE_ID_PREFIX, mergeCompatibleGramsPerUnit } from "@/lib/nutrition/catalog-entry";
 import type { NutritionMatch } from "@/lib/nutrition/types";
 import {
   DEMO_ANALYZE_DELAY_MS,
@@ -105,7 +112,11 @@ function applyPortionPreview(
   provider: LocalNutritionProvider,
 ): EditableFoodItem {
   if (!preview.valid || preview.value === null) return item;
-  const { portionMin, portionMax } = computePortionRange(item, preview.field, preview.value);
+  const { portionMin, portionMax } = computePortionRange(
+    item,
+    preview.field,
+    normalizePortionNumber(preview.value),
+  );
   const portionChanged =
     portionMin !== item.portionMin || portionMax !== item.portionMax;
   if (!portionChanged) return item;
@@ -155,6 +166,7 @@ interface KcalCueAppProps {
   onDraftChange?: (
     change: Pick<MealDraft, "items" | "analysis" | "analysisProvenance" | "mode"> & {
       originalItems?: EditableFoodItem[];
+      originalEnrichmentContext?: string | null;
     },
     file: File | null,
   ) => void;
@@ -505,10 +517,13 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
   const [analysisProvenance, setAnalysisProvenance] = useState<AnalysisProvenance | null>(() =>
     initialDraft?.analysis ? readAnalysisProvenance(initialDraft.analysisProvenance, initialDraft.mode) : null);
   const [analysisOriginalItems, setAnalysisOriginalItems] = useState<EditableFoodItem[] | undefined>(undefined);
+  const [originalEnrichmentContext, setOriginalEnrichmentContext] = useState<string | null | undefined>(
+    () => initialDraft?.originalEnrichmentContext,
+  );
   const [items, setItems] = useState<EditableFoodItem[]>(() => assignEntrySource(
     initialDraft?.items.length ? initialDraft.items : manual ? [createManualItem()] : [],
     initialDraft?.analysis ?? null,
-  ));
+  ).map(normalizeEditableFoodPortions));
   const [activeMode, setActiveMode] = useState<AppMode>(
     initialDraft?.items.length ? initialDraft.mode : manual ? "manual" : initialProviderMode,
   );
@@ -528,13 +543,15 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
   const noteLookupTimerRef = useRef<number | null>(null);
   const noteLookupControllerRef = useRef<{ controller: AbortController; timeoutId: number } | null>(null);
   const noteLookupRevisionRef = useRef(0);
-  const prevMealNoteRef = useRef<string | null>(mealNote ?? null);
+  const prevMealNoteRef = useRef<string | null>(mealNote?.trim() || null);
   const itemsRef = useRef<EditableFoodItem[]>(items);
   const portionPreviewsRef = useRef<Record<string, PendingPortionEdit>>({});
   const nutritionPendingRef = useRef(false);
   const analysisGenerationRef = useRef(0);
   const initialEnrichAbortRef = useRef<AbortController | null>(null);
   const initialEnrichTimeoutRef = useRef<number | null>(null);
+  const initialEnrichTargetIdsRef = useRef(new Set<string>());
+  const noteLookupTargetIdsRef = useRef(new Set<string>());
   const restoredEnrichTriggeredRef = useRef(false);
   const analyzeAbortRef = useRef<AbortController | null>(null);
   const editAbortRef = useRef(new AbortController());
@@ -556,6 +573,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
   };
   const cancelInitialEnrichment = () => {
     analysisGenerationRef.current += 1;
+    initialEnrichTargetIdsRef.current.clear();
     if (initialEnrichTimeoutRef.current !== null) {
       window.clearTimeout(initialEnrichTimeoutRef.current);
       initialEnrichTimeoutRef.current = null;
@@ -563,6 +581,38 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
     initialEnrichAbortRef.current?.abort("superseded");
     initialEnrichAbortRef.current = null;
     setInitialNutritionPending(false);
+  };
+  const cancelNoteLookup = () => {
+    noteLookupRevisionRef.current += 1;
+    noteLookupTargetIdsRef.current.clear();
+    if (noteLookupTimerRef.current !== null) {
+      window.clearTimeout(noteLookupTimerRef.current);
+      noteLookupTimerRef.current = null;
+    }
+    if (noteLookupControllerRef.current) {
+      window.clearTimeout(noteLookupControllerRef.current.timeoutId);
+      noteLookupControllerRef.current.controller.abort("superseded");
+      noteLookupControllerRef.current = null;
+    }
+    if (activeLookupKeysRef.current.delete("__meal_note__")) {
+      setPendingEditLookups(activeLookupKeysRef.current.size);
+    }
+  };
+  const prunePendingEnrichmentTarget = (id: string) => {
+    if (
+      initialEnrichTargetIdsRef.current.delete(id) &&
+      nutritionPendingRef.current &&
+      initialEnrichTargetIdsRef.current.size === 0
+    ) {
+      cancelInitialEnrichment();
+    }
+    if (
+      noteLookupTargetIdsRef.current.delete(id) &&
+      activeLookupKeysRef.current.has("__meal_note__") &&
+      noteLookupTargetIdsRef.current.size === 0
+    ) {
+      cancelNoteLookup();
+    }
   };
   const clearItemLookupController = (id: string) => {
     const active = itemLookupControllersRef.current.get(id);
@@ -590,18 +640,26 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
       noteLookupControllerRef.current.controller.abort("superseded");
       noteLookupControllerRef.current = null;
     }
+    noteLookupTargetIdsRef.current.clear();
     activeLookupKeysRef.current.clear();
     setPendingEditLookups(0);
   };
   const runInitialEnrichment = (
     seedItems: EditableFoodItem[],
     photoContext: MealPlantMilkContext,
+    options?: { recheckContext?: boolean },
   ) => {
     cancelInitialEnrichment();
+    const contextKey = enrichmentContextKey(photoContext);
+    const initialNoteRevision = noteLookupRevisionRef.current;
+    const recheckContext = Boolean(options?.recheckContext);
     const knownEntries = seedItems.flatMap((seed) => {
       if (!hasKnownPortion(seed)) return [];
       const seedMatchRef = seed.nutritionMatch ?? null;
-      const localMatch = seedMatchRef ?? nutritionProvider.resolve(seed, photoContext);
+      const localMatch =
+        recheckContext || !seedMatchRef
+          ? nutritionProvider.resolve(seed, photoContext)
+          : seedMatchRef;
       if (
         !localMatch ||
         photoGenericMilkNeedsConfirmation(seed, photoContext) ||
@@ -612,16 +670,50 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
       return [{ id: seed.id, food: seed, seedMatchRef, localMatch }];
     });
 
-    if (
-      !knownEntries.some((entry) =>
-        needsServerCatalogCheck(entry.food, entry.localMatch, photoContext),
-      )
-    ) {
+    const targetIds = knownEntries
+      .filter((entry) => needsServerCatalogCheck(entry.food, entry.localMatch, photoContext))
+      .map((entry) => entry.id);
+
+    if (targetIds.length === 0) {
+      if (recheckContext) {
+        const localById = new Map(knownEntries.map((entry) => [entry.id, entry]));
+        setAnalysisOriginalItems((current) => {
+          const base = current ?? seedItems;
+          let changed = false;
+          const next = base.map((item) => {
+            const entry = localById.get(item.id);
+            if (!entry || entry.localMatch === entry.seedMatchRef) return item;
+            if ((item.nutritionMatch ?? null) !== entry.seedMatchRef) return item;
+            changed = true;
+            return { ...item, nutritionMatch: entry.localMatch };
+          });
+          return changed ? next : base;
+        });
+        setCommittedItems((current) => current.map((item) => {
+          const entry = localById.get(item.id);
+          if (!entry || entry.localMatch === entry.seedMatchRef) return item;
+          if ((item.nutritionMatch ?? null) !== entry.seedMatchRef) return item;
+          if (item.displayName !== entry.food.displayName || item.unit !== entry.food.unit) return item;
+          return {
+            ...item,
+            normalizedName: normalizedNameForMatch(item.displayName, entry.localMatch),
+            nutritionMatch: entry.localMatch,
+          };
+        }));
+      }
+      setOriginalEnrichmentContext(contextKey);
+      return;
+    }
+
+    const editSignal = editAbortRef.current.signal;
+    if (editSignal.aborted) {
+      setInitialNutritionPending(false);
       return;
     }
 
     const generation = analysisGenerationRef.current;
-    const editSignal = editAbortRef.current.signal;
+    const targetIdSet = new Set(targetIds);
+    initialEnrichTargetIdsRef.current = new Set(targetIds);
     const nutritionController = new AbortController();
     initialEnrichAbortRef.current = nutritionController;
     const nutritionSignal = AbortSignal.any([editSignal, nutritionController.signal]);
@@ -634,11 +726,28 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
       resolvedMatch?: NutritionMatch,
     ) => {
       if (
+        noteLookupRevisionRef.current !== initialNoteRevision ||
+        enrichmentContextKey(mealContextRef.current) !== contextKey ||
+        (targetIdSet.has(item.id) && !initialEnrichTargetIdsRef.current.has(item.id)) ||
+        noteLookupTargetIdsRef.current.has(item.id)
+      ) {
+        return false;
+      }
+      if (
         item.id !== seed.id ||
         item.displayName !== seed.displayName ||
         item.normalizedName !== seed.normalizedName ||
-        (item.nutritionMatch ?? null) !== seedMatchRef
+        !hasKnownPortion(item)
       ) {
+        return false;
+      }
+      const matchUnchanged =
+        (item.nutritionMatch ?? null) === seedMatchRef ||
+        Boolean(
+          seedMatchRef?.profile?.id.startsWith(`${CATALOG_PROFILE_ID_PREFIX}cfs-hk-frl-`) &&
+          item.nutritionMatch?.profile?.id === seedMatchRef.profile.id,
+        );
+      if (!matchUnchanged) {
         return false;
       }
       if (nameEditTimers.current.has(item.id) || activeLookupKeysRef.current.has(item.id)) {
@@ -689,15 +798,22 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
           },
         };
       }));
+      initialEnrichTargetIdsRef.current.clear();
       setInitialNutritionPending(false);
     }, NUTRITION_ENRICH_TIMEOUT_MS);
     initialEnrichTimeoutRef.current = timeoutId;
 
+    let enrichSucceeded = false;
     void enrichUnresolvedMatches(
       knownEntries.map((entry) => entry.food),
       knownEntries.map((entry) => entry.localMatch),
       nutritionSignal,
       photoContext,
+      {
+        onStatus: (succeeded) => {
+          enrichSucceeded = succeeded;
+        },
+      },
     )
       .then((matches) => {
         if (nutritionSignal.aborted || analysisGenerationRef.current !== generation) return;
@@ -712,26 +828,35 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
             },
           ]),
         );
-        setAnalysisOriginalItems((current) => {
-          const base = current ?? seedItems;
-          let changed = false;
-          const next = base.map((item) => {
-            const entry = resolvedById.get(item.id);
-            if (!entry || entry.resolvedMatch === entry.localMatch) return item;
-            if ((item.nutritionMatch ?? null) !== entry.seedMatchRef) return item;
-            changed = true;
-            return { ...item, nutritionMatch: entry.resolvedMatch };
+        if (enrichSucceeded) {
+          setOriginalEnrichmentContext(contextKey);
+          setAnalysisOriginalItems((current) => {
+            const base = current ?? seedItems;
+            let changed = false;
+            const next = base.map((item) => {
+              const entry = resolvedById.get(item.id);
+              if (!entry || entry.resolvedMatch === entry.seedMatchRef) return item;
+              if ((item.nutritionMatch ?? null) !== entry.seedMatchRef) return item;
+              changed = true;
+              return { ...item, nutritionMatch: entry.resolvedMatch };
+            });
+            return changed ? next : base;
           });
-          return changed ? next : base;
-        });
+        }
         setCommittedItems((current) => current.map((item) => {
           const entry = resolvedById.get(item.id);
-          if (!entry || entry.resolvedMatch === entry.localMatch) return item;
+          if (!entry || entry.resolvedMatch === entry.seedMatchRef) return item;
           if (!canApplyToCurrentItem(item, entry.food, entry.seedMatchRef, entry.resolvedMatch)) {
             return item;
           }
           const reconciled = reconcilePortionAnchorWithProfile(
-            { ...item, nutritionMatch: entry.resolvedMatch },
+            {
+              ...item,
+              normalizedName: recheckContext
+                ? normalizedNameForMatch(item.displayName, entry.resolvedMatch)
+                : item.normalizedName,
+              nutritionMatch: entry.resolvedMatch,
+            },
             entry.resolvedMatch.profile,
             { reprojectOnProfileChange: true, preserveOnUnresolved: true },
           );
@@ -753,7 +878,8 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
         if (initialEnrichAbortRef.current === nutritionController) {
           initialEnrichAbortRef.current = null;
         }
-        if (!editSignal.aborted && analysisGenerationRef.current === generation) {
+        if (analysisGenerationRef.current === generation) {
+          initialEnrichTargetIdsRef.current.clear();
           setInitialNutritionPending(false);
         }
       });
@@ -801,7 +927,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
   useEffect(() => {
     itemsRef.current = items;
   }, [items]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     mealContextRef.current = plantMilkContext;
   }, [plantMilkContext]);
   useLayoutEffect(() => {
@@ -821,11 +947,14 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
           analysisProvenance,
           mode: activeMode,
           ...(analysisOriginalItems ? { originalItems: analysisOriginalItems } : {}),
+          ...(originalEnrichmentContext !== undefined
+            ? { originalEnrichmentContext }
+            : {}),
         },
         file,
       );
     }
-  }, [stage, guardedItems, analysisOriginalItems, analysis, analysisProvenance, activeMode, file, onDraftChange]);
+  }, [stage, guardedItems, analysisOriginalItems, originalEnrichmentContext, analysis, analysisProvenance, activeMode, file, onDraftChange]);
   useEffect(() => {
     if (!initialDraft?.photo) return;
     const url = URL.createObjectURL(initialDraft.photo);
@@ -841,36 +970,21 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
   });
 
   useEffect(() => {
-    if (
-      !enrichRestoredOnMount ||
-      restoredEnrichTriggeredRef.current ||
-      stage !== "result" ||
-      initialProviderMode !== "live" ||
-      activeMode === "demo" ||
-      itemsRef.current.length === 0
-    ) {
-      return;
+    if (editAbortRef.current.signal.aborted) {
+      editAbortRef.current = new AbortController();
     }
-    restoredEnrichTriggeredRef.current = true;
-    runInitialEnrichmentRef.current(itemsRef.current, mealContextRef.current);
-  }, [enrichRestoredOnMount, stage, initialProviderMode, activeMode]);
-
-  useEffect(() => {
-    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
-  }, [stage]);
-
-  useEffect(() => {
-    return () => {
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-    };
-  }, [previewUrl]);
-
-  useEffect(() => {
     const timers = nameEditTimers.current;
     const itemControllers = itemLookupControllersRef.current;
     const activeKeys = activeLookupKeysRef.current;
+    const initialTargets = initialEnrichTargetIdsRef.current;
+    const noteTargets = noteLookupTargetIdsRef.current;
     return () => {
       analysisGenerationRef.current += 1;
+      initialTargets.clear();
+      noteTargets.clear();
+      restoredEnrichTriggeredRef.current = false;
+      nutritionPendingRef.current = false;
+      setNutritionPending(false);
       if (initialEnrichTimeoutRef.current !== null) {
         window.clearTimeout(initialEnrichTimeoutRef.current);
         initialEnrichTimeoutRef.current = null;
@@ -895,13 +1009,39 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
         noteLookupControllerRef.current = null;
       }
       activeKeys.clear();
+      setPendingEditLookups(0);
       analyzeAbortRef.current?.abort("unmount");
       editAbortRef.current.abort();
     };
   }, []);
 
   useEffect(() => {
-    const nextNote = mealNote ?? null;
+    if (
+      !enrichRestoredOnMount ||
+      restoredEnrichTriggeredRef.current ||
+      stage !== "result" ||
+      initialProviderMode !== "live" ||
+      activeMode === "demo" ||
+      itemsRef.current.length === 0
+    ) {
+      return;
+    }
+    restoredEnrichTriggeredRef.current = true;
+    runInitialEnrichmentRef.current(itemsRef.current, mealContextRef.current, { recheckContext: true });
+  }, [enrichRestoredOnMount, stage, initialProviderMode, activeMode]);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+  }, [stage]);
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  useEffect(() => {
+    const nextNote = mealNote?.trim() || null;
     if (nextNote === prevMealNoteRef.current) return;
     prevMealNoteRef.current = nextNote;
 
@@ -915,7 +1055,12 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
       noteLookupControllerRef.current = null;
     }
     const revision = ++noteLookupRevisionRef.current;
+    initialEnrichTargetIdsRef.current.clear();
+    if (nutritionPendingRef.current) {
+      setInitialNutritionPending(false);
+    }
     if (stage !== "result" || initialProviderMode !== "live" || activeMode === "demo") {
+      noteLookupTargetIdsRef.current.clear();
       if (activeLookupKeysRef.current.delete("__meal_note__")) {
         setPendingEditLookups(activeLookupKeysRef.current.size);
       }
@@ -935,21 +1080,56 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
       const freshLocal = nutritionProvider.resolve(item, plantMilkContext);
       const hadCatalog = Boolean(item.nutritionMatch?.profile?.id.startsWith(CATALOG_PROFILE_ID_PREFIX));
       if (!hadCatalog && !needsServerCatalogCheck(item, freshLocal, plantMilkContext)) return [];
-      return [{ id: item.id, food: item, freshLocal }];
+      return [{ id: item.id, food: item, seedMatchRef: item.nutritionMatch ?? null, freshLocal }];
     });
 
     if (candidates.length === 0) {
+      noteLookupTargetIdsRef.current.clear();
       if (activeLookupKeysRef.current.delete("__meal_note__")) {
         setPendingEditLookups(activeLookupKeysRef.current.size);
       }
       return;
     }
 
+    for (const candidate of candidates) {
+      const itemTimer = nameEditTimers.current.get(candidate.id);
+      if (itemTimer !== undefined) {
+        window.clearTimeout(itemTimer);
+        nameEditTimers.current.delete(candidate.id);
+      }
+      const itemController = itemLookupControllersRef.current.get(candidate.id);
+      if (itemController) {
+        window.clearTimeout(itemController.timeoutId);
+        itemController.controller.abort("superseded");
+        itemLookupControllersRef.current.delete(candidate.id);
+      }
+      if (itemTimer !== undefined || itemController || activeLookupKeysRef.current.has(candidate.id)) {
+        activeLookupKeysRef.current.delete(candidate.id);
+        nameEditRevisions.current.set(
+          candidate.id,
+          (nameEditRevisions.current.get(candidate.id) ?? 0) + 1,
+        );
+      }
+    }
+
+    noteLookupTargetIdsRef.current = new Set(candidates.map((c) => c.id));
     activeLookupKeysRef.current.add("__meal_note__");
     setPendingEditLookups(activeLookupKeysRef.current.size);
     noteLookupTimerRef.current = window.setTimeout(() => {
       noteLookupTimerRef.current = null;
       const editSignal = editAbortRef.current.signal;
+      const activeCandidates = candidates.filter((c) => noteLookupTargetIdsRef.current.has(c.id));
+      if (
+        editSignal.aborted ||
+        noteLookupRevisionRef.current !== revision ||
+        activeCandidates.length === 0
+      ) {
+        if (noteLookupRevisionRef.current === revision && activeLookupKeysRef.current.delete("__meal_note__")) {
+          noteLookupTargetIdsRef.current.clear();
+          setPendingEditLookups(activeLookupKeysRef.current.size);
+        }
+        return;
+      }
       const lookupController = new AbortController();
       const signal = AbortSignal.any([editSignal, lookupController.signal]);
       const timeoutId = window.setTimeout(() => {
@@ -958,24 +1138,42 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
         if (noteLookupControllerRef.current?.controller === lookupController) {
           noteLookupControllerRef.current = null;
         }
+        noteLookupTargetIdsRef.current.clear();
         if (activeLookupKeysRef.current.delete("__meal_note__")) {
           setPendingEditLookups(activeLookupKeysRef.current.size);
         }
       }, NUTRITION_ENRICH_TIMEOUT_MS);
       noteLookupControllerRef.current = { controller: lookupController, timeoutId };
       void enrichUnresolvedMatches(
-        candidates.map((c) => c.food),
-        candidates.map((c) => c.freshLocal),
+        activeCandidates.map((c) => c.food),
+        activeCandidates.map((c) => c.freshLocal),
         signal,
         plantMilkContext,
       )
         .then((resolvedMatches) => {
           if (signal.aborted || noteLookupRevisionRef.current !== revision) return;
-          const byId = new Map(candidates.map((c, idx) => [c.id, { food: c.food, match: resolvedMatches[idx] ?? c.freshLocal }]));
+          const byId = new Map(
+            activeCandidates.map((c, idx) => [
+              c.id,
+              { food: c.food, seedMatchRef: c.seedMatchRef, match: resolvedMatches[idx] ?? c.freshLocal },
+            ]),
+          );
           setCommittedItems((current) => current.map((item) => {
+            if (!noteLookupTargetIdsRef.current.has(item.id)) return item;
             const entry = byId.get(item.id);
             if (!entry) return item;
+            if (!hasKnownPortion(item)) return item;
             if (item.displayName !== entry.food.displayName) return item;
+            const matchUnchanged =
+              (item.nutritionMatch ?? null) === entry.seedMatchRef ||
+              Boolean(
+                entry.seedMatchRef?.profile?.id.startsWith(`${CATALOG_PROFILE_ID_PREFIX}cfs-hk-frl-`) &&
+                item.nutritionMatch?.profile?.id === entry.seedMatchRef.profile.id,
+              );
+            if (!matchUnchanged) return item;
+            if (nameEditTimers.current.has(item.id) || activeLookupKeysRef.current.has(item.id)) {
+              return item;
+            }
             const entryEff = effectivePortion(entry.food);
             const itemEff = effectivePortion(item);
             const unitCompatible =
@@ -1021,8 +1219,11 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
           if (noteLookupControllerRef.current?.controller === lookupController) {
             noteLookupControllerRef.current = null;
           }
-          if (noteLookupRevisionRef.current === revision && activeLookupKeysRef.current.delete("__meal_note__")) {
-            setPendingEditLookups(activeLookupKeysRef.current.size);
+          if (noteLookupRevisionRef.current === revision) {
+            noteLookupTargetIdsRef.current.clear();
+            if (activeLookupKeysRef.current.delete("__meal_note__")) {
+              setPendingEditLookups(activeLookupKeysRef.current.size);
+            }
           }
         });
     }, 350);
@@ -1040,6 +1241,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
     setAnalysis(null);
     setAnalysisProvenance(null);
     setAnalysisOriginalItems(undefined);
+    setOriginalEnrichmentContext(null);
     clearPortionPreview();
     setCommittedItems([]);
 
@@ -1109,6 +1311,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
     setStage("analyzing");
     setAppError(null);
     setAnalysisOriginalItems(undefined);
+    setOriginalEnrichmentContext(null);
     clearPortionPreview();
 
     const timeoutId = window.setTimeout(
@@ -1232,6 +1435,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
     setAnalysis(null);
     setAnalysisProvenance(null);
     setAnalysisOriginalItems(undefined);
+    setOriginalEnrichmentContext(null);
     clearPortionPreview();
     setCommittedItems([]);
     setAppError(null);
@@ -1249,6 +1453,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
     setAnalysis(null);
     setAnalysisProvenance(null);
     setAnalysisOriginalItems(undefined);
+    setOriginalEnrichmentContext(null);
     setCommittedItems([createManualItem()]);
     setActiveMode("manual");
     setStage("result");
@@ -1289,6 +1494,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
     const run = () => {
       nameEditTimers.current.delete(id);
       const editSignal = editAbortRef.current.signal;
+      const lookupNoteRevision = noteLookupRevisionRef.current;
       const lookupController = new AbortController();
       const signal = AbortSignal.any([editSignal, lookupController.signal]);
       const timeoutId = window.setTimeout(() => {
@@ -1304,7 +1510,13 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
       itemLookupControllersRef.current.set(id, { controller: lookupController, timeoutId });
       void resolveNutritionMatchWithFallback(targetFood, localMatch, signal, mealContextRef.current)
         .then((resolvedMatch) => {
-          if (signal.aborted || nameEditRevisions.current.get(id) !== revision) return;
+          if (
+            signal.aborted ||
+            nameEditRevisions.current.get(id) !== revision ||
+            noteLookupRevisionRef.current !== lookupNoteRevision
+          ) {
+            return;
+          }
           updateItem(id, (item) => {
             if (item.displayName !== targetFood.displayName || item.unit !== targetFood.unit) return item;
             const targetEff = effectivePortion(targetFood);
@@ -1320,6 +1532,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
             if (item.userMilkTypeChoice) return item;
             if (item.suspectedDuplicateMilk === true) return item;
             if (contradictoryDairyMilkLabel(item, mealContextRef.current)) return item;
+            if (photoGenericMilkNeedsConfirmation(item, mealContextRef.current)) return item;
             const reconciled = reconcilePortionAnchorWithProfile(
               {
                 ...item,
@@ -1362,6 +1575,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
 
   const handleNameChange = (id: string, name: string, milkChoice?: Exclude<PhotoMilkChoiceId, "other">) => {
     clearPortionPreview(id);
+    prunePendingEnrichmentTarget(id);
     const revision = invalidateNameLookup(id);
     const currentItem = itemsRef.current.find((item) => item.id === id);
     if (!currentItem) return;
@@ -1410,6 +1624,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
     if (!choice) return;
     if (choice.id === "other") {
       clearPortionPreview(id);
+      prunePendingEnrichmentTarget(id);
       updateItem(id, (item) => {
         const next = {
           ...item,
@@ -1472,9 +1687,10 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
   ) => {
     clearPortionPreview(id);
     if (value !== null && (!Number.isFinite(value) || value <= 0)) return;
+    const normalizedValue = value === null ? null : normalizePortionNumber(value);
     const currentItem = itemsRef.current.find((item) => item.id === id);
     if (!currentItem) return;
-    if (value === null) {
+    if (normalizedValue === null) {
       const hadPendingLookup = nameEditTimers.current.has(id) || activeLookupKeysRef.current.has(id);
       if (
         currentItem.portionMin === null &&
@@ -1484,6 +1700,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
       ) {
         return;
       }
+      prunePendingEnrichmentTarget(id);
       invalidateNameLookup(id);
       updateItem(id, (item) => ({
         ...clearPortionAnchor(item),
@@ -1498,7 +1715,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
 
     const hadPendingLookup = nameEditTimers.current.has(id) || activeLookupKeysRef.current.has(id);
     const hadKnownPortion = hasKnownPortion(currentItem);
-    const { portionMin, portionMax } = computePortionRange(currentItem, field, value);
+    const { portionMin, portionMax } = computePortionRange(currentItem, field, normalizedValue);
     const portionChanged =
       portionMin !== currentItem.portionMin || portionMax !== currentItem.portionMax;
     const currentEff = effectivePortion(currentItem);
@@ -1512,6 +1729,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
       (Boolean(currentItem.nutritionMatch?.profile?.id.startsWith(CATALOG_PROFILE_ID_PREFIX)) ||
         !currentItem.nutritionMatch?.includedInTotal ||
         nutritionPendingRef.current ||
+        noteLookupTargetIdsRef.current.has(id) ||
         Boolean(currentItem.notes?.trim()));
 
     const shouldRecomputeMatch =
@@ -1535,6 +1753,9 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
       ? nutritionProvider.resolve(nextFood, mealContextRef.current)
       : null;
     const nextMatch = shouldRecomputeMatch ? localMatch : currentItem.nutritionMatch;
+    if (shouldRecomputeMatch) {
+      prunePendingEnrichmentTarget(id);
+    }
 
     updateItem(id, () => ({
       ...nextFood,
@@ -1566,18 +1787,45 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
     const revision = invalidateNameLookup(id);
     const currentItem = itemsRef.current.find((item) => item.id === id);
     if (!currentItem) return;
-    const profile =
-      currentItem.nutritionMatch?.profile ??
-      nutritionProvider.findByName(currentItem.normalizedName) ??
-      nutritionProvider.findByName(currentItem.displayName);
+    let existingMatch = currentItem.nutritionMatch ?? null;
+    let profile = existingMatch?.profile ?? null;
+    if (
+      existingMatch?.includedInTotal &&
+      profile &&
+      profile.id.startsWith(`${CATALOG_PROFILE_ID_PREFIX}cfs-hk-frl-`) &&
+      !profile.gramsPerUnit[unit] &&
+      !profile.nutrientsPerUnit?.[unit] &&
+      currentItem.displayName.trim() &&
+      hasKnownPortion(currentItem)
+    ) {
+      const localFallback = nutritionProvider.resolve(currentItem, mealContextRef.current);
+      if (localFallback.includedInTotal && localFallback.profile) {
+        const mergedProfile = mergeCompatibleGramsPerUnit(profile, localFallback.profile);
+        if (mergedProfile !== profile) {
+          profile = mergedProfile;
+          existingMatch = { ...existingMatch, profile: mergedProfile };
+        }
+      }
+    }
+    if (!profile) {
+      profile =
+        (currentItem.displayName.trim() && hasKnownPortion(currentItem)
+          ? nutritionProvider.resolve(currentItem, mealContextRef.current).profile
+          : null) ??
+        nutritionProvider.findByName(currentItem.normalizedName) ??
+        nutritionProvider.findByName(currentItem.displayName);
+    }
     const converted = convertPortionUnit(currentItem, unit, profile);
     const keepsExistingProfile = Boolean(
-      currentItem.nutritionMatch?.includedInTotal &&
-      (currentItem.nutritionMatch.profile?.gramsPerUnit[unit] ||
-        currentItem.nutritionMatch.profile?.nutrientsPerUnit?.[unit]),
+      existingMatch?.includedInTotal &&
+      (existingMatch.profile?.gramsPerUnit[unit] ||
+        existingMatch.profile?.nutrientsPerUnit?.[unit]),
     );
+    if (!keepsExistingProfile) {
+      prunePendingEnrichmentTarget(id);
+    }
     const localMatch = keepsExistingProfile
-      ? currentItem.nutritionMatch
+      ? existingMatch
       : converted.displayName.trim() && hasKnownPortion(converted)
         ? nutritionProvider.resolve(converted, mealContextRef.current)
         : null;
@@ -1628,6 +1876,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
       (Boolean(currentItem.nutritionMatch?.profile?.id.startsWith(CATALOG_PROFILE_ID_PREFIX)) ||
         !currentItem.nutritionMatch?.includedInTotal ||
         nutritionPendingRef.current ||
+        noteLookupTargetIdsRef.current.has(id) ||
         Boolean(currentItem.notes?.trim()));
 
     const shouldRecomputeMatch =
@@ -1635,6 +1884,10 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
     const localMatch = nextFood.displayName.trim() && hasKnownPortion(nextFood)
       ? nutritionProvider.resolve(nextFood, mealContextRef.current)
       : null;
+
+    if (shouldRecomputeMatch) {
+      prunePendingEnrichmentTarget(id);
+    }
 
     updateItem(id, () => ({
       ...nextFood,
@@ -1768,6 +2021,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
           onPreset={handlePreset}
           onDelete={(id) => {
             clearPortionPreview(id);
+            prunePendingEnrichmentTarget(id);
             invalidateNameLookup(id);
             setCommittedItems((current) => current.filter((item) => item.id !== id));
           }}

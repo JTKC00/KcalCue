@@ -3,6 +3,7 @@ import {
   effectiveFoodEstimate,
   effectivePortion,
   isValidPortionAnchor,
+  normalizePortionNumber,
   roundDisplayPortion,
   type EffectivePortion,
   type FoodAnalysis,
@@ -417,16 +418,68 @@ function isRedundantAnchor(
   );
 }
 
+function normalizeNullablePortion(value: number | null): number | null {
+  return value === null ? null : normalizePortionNumber(value);
+}
+
+function normalizePortionAnchor(anchor: PortionAnchor): PortionAnchor {
+  return {
+    unit: anchor.unit,
+    portionMin: normalizePortionNumber(anchor.portionMin),
+    portionMax: normalizePortionNumber(anchor.portionMax),
+    originalPortionMin: normalizePortionNumber(anchor.originalPortionMin),
+    originalPortionMax: normalizePortionNumber(anchor.originalPortionMax),
+    ...(anchor.unitScale !== undefined ? { unitScale: anchor.unitScale } : {}),
+  };
+}
+
+export function normalizeEditableFoodPortions<T extends EditableFoodItem>(food: T): T {
+  const portionMin = normalizeNullablePortion(food.portionMin);
+  const portionMax = normalizeNullablePortion(food.portionMax);
+  const originalPortionMin = normalizeNullablePortion(food.originalPortionMin);
+  const originalPortionMax = normalizeNullablePortion(food.originalPortionMax);
+  const anchor = isValidPortionAnchor(food.portionAnchor)
+    ? normalizePortionAnchor(food.portionAnchor)
+    : food.portionAnchor;
+  const anchorChanged = Boolean(
+    anchor &&
+    food.portionAnchor &&
+    (anchor.portionMin !== food.portionAnchor.portionMin ||
+      anchor.portionMax !== food.portionAnchor.portionMax ||
+      anchor.originalPortionMin !== food.portionAnchor.originalPortionMin ||
+      anchor.originalPortionMax !== food.portionAnchor.originalPortionMax),
+  );
+  if (
+    portionMin === food.portionMin &&
+    portionMax === food.portionMax &&
+    originalPortionMin === food.originalPortionMin &&
+    originalPortionMax === food.originalPortionMax &&
+    !anchorChanged
+  ) {
+    return food;
+  }
+  return {
+    ...food,
+    portionMin,
+    portionMax,
+    originalPortionMin,
+    originalPortionMax,
+    ...(anchor !== undefined ? { portionAnchor: anchor } : {}),
+  };
+}
+
 function resolveAnchor(food: EditableFoodItem): PortionAnchor | null {
   if (food.portionMin === null || food.portionMax === null) return null;
-  if (isValidPortionAnchor(food.portionAnchor)) return food.portionAnchor;
+  if (isValidPortionAnchor(food.portionAnchor)) {
+    return normalizePortionAnchor(food.portionAnchor);
+  }
   if (food.originalPortionMin === null || food.originalPortionMax === null) return null;
   return {
     unit: food.unit,
-    portionMin: food.portionMin,
-    portionMax: food.portionMax,
-    originalPortionMin: food.originalPortionMin,
-    originalPortionMax: food.originalPortionMax,
+    portionMin: normalizePortionNumber(food.portionMin),
+    portionMax: normalizePortionNumber(food.portionMax),
+    originalPortionMin: normalizePortionNumber(food.originalPortionMin),
+    originalPortionMax: normalizePortionNumber(food.originalPortionMax),
     unitScale: 1,
   };
 }
@@ -450,13 +503,19 @@ export function createEditableFoodItems(
   foods: ObservedFood[],
   matches: Array<NutritionMatch | null | undefined> = [],
 ): EditableFoodItem[] {
-  return foods.map((food, index) => ({
-    ...food,
-    id: `${index}-${food.normalizedName.replace(/[^a-z0-9]+/gi, "-")}`,
-    originalPortionMin: food.portionMin,
-    originalPortionMax: food.portionMax,
-    nutritionMatch: matches[index] ?? null,
-  }));
+  return foods.map((food, index) => {
+    const portionMin = normalizeNullablePortion(food.portionMin);
+    const portionMax = normalizeNullablePortion(food.portionMax);
+    return {
+      ...food,
+      portionMin,
+      portionMax,
+      id: `${index}-${food.normalizedName.replace(/[^a-z0-9]+/gi, "-")}`,
+      originalPortionMin: portionMin,
+      originalPortionMax: portionMax,
+      nutritionMatch: matches[index] ?? null,
+    };
+  });
 }
 
 export function applyPortionPreset(
@@ -483,8 +542,8 @@ export function applyPortionPreset(
     originalPortionMax: food.originalPortionMax,
     unitScale: 1,
   };
-  const nextAnchorMin = Number((anchor.originalPortionMin * minFactor).toPrecision(12));
-  const nextAnchorMax = Number((anchor.originalPortionMax * maxFactor).toPrecision(12));
+  const nextAnchorMin = normalizePortionNumber(anchor.originalPortionMin * minFactor);
+  const nextAnchorMax = normalizePortionNumber(anchor.originalPortionMax * maxFactor);
 
   const effectiveProfile = profile ?? food.nutritionMatch?.profile ?? null;
   let scale = 1;
@@ -537,10 +596,10 @@ export function convertPortionUnit(
 
   const anchor = resolveAnchor(food) ?? {
     unit: food.unit,
-    portionMin: food.portionMin,
-    portionMax: food.portionMax,
-    originalPortionMin: food.originalPortionMin ?? food.portionMin,
-    originalPortionMax: food.originalPortionMax ?? food.portionMax,
+    portionMin: normalizePortionNumber(food.portionMin),
+    portionMax: normalizePortionNumber(food.portionMax),
+    originalPortionMin: normalizePortionNumber(food.originalPortionMin ?? food.portionMin),
+    originalPortionMax: normalizePortionNumber(food.originalPortionMax ?? food.portionMax),
     unitScale: 1,
   };
 

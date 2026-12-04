@@ -646,6 +646,28 @@ function preparationBonus(
   return 0;
 }
 
+export function mergeCompatibleGramsPerUnit(
+  profile: NutritionProfile,
+  fallbackProfile: NutritionProfile | null | undefined,
+): NutritionProfile {
+  if (!fallbackProfile) return profile;
+  const bothLiquid = Boolean(profile.gramsPerUnit.ml) && Boolean(fallbackProfile.gramsPerUnit.ml);
+  if (profile.composite !== fallbackProfile.composite && !bothLiquid) {
+    return profile;
+  }
+  let merged: Partial<Record<PortionUnit, number>> | null = null;
+  for (const unit of portionUnits) {
+    if (profile.gramsPerUnit[unit] !== undefined) continue;
+    if (unit === "ml" && !profile.gramsPerUnit.ml) continue;
+    const factor = fallbackProfile.gramsPerUnit[unit];
+    if (typeof factor === "number" && Number.isFinite(factor) && factor > 0) {
+      merged ??= { ...profile.gramsPerUnit };
+      merged[unit] = factor;
+    }
+  }
+  return merged ? { ...profile, gramsPerUnit: merged } : profile;
+}
+
 function finalizeCatalogMatch(
   food: ResolvableFood,
   item: IndexedCatalogEntry,
@@ -653,8 +675,12 @@ function finalizeCatalogMatch(
   matchType: NutritionMatch["matchType"],
   confidence: NutritionMatch["confidence"],
   reason: string,
+  fallbackUnitProfile?: NutritionProfile | null,
 ): NutritionMatch {
-  const profile = materializeNutritionProfile(item.entry, item.defaults);
+  const profile = mergeCompatibleGramsPerUnit(
+    materializeNutritionProfile(item.entry, item.defaults),
+    fallbackUnitProfile,
+  );
   const effectiveUnit = effectiveFoodEstimate(food).unit;
   const gramsPerUnit = profile.gramsPerUnit[effectiveUnit];
   const hasUnit =
@@ -783,6 +809,7 @@ function resolveRegional(
   index: CatalogIndex,
   identity: ReturnType<typeof canonicalizeFood>,
   allowedKinds?: ReadonlySet<CatalogSourceKind>,
+  fallbackUnitProfile?: NutritionProfile | null,
 ): NutritionMatch | null {
   if (index.regionalMap.size === 0) return null;
   const compositeFood = isCompositeIdentity(identity);
@@ -805,7 +832,15 @@ function resolveRegional(
       if (hasSemanticConflict(food, item.entry)) continue;
       seen.add(item.entry.id);
       const prepScore = preparationBonus(identity.preparation, item.entry.preparations);
-      const unitBonus = item.entry.gramsPerUnit[effectiveUnit] ? 10 : 0;
+      const hasEffectiveUnit = Boolean(
+        item.entry.gramsPerUnit[effectiveUnit] ||
+        (fallbackUnitProfile &&
+          mergeCompatibleGramsPerUnit(
+            materializeNutritionProfile(item.entry, item.defaults),
+            fallbackUnitProfile,
+          ).gramsPerUnit[effectiveUnit]),
+      );
+      const unitBonus = hasEffectiveUnit ? 10 : 0;
       hits.push({
         item,
         score: item.defaults.priority * 10 + prepScore + unitBonus,
@@ -856,6 +891,7 @@ function resolveRegional(
     isHk
       ? `已對應 ${sourceName}（香港食安中心化驗參考）。`
       : `已對應 ${sourceName}（台灣食藥署營養成分參考）。`,
+    fallbackUnitProfile,
   );
 }
 
@@ -1092,10 +1128,18 @@ export function resolveFromCatalogIndex(
   // Stage B: Keep exact L1 curated local matches authoritative.
   // If L1 only matched via a broad substring fallback (e.g. "上海粗炒麵" -> generic "fried-noodles"),
   // allow an exact HK CFS FRL match to upgrade it; never let TFND/USDA override L1.
+  // CFS FRL entries only report per-100g lab values without household unit weights, so carry over
+  // compatible household unit conversions (e.g. bowl/cup) from the matched curated L1 dish profile.
   if (localMatch?.includedInTotal) {
     if (isExactLocalMatch(food, localMatch)) return null;
     if (isUnsweetenedLemonTea(food) || chocolateMilkName(food)) return null;
-    return resolveRegional(food, index, identity, new Set<CatalogSourceKind>(["regional_hk"]));
+    return resolveRegional(
+      food,
+      index,
+      identity,
+      new Set<CatalogSourceKind>(["regional_hk"]),
+      localMatch.profile,
+    );
   }
 
   // Stage C: Respect negative rules for unsweetened lemon tea and chocolate milk.
