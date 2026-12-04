@@ -26,7 +26,12 @@ import { foodAnalysisSchema, formatDisplayPortion } from "@/lib/domain/food-anal
 import { assignEntrySource, hasKnownPortion } from "@/lib/domain/editable-meal";
 import { readAnalysisProvenance } from "@/lib/domain/analysis-provenance";
 import { displayFoodCalories, roundRange } from "@/lib/nutrition/calculation";
-import { mealPlantMilkContext } from "@/lib/nutrition/canonical";
+import {
+  contradictoryDairyMilkLabel,
+  mealPlantMilkContext,
+  photoGenericMilkNeedsConfirmation,
+} from "@/lib/nutrition/canonical";
+import { CATALOG_PROFILE_ID_PREFIX } from "@/lib/nutrition/catalog-entry";
 import { enrichmentContextKey, needsServerCatalogCheck } from "@/lib/nutrition/client";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
 import { NutritionService } from "@/lib/nutrition/service";
@@ -2273,17 +2278,45 @@ export function MealJournal({
                           analysis: latestDraft.analysis,
                           mealNote: latestDraft.journalNote,
                         });
+                        const restoredContextKey = enrichmentContextKey(restoredContext);
                         const alreadyEnriched =
-                          latestDraft.originalEnrichmentContext === enrichmentContextKey(restoredContext);
+                          latestDraft.originalEnrichmentContext === restoredContextKey;
+                        const contextChanged =
+                          Boolean(latestDraft.originalEnrichmentContext) &&
+                          latestDraft.originalEnrichmentContext !== restoredContextKey;
+                        const restoreLocalProvider = contextChanged
+                          ? new LocalNutritionProvider()
+                          : null;
                         const needsRestoreEnrichment =
                           latestDraft.version === 0 &&
                           latestDraft.mode === "live" &&
                           online &&
                           !alreadyEnriched &&
-                          restoredItems.some((item) =>
-                            hasKnownPortion(item) &&
-                            needsServerCatalogCheck(item, item.nutritionMatch, restoredContext),
-                          );
+                          restoredItems.some((item) => {
+                            if (!hasKnownPortion(item)) return false;
+                            if (contextChanged && restoreLocalProvider) {
+                              if (
+                                item.userMilkTypeChoice ||
+                                item.suspectedDuplicateMilk === true ||
+                                contradictoryDairyMilkLabel(item, restoredContext) ||
+                                photoGenericMilkNeedsConfirmation(item, restoredContext)
+                              ) {
+                                return false;
+                              }
+                              const freshLocal = restoreLocalProvider.resolve(item, restoredContext);
+                              const hadCatalog = Boolean(
+                                item.nutritionMatch?.profile?.id.startsWith(CATALOG_PROFILE_ID_PREFIX),
+                              );
+                              const hadUsda =
+                                item.nutritionMatch?.profile?.source.provider === "usda-fdc";
+                              return (
+                                hadCatalog ||
+                                hadUsda ||
+                                needsServerCatalogCheck(item, freshLocal, restoredContext)
+                              );
+                            }
+                            return needsServerCatalogCheck(item, item.nutritionMatch, restoredContext);
+                          });
                         openDraft({
                           ...latestDraft,
                           items: restoredItems,
