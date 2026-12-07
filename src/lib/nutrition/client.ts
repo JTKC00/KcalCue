@@ -136,12 +136,72 @@ export function enrichmentContextKey(mealContext?: MealPlantMilkContext): string
   });
 }
 
+export function isTransientLookupFailure(
+  match: NutritionMatch | null | undefined,
+): boolean {
+  return Boolean(
+    match &&
+      !match.includedInTotal &&
+      match.reasons.includes(copy.nutritionLookupFailed),
+  );
+}
+
+function serverLookupIdentityKey(
+  food: Pick<
+    ResolvableFood,
+    | "displayName"
+    | "normalizedName"
+    | "identityLevel"
+    | "preparationMethod"
+    | "visibleIngredients"
+    | "notes"
+    | "uncertaintyReasons"
+    | "entrySource"
+    | "userMilkTypeChoice"
+    | "otherMilkNotice"
+  >,
+  mealContext?: MealPlantMilkContext,
+): string {
+  return JSON.stringify({
+    displayName: food.displayName.trim(),
+    normalizedName: food.normalizedName.trim(),
+    identityLevel: food.identityLevel,
+    preparationMethod: food.preparationMethod?.trim() || null,
+    visibleIngredients: food.visibleIngredients ?? [],
+    notes: food.notes?.trim() || null,
+    uncertaintyReasons: food.uncertaintyReasons,
+    entrySource: food.entrySource ?? null,
+    userMilkTypeChoice: food.userMilkTypeChoice ?? null,
+    otherMilkNotice: food.otherMilkNotice?.trim() || null,
+    context: enrichmentContextKey(mealContext),
+  });
+}
+
+export function serverLookupRequestKey(
+  food: ResolvableFood,
+  mealContext?: MealPlantMilkContext,
+): string {
+  const effective = effectiveFoodEstimate(food);
+  return JSON.stringify([
+    serverLookupIdentityKey(food, mealContext),
+    effective.unit,
+    effective.unit === "piece" && effective.portionMax > 1,
+  ]);
+}
+
+export interface EnrichUnresolvedOptions {
+  onStatus?: (succeeded: boolean) => void;
+  onResolvedItems?: (
+    entries: Array<{ index: number; match: NutritionMatch; clean: boolean }>,
+  ) => void;
+}
+
 export async function enrichUnresolvedMatches(
   foods: ResolvableFood[],
   localMatches: NutritionMatch[],
   signal?: AbortSignal,
   mealContext?: MealPlantMilkContext,
-  options?: { onStatus?: (succeeded: boolean) => void },
+  options?: EnrichUnresolvedOptions,
 ): Promise<NutritionMatch[]> {
   const unresolvedIndexes = localMatches
     .map((match, index) => (
@@ -210,17 +270,20 @@ export async function enrichUnresolvedMatches(
       ? payload.warnings.map(warning => warning?.index)
       : []);
     let allValid = warningIndexes.size === 0;
+    const resolvedItems: Array<{ index: number; match: NutritionMatch; clean: boolean }> = [];
     unresolvedIndexes.forEach((index, offset) => {
       const parsed = nutritionMatchResponseSchema.safeParse(payload.matches?.[offset]);
       if (!parsed.success) {
         allValid = false;
         next[index] = failedMatch(localMatches[index]);
+        resolvedItems.push({ index, match: next[index], clean: false });
         return;
       }
       const match = parsed.data;
+      const hasWarning = warningIndexes.has(offset);
       if (match.includedInTotal) {
         next[index] = match;
-      } else if (!localMatches[index].includedInTotal && warningIndexes.has(offset)) {
+      } else if (!localMatches[index].includedInTotal && hasWarning) {
         next[index] = failedMatch(localMatches[index]);
       } else if (
         !localMatches[index].includedInTotal &&
@@ -228,7 +291,11 @@ export async function enrichUnresolvedMatches(
       ) {
         next[index] = match;
       }
+      resolvedItems.push({ index, match: next[index], clean: !hasWarning });
     });
+    if (!signal?.aborted) {
+      options?.onResolvedItems?.(resolvedItems);
+    }
     options?.onStatus?.(!signal?.aborted && allValid);
     return next;
   } catch {
@@ -241,7 +308,8 @@ export async function resolveNutritionMatchWithFallback(
   localMatch: NutritionMatch,
   signal?: AbortSignal,
   mealContext?: MealPlantMilkContext,
+  options?: EnrichUnresolvedOptions,
 ): Promise<NutritionMatch> {
-  const [match] = await enrichUnresolvedMatches([food], [localMatch], signal, mealContext);
+  const [match] = await enrichUnresolvedMatches([food], [localMatch], signal, mealContext, options);
   return match ?? localMatch;
 }

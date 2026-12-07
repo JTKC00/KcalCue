@@ -881,4 +881,27 @@ describe("POST /api/nutrition/resolve", () => {
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: { code: "invalid_request" } });
   });
+
+  it("logs safe non-PII includedCount and controlled warningCodes without food names", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("upstream error", { status: 503 })));
+
+    const response = await POST(resolveRequest([
+      banana,
+      remoteFood("secret spicy chicken garnish"),
+    ]));
+    expect(response.status).toBe(200);
+
+    const timingCall = errorSpy.mock.calls.find(([tag]) => tag === "[kcalcue:timing]");
+    expect(timingCall).toBeDefined();
+    expect(timingCall?.[1]).toMatchObject({
+      operation: "nutrition-resolve",
+      resolvedCount: 2,
+      includedCount: 1,
+      warningCodes: ["unavailable"],
+    });
+    expect(JSON.stringify(timingCall?.[1])).not.toContain("secret spicy chicken garnish");
+    expect(JSON.stringify(timingCall?.[1])).not.toContain("香蕉");
+  });
 });

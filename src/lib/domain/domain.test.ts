@@ -9,7 +9,10 @@ import {
 import {
   applyPortionPreset,
   convertPortionUnit,
+  convertPortionUnitWithMemory,
   createEditableFoodItems,
+  markUserClearedPortionMemory,
+  reconcileUnitMemoryWithProfile,
 } from "./editable-meal";
 import {
   foodAnalysisJsonSchema,
@@ -196,6 +199,196 @@ describe("portion adjustment", () => {
       originalPortionMin: 0.5,
       originalPortionMax: 1,
     });
+  });
+
+  it("uses unknown portion on first unconvertible switch and restores exact values on round-trip without creating fake anchors", () => {
+    const chicken = createEditableFoodItems([
+      makeFood({ displayName: "薑蔥白切雞", normalizedName: "poached chicken", portionMin: 300, portionMax: 500, unit: "g" }),
+    ])[0]!;
+    const sauce = createEditableFoodItems([
+      makeFood({ displayName: "豉油薑片蘸醬", normalizedName: "soy dipping sauce", portionMin: 20, portionMax: 50, unit: "ml" }),
+    ])[0]!;
+    const garnish = createEditableFoodItems([
+      makeFood({ displayName: "辣椒蔥花配料", normalizedName: "chili scallion garnish", portionMin: 15, portionMax: 40, unit: "g" }),
+    ])[0]!;
+
+    const chickenBowl = convertPortionUnitWithMemory(chicken, "bowl", null);
+    expect(chickenBowl.item).toMatchObject({
+      unit: "bowl",
+      portionMin: null,
+      portionMax: null,
+      originalPortionMin: null,
+      originalPortionMax: null,
+    });
+    expect(chickenBowl.item.portionAnchor).toBeUndefined();
+    expect(chickenBowl.memory?.unknownReason).toBe("unconvertible_switch");
+
+    const chickenBack = convertPortionUnitWithMemory(chickenBowl.item, "g", null, {
+      memory: chickenBowl.memory,
+    });
+    expect(chickenBack.item).toMatchObject({
+      unit: "g",
+      portionMin: 300,
+      portionMax: 500,
+      originalPortionMin: 300,
+      originalPortionMax: 500,
+    });
+    expect(chickenBack.item.portionAnchor).toBeUndefined();
+
+    const sauceBowl = convertPortionUnitWithMemory(sauce, "bowl", null);
+    expect(sauceBowl.item.portionMin).toBeNull();
+    const sauceBack = convertPortionUnitWithMemory(sauceBowl.item, "ml", null, {
+      memory: sauceBowl.memory,
+    });
+    expect(sauceBack.item).toMatchObject({
+      unit: "ml",
+      portionMin: 20,
+      portionMax: 50,
+      originalPortionMin: 20,
+      originalPortionMax: 50,
+    });
+
+    const garnishBowl = convertPortionUnitWithMemory(garnish, "bowl", null);
+    expect(garnishBowl.item.portionMin).toBeNull();
+    const garnishBack = convertPortionUnitWithMemory(garnishBowl.item, "g", null, {
+      memory: garnishBowl.memory,
+    });
+    expect(garnishBack.item).toMatchObject({
+      unit: "g",
+      portionMin: 15,
+      portionMax: 40,
+      originalPortionMin: 15,
+      originalPortionMax: 40,
+    });
+  });
+
+  it("preserves exact rice baseline across multi-hop convertible and unconvertible unit switches", () => {
+    const riceProfile = {
+      id: "white-rice-cooked",
+      displayName: "白飯",
+      canonicalName: "rice",
+      category: "rice" as const,
+      preparations: ["cooked" as const],
+      aliases: ["白飯"],
+      composite: false,
+      nutrientsPer100g: {
+        calories: { min: 130, max: 130 },
+        protein: { min: 2.7, max: 2.7 },
+        carbs: { min: 28.2, max: 28.2 },
+        fat: { min: 0.3, max: 0.3 },
+      },
+      gramsPerUnit: { g: 1, bowl: 200, cup: 186 },
+      source: { provider: "demo" as const, sourceName: "test", attribution: "test" },
+      dataNotice: "test",
+      densityBasis: "test",
+    };
+    const [rice] = createEditableFoodItems([
+      makeFood({ portionMin: 280, portionMax: 420, unit: "g" }),
+    ]);
+
+    const toBowl = convertPortionUnitWithMemory(rice, "bowl", riceProfile);
+    expect(toBowl.item).toMatchObject({ unit: "bowl", portionMin: 1.4, portionMax: 2.1 });
+
+    const toPiece = convertPortionUnitWithMemory(toBowl.item, "piece", riceProfile, {
+      memory: toBowl.memory,
+    });
+    expect(toPiece.item).toMatchObject({ unit: "piece", portionMin: null, portionMax: null });
+
+    const backToGram = convertPortionUnitWithMemory(toPiece.item, "g", riceProfile, {
+      memory: toPiece.memory,
+    });
+    expect(backToGram.item).toMatchObject({
+      unit: "g",
+      portionMin: 280,
+      portionMax: 420,
+      originalPortionMin: 280,
+      originalPortionMax: 420,
+    });
+
+    // Multi-hop piece -> cup converts cleanly from remembered 280-420g without drift
+    const toCup = convertPortionUnitWithMemory(toPiece.item, "cup", riceProfile, {
+      memory: toPiece.memory,
+    });
+    expect(toCup.item.unit).toBe("cup");
+    expect(toCup.item.portionAnchor).toMatchObject({
+      unit: "g",
+      portionMin: 280,
+      portionMax: 420,
+    });
+  });
+
+  it("preserves preset baseline across unconvertible round-trips and never resurrects user-cleared portions", () => {
+    const [chicken] = createEditableFoodItems([
+      makeFood({ displayName: "薑蔥白切雞", normalizedName: "poached chicken", portionMin: 300, portionMax: 500, unit: "g" }),
+    ]);
+
+    const smaller = applyPortionPreset(chicken, "small");
+    const toBowl = convertPortionUnitWithMemory(smaller, "bowl", null);
+    const backToGram = convertPortionUnitWithMemory(toBowl.item, "g", null, {
+      memory: toBowl.memory,
+      originalItem: chicken,
+    });
+    expect(backToGram.item).toMatchObject({
+      portionMin: 225,
+      portionMax: 375,
+      originalPortionMin: 300,
+      originalPortionMax: 500,
+    });
+    expect(applyPortionPreset(backToGram.item, "regular")).toMatchObject({
+      portionMin: 300,
+      portionMax: 500,
+    });
+
+    // User explicitly clears portion -> switching units must never resurrect originalItem
+    const clearedItem = {
+      ...chicken,
+      portionMin: null,
+      portionMax: null,
+      originalPortionMin: null,
+      originalPortionMax: null,
+    };
+    const clearedMemory = markUserClearedPortionMemory();
+    const clearedBowl = convertPortionUnitWithMemory(clearedItem, "bowl", null, {
+      memory: clearedMemory,
+      originalItem: chicken,
+    });
+    expect(clearedBowl.item.portionMin).toBeNull();
+    const clearedBack = convertPortionUnitWithMemory(clearedBowl.item, "g", null, {
+      memory: clearedBowl.memory,
+      originalItem: chicken,
+    });
+    expect(clearedBack.item.portionMin).toBeNull();
+    expect(clearedBack.item.portionMax).toBeNull();
+  });
+
+  it("invalidates stale cross-unit snapshots when nutrition profile gram weights change", () => {
+    const oldProfile = {
+      id: "rice-old",
+      displayName: "白飯",
+      canonicalName: "rice",
+      category: "rice" as const,
+      preparations: ["cooked" as const],
+      aliases: [],
+      composite: false,
+      nutrientsPer100g: {
+        calories: { min: 130, max: 130 },
+        protein: { min: 2.7, max: 2.7 },
+        carbs: { min: 28, max: 28 },
+        fat: { min: 0.3, max: 0.3 },
+      },
+      gramsPerUnit: { g: 1, bowl: 200 },
+      source: { provider: "demo" as const, sourceName: "old", attribution: "test" },
+      dataNotice: "test",
+      densityBasis: "test",
+    };
+    const newProfile = { ...oldProfile, id: "rice-new", gramsPerUnit: { g: 1, bowl: 250 } };
+    const [rice] = createEditableFoodItems([makeFood({ portionMin: 200, portionMax: 400, unit: "g" })]);
+    const bowl = convertPortionUnitWithMemory(rice, "bowl", oldProfile);
+    const piece = convertPortionUnitWithMemory(bowl.item, "piece", oldProfile, { memory: bowl.memory });
+    const reconciled = reconcileUnitMemoryWithProfile(piece.memory, "piece", false, newProfile);
+    // Stale bowl snapshot (scaled at 200g/bowl) is dropped while clean g snapshot (200-400g) survives
+    expect(reconciled?.byUnit.bowl).toBeUndefined();
+    expect(reconciled?.byUnit.g).toMatchObject({ portionMin: 200, portionMax: 400 });
   });
 });
 

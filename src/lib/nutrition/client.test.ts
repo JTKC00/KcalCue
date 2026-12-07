@@ -6,7 +6,10 @@ import { canonicalizeFood } from "./canonical";
 import {
   canReuseNutritionMatchForNameEdit,
   enrichUnresolvedMatches,
+  isTransientLookupFailure,
+  serverLookupRequestKey,
 } from "./client";
+import { copy } from "@/content/zh-HK";
 import type { NutritionMatch } from "./types";
 import { calculateFoodNutrition } from "./calculation";
 
@@ -179,5 +182,34 @@ describe("nutrition client", () => {
     expect(matches[1].includedInTotal).toBe(false);
     expect(matches[1].reasons[0]).toContain("補充營養資料暫時未能取得");
     expect(calculateFoodNutrition(scallops, matches[1]).ranges).toBeNull();
+  });
+
+  it("keys session lookups by effective unit, piece plurality, identity, and meal context, and distinguishes transient failures", () => {
+    const gramKey = serverLookupRequestKey(scallops);
+    const mlKey = serverLookupRequestKey({ ...scallops, unit: "ml" });
+    const bowlKey = serverLookupRequestKey({ ...scallops, unit: "bowl" });
+    const singlePieceKey = serverLookupRequestKey({ ...scallops, unit: "piece", portionMin: 1, portionMax: 1 });
+    const multiPieceKey = serverLookupRequestKey({ ...scallops, unit: "piece", portionMin: 2, portionMax: 4 });
+    const notedKey = serverLookupRequestKey(scallops, { mealNote: "oat milk" });
+
+    expect(new Set([gramKey, mlKey, bowlKey, singlePieceKey, multiPieceKey, notedKey]).size).toBe(6);
+
+    const transientMatch: NutritionMatch = {
+      ...cachedUsdaMatch(),
+      profile: null,
+      includedInTotal: false,
+      reasons: [copy.nutritionLookupFailed],
+    };
+    const cleanAmbiguous: NutritionMatch = {
+      ...cachedUsdaMatch(),
+      profile: null,
+      includedInTotal: false,
+      coverageReason: "AMBIGUOUS_MATCH",
+      reasons: ["需要更明確食物名稱"],
+    };
+
+    expect(isTransientLookupFailure(transientMatch)).toBe(true);
+    expect(isTransientLookupFailure(cleanAmbiguous)).toBe(false);
+    expect(isTransientLookupFailure(cachedUsdaMatch())).toBe(false);
   });
 });

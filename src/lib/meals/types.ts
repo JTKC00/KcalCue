@@ -7,7 +7,7 @@ import {
   portionAnchorSchema,
   type FoodAnalysis,
 } from "@/lib/domain/food-analysis";
-import type { EditableFoodItem } from "@/lib/domain/editable-meal";
+import type { EditableFoodItem, UnitPortionMemory } from "@/lib/domain/editable-meal";
 import { analysisProvenanceMetadataSchema, type AnalysisProvenance } from "@/lib/domain/analysis-provenance";
 import { NutritionService } from "@/lib/nutrition/service";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
@@ -63,6 +63,8 @@ export interface MealDraft {
   originalItems: EditableFoodItem[];
   /** Client-only draft marker recording the meal context under which originalItems finished server enrichment. */
   originalEnrichmentContext?: string | null;
+  /** Client-only per-item portion snapshots by unit for lossless unconvertible unit switches. */
+  unitPortionMemory?: UnitPortionMemory;
   calorieCorrection?: MealCalorieCorrection | null;
   journalNote?: string | null;
   calorieInput?: string;
@@ -76,7 +78,7 @@ export interface MealDraft {
   removePhoto?: boolean;
   pendingMutation?: { id: string; fingerprint: string; uploadId?: string };
 }
-export interface MealRecord extends Omit<MealDraft, "photo" | "savePhoto" | "removePhoto" | "calorieInput" | "originalEnrichmentContext"> {
+export interface MealRecord extends Omit<MealDraft, "photo" | "savePhoto" | "removePhoto" | "calorieInput" | "originalEnrichmentContext" | "unitPortionMemory"> {
   userId: string;
   updatedAt: string;
   mutationId: string;
