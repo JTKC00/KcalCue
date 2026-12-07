@@ -119,6 +119,51 @@ describe("simple base foods still resolve", () => {
     expect(["high", "medium"]).toContain(match.confidence);
     expect(match.profile?.id).toBe(profileId);
   });
+
+  it.each([
+    {
+      label: "white rice with water and rice in visibleIngredients",
+      overrides: { visibleIngredients: ["白米", "水"] },
+    },
+    {
+      label: "white rice with 煮熟 preparationMethod",
+      overrides: { preparationMethod: "煮熟" },
+    },
+    {
+      label: "white rice with 電飯煲煮 preparationMethod and 香米 visible ingredient",
+      overrides: { preparationMethod: "電飯煲煮", visibleIngredients: ["香米", "水"] },
+    },
+    {
+      label: "jasmine white rice normalizedName",
+      overrides: { normalizedName: "jasmine white rice" },
+    },
+    {
+      label: "long grain white rice with water",
+      overrides: { normalizedName: "long grain white rice", visibleIngredients: ["white rice", "water"] },
+    },
+  ])("keeps plain 白飯 matched to white-rice-cooked for $label", ({ overrides }) => {
+    const food = makeFood("白飯", "white rice", {
+      portionMin: 280,
+      portionMax: 420,
+      ...overrides,
+    });
+    const match = provider.resolve(food);
+    expect(match.includedInTotal).toBe(true);
+    expect(match.profile?.id).toBe("white-rice-cooked");
+    expect(isCompositeIdentity(match.identity)).toBe(false);
+  });
+
+  it.each([
+    ["油飯", "oily rice"],
+    ["雞油飯", "chicken oil rice"],
+    ["粟米飯", "corn rice"],
+    ["糯米飯", "glutinous rice"],
+    ["白飯配雞肉", "white rice with chicken"],
+  ] as const)("still blocks composite rice %s from falling back to white-rice-cooked", (displayName, normalizedName) => {
+    const match = provider.resolve(makeFood(displayName, normalizedName));
+    expect(match.profile?.id).not.toBe("white-rice-cooked");
+    expect(isCompositeIdentity(match.identity)).toBe(true);
+  });
 });
 
 describe("composite identity precedence", () => {

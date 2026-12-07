@@ -1064,6 +1064,7 @@ export function MealJournal({
       change: Pick<MealDraft, "items" | "analysis" | "analysisProvenance" | "mode"> & {
         originalItems?: MealDraft["originalItems"];
         originalEnrichmentContext?: string | null;
+        unitPortionMemory?: MealDraft["unitPortionMemory"];
       },
     ) => {
       const {
@@ -1256,6 +1257,7 @@ export function MealJournal({
         savePhoto: undefined,
         removePhoto: undefined,
         calorieInput: undefined,
+        unitPortionMemory: undefined,
       };
       setDraft(retained);
       if (wantsPhotoUpload && source.photo && pendingMutation.uploadId) {
@@ -2320,6 +2322,7 @@ export function MealJournal({
                         openDraft({
                           ...latestDraft,
                           items: restoredItems,
+                          unitPortionMemory: undefined,
                           calorieCorrection: null,
                           calorieInput: undefined,
                         }, false, current.current.savedDraftBaseline, needsRestoreEnrichment);

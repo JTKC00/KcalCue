@@ -10,6 +10,9 @@ export interface SafeTimingDiagnostic {
   nutritionResolveMs?: number;
   totalMs: number;
   resolvedCount?: number;
+  includedCount?: number;
+  catalogEntryCount?: number;
+  warningCodes?: string[];
 }
 
 export function elapsedMs(startedAt: number): number {

@@ -12,7 +12,7 @@ import { LOW_FAT_MILK_UNCALCULATED_REASON, PHOTO_GENERIC_MILK_CONFIRMATION_REASO
 import { MERGED_DUPLICATE_MILK_NOTICE } from "@/lib/domain/milk-dedupe";
 import { duplicateGenericMilkCartonAnalysis } from "@/lib/nutrition/duplicate-milk-carton.fixture";
 import { oatMilkCartonPhotoAnalysis } from "@/lib/nutrition/oat-milk-photo.fixture";
-import { newDraft } from "@/lib/meals/types";
+import { mealInputSchema, newDraft } from "@/lib/meals/types";
 import { copy } from "@/content/zh-HK";
 import { KcalCueApp } from "./kcalcue-app";
 
@@ -385,5 +385,251 @@ describe("plant milk meal evidence", () => {
     view.rerender(<KcalCueApp initialProviderMode="demo" manual mealNote="燕麥奶" />);
     expect(await screen.findByText(PLANT_MILK_CONTRADICTION_REASON)).toBeInTheDocument();
     expect(screen.queryByText(/約 60–95 kcal/)).not.toBeInTheDocument();
+  });
+});
+
+describe("unit conversion memory and lookup deduplication", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  function whiteCutChickenMealAnalysis() {
+    return {
+      analysisStatus: "success" as const,
+      foods: [
+        {
+          displayName: "薑蔥白切雞",
+          normalizedName: "poached chicken with ginger scallion",
+          identityLevel: "dish" as const,
+          portionMin: 300,
+          portionMax: 500,
+          unit: "g" as const,
+          recognitionConfidence: 0.85,
+          portionConfidence: 0.7,
+          uncertaintyReasons: [],
+        },
+        {
+          displayName: "豉油薑片蘸醬",
+          normalizedName: "soy sauce ginger dipping sauce",
+          identityLevel: "dish" as const,
+          portionMin: 20,
+          portionMax: 50,
+          unit: "ml" as const,
+          recognitionConfidence: 0.8,
+          portionConfidence: 0.65,
+          uncertaintyReasons: [],
+        },
+        {
+          displayName: "辣椒蔥花配料",
+          normalizedName: "chili scallion garnish",
+          identityLevel: "ingredient" as const,
+          portionMin: 15,
+          portionMax: 40,
+          unit: "g" as const,
+          recognitionConfidence: 0.8,
+          portionConfidence: 0.65,
+          uncertaintyReasons: [],
+        },
+        {
+          displayName: "白飯",
+          normalizedName: "white rice",
+          identityLevel: "ingredient" as const,
+          portionMin: 280,
+          portionMax: 420,
+          unit: "g" as const,
+          preparationMethod: "煮熟",
+          visibleIngredients: ["白米", "水"],
+          recognitionConfidence: 0.92,
+          portionConfidence: 0.75,
+          uncertaintyReasons: [],
+        },
+      ],
+      uncertaintyReasons: [],
+      visibleEvidence: ["白切雞飯餐點"],
+      estimatedInformation: [],
+      unknownInformation: [],
+    };
+  }
+
+  it("preserves all four 白切雞飯 items across g/ml <-> bowl toggles, avoids 100-150 corruption, and deduplicates repeat lookups", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, {
+        createObjectURL: vi.fn(() => "blob:chicken-meal"),
+        revokeObjectURL: vi.fn(),
+      }),
+    );
+    const provider = new LocalNutritionProvider();
+    const analysis = whiteCutChickenMealAnalysis();
+    const resolveCalls: number[] = [];
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/analyze") {
+        return Response.json({ mode: "live", analysis });
+      }
+      const payload = JSON.parse(String(init?.body ?? "{}")) as { foods: typeof analysis.foods };
+      resolveCalls.push(payload.foods.length);
+      return Response.json({
+        matches: payload.foods.map((food) => provider.resolve(food)),
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const onDraftChange = vi.fn();
+    render(<KcalCueApp initialProviderMode="live" onDraftChange={onDraftChange} />);
+    await user.upload(document.querySelectorAll<HTMLInputElement>('input[type="file"]')[1]!, pngFile());
+    await user.click(screen.getByRole("button", { name: /開始分析/ }));
+
+    await waitFor(() => expect(resolveCalls).toHaveLength(1));
+    // 白飯 matched locally with white-rice-cooked, so only the 3 unresolved items hit /api/nutrition/resolve
+    expect(resolveCalls[0]).toBe(3);
+    await waitFor(() => expect(screen.queryByText(/正在補查營養參考/)).not.toBeInTheDocument());
+
+    const unitSelects = screen.getAllByLabelText("單位");
+    expect(unitSelects).toHaveLength(4);
+
+    // Switch all 4 items to bowl
+    for (const select of unitSelects) {
+      await user.selectOptions(select, "bowl");
+    }
+
+    const bowlDraft = onDraftChange.mock.lastCall?.[0];
+    expect(bowlDraft.items[0]).toMatchObject({ unit: "bowl", portionMin: null, portionMax: null });
+    expect(bowlDraft.items[1]).toMatchObject({ unit: "bowl", portionMin: null, portionMax: null });
+    expect(bowlDraft.items[2]).toMatchObject({ unit: "bowl", portionMin: null, portionMax: null });
+    expect(bowlDraft.items[3]).toMatchObject({ unit: "bowl", portionMin: 1.4, portionMax: 2.1 });
+    expect(bowlDraft.unitPortionMemory).toBeDefined();
+
+    // Ensure unitPortionMemory is stripped by mealInputSchema (never enters cloud sync payload)
+    const parsedCloudPayload = mealInputSchema.parse({
+      ...newDraft(),
+      ...bowlDraft,
+      mode: "live",
+      mutationId: crypto.randomUUID(),
+      photoPath: null,
+    });
+    expect("unitPortionMemory" in parsedCloudPayload).toBe(false);
+
+    // Switch all 4 items back to g / ml / g / g
+    await user.selectOptions(unitSelects[0]!, "g");
+    await user.selectOptions(unitSelects[1]!, "ml");
+    await user.selectOptions(unitSelects[2]!, "g");
+    await user.selectOptions(unitSelects[3]!, "g");
+
+    const restoredDraft = onDraftChange.mock.lastCall?.[0];
+    expect(restoredDraft.items[0]).toMatchObject({
+      unit: "g",
+      portionMin: 300,
+      portionMax: 500,
+      originalPortionMin: 300,
+      originalPortionMax: 500,
+    });
+    expect(restoredDraft.items[1]).toMatchObject({
+      unit: "ml",
+      portionMin: 20,
+      portionMax: 50,
+      originalPortionMin: 20,
+      originalPortionMax: 50,
+    });
+    expect(restoredDraft.items[2]).toMatchObject({
+      unit: "g",
+      portionMin: 15,
+      portionMax: 40,
+      originalPortionMin: 15,
+      originalPortionMax: 40,
+    });
+    expect(restoredDraft.items[3]).toMatchObject({
+      unit: "g",
+      portionMin: 280,
+      portionMax: 420,
+      originalPortionMin: 280,
+      originalPortionMax: 420,
+    });
+
+    // Zero extra /api/nutrition/resolve calls across all 8 unit switches
+    expect(resolveCalls).toHaveLength(1);
+
+    // Preset 普通 after 少 -25% restores original 300-500g baseline
+    await user.click(screen.getAllByRole("button", { name: "少 -25%" })[0]!);
+    expect(onDraftChange.mock.lastCall?.[0].items[0]).toMatchObject({ portionMin: 225, portionMax: 375 });
+    await user.click(screen.getAllByRole("button", { name: "普通" })[0]!);
+    expect(onDraftChange.mock.lastCall?.[0].items[0]).toMatchObject({ portionMin: 300, portionMax: 500 });
+  });
+
+  it("restores remembered gram portions after draft reopen, while keeping user-cleared and renamed items empty", async () => {
+    const user = userEvent.setup();
+    const provider = new LocalNutritionProvider();
+    const analysis = whiteCutChickenMealAnalysis();
+    const originalItems = createEditableFoodItems(
+      analysis.foods,
+      analysis.foods.map((food) => provider.resolve(food)),
+    );
+    const chickenOnly = originalItems[0]!;
+    const initialDraft = {
+      ...newDraft(),
+      mode: "live" as const,
+      analysis,
+      items: [chickenOnly],
+      originalItems: [chickenOnly],
+    };
+
+    const onDraftChange = vi.fn();
+    const firstRender = render(
+      <KcalCueApp initialProviderMode="demo" initialDraft={initialDraft} onDraftChange={onDraftChange} />,
+    );
+
+    // Switch g -> bowl (unknown), capture persisted draft (including unitPortionMemory), then remount
+    await user.selectOptions(screen.getByLabelText("單位"), "bowl");
+    const savedDraftFromIdb = {
+      ...initialDraft,
+      ...onDraftChange.mock.lastCall?.[0],
+    };
+    expect(savedDraftFromIdb.items[0]).toMatchObject({ unit: "bowl", portionMin: null, portionMax: null });
+    firstRender.unmount();
+
+    const onRestoredChange = vi.fn();
+    const secondRender = render(
+      <KcalCueApp initialProviderMode="demo" initialDraft={savedDraftFromIdb} onDraftChange={onRestoredChange} />,
+    );
+    await user.selectOptions(screen.getByLabelText("單位"), "g");
+    expect(onRestoredChange.mock.lastCall?.[0].items[0]).toMatchObject({
+      unit: "g",
+      portionMin: 300,
+      portionMax: 500,
+    });
+
+    // User explicitly clears portion -> switching units must never resurrect 300-500g
+    const minInput = screen.getByLabelText("最少份量");
+    await user.clear(minInput);
+    await user.tab();
+    expect(onRestoredChange.mock.lastCall?.[0].items[0]).toMatchObject({
+      portionMin: null,
+      portionMax: null,
+    });
+    await user.selectOptions(screen.getByLabelText("單位"), "bowl");
+    await user.selectOptions(screen.getByLabelText("單位"), "g");
+    expect(onRestoredChange.mock.lastCall?.[0].items[0]).toMatchObject({
+      unit: "g",
+      portionMin: null,
+      portionMax: null,
+    });
+    secondRender.unmount();
+
+    // Rename after unconvertible switch clears memory so switching back never resurrects old food's portion
+    const onRenameChange = vi.fn();
+    render(
+      <KcalCueApp initialProviderMode="demo" initialDraft={savedDraftFromIdb} onDraftChange={onRenameChange} />,
+    );
+    const nameInput = screen.getByRole("combobox", { name: "食物名稱" });
+    await user.clear(nameInput);
+    await user.type(nameInput, "香蕉");
+    await user.selectOptions(screen.getByLabelText("單位"), "g");
+    expect(onRenameChange.mock.lastCall?.[0].items[0]).toMatchObject({
+      displayName: "香蕉",
+      unit: "g",
+      portionMin: null,
+      portionMax: null,
+    });
   });
 });

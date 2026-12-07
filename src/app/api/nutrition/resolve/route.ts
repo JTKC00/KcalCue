@@ -135,6 +135,7 @@ export async function POST(request: Request) {
   const localMatches: NutritionMatch[] = effectiveFoods.map((food) => local.resolve(food, mealContext));
   const matches: NutritionMatch[] = [...localMatches];
   const warnings: Array<{ index: number; code: string }> = [];
+  let catalogEntryCount: number | undefined;
   const startedAt = performance.now();
 
   try {
@@ -185,6 +186,7 @@ export async function POST(request: Request) {
     let loadedCatalogIndex: Awaited<ReturnType<typeof loadFirestoreNutritionCatalogIndex>> | null = null;
     if (catalogDb && catalogIndexes.length > 0 && !request.signal.aborted) {
       loadedCatalogIndex = await loadFirestoreNutritionCatalogIndex(catalogDb);
+      catalogEntryCount = loadedCatalogIndex.entryCount;
       for (const index of catalogIndexes) {
         if (!needsServerCatalogCheck(effectiveFoods[index], matches[index], mealContext)) continue;
         const catalogMatch = resolveFromCatalogIndex(
@@ -326,12 +328,17 @@ export async function POST(request: Request) {
     };
     return NextResponse.json(response);
   } finally {
+    const includedCount = matches.filter((match) => match.includedInTotal).length;
+    const warningCodes = [...new Set(warnings.map((warning) => warning.code))].sort();
     logSafeTiming({
       operation: "nutrition-resolve",
       provider: apiKey ? "usda-fdc" : "kcalcue-reference",
       nutritionResolveMs: elapsedMs(startedAt),
       totalMs: elapsedMs(startedAt),
       resolvedCount: matches.length,
+      includedCount,
+      ...(catalogEntryCount !== undefined ? { catalogEntryCount } : {}),
+      ...(warningCodes.length > 0 ? { warningCodes } : {}),
     });
   }
 }
