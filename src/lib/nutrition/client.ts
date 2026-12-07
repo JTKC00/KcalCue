@@ -136,14 +136,6 @@ export function enrichmentContextKey(mealContext?: MealPlantMilkContext): string
   });
 }
 
-export function isUnitConversionMissingMatch(
-  match: NutritionMatch | null | undefined,
-): boolean {
-  return Boolean(
-    match && !match.includedInTotal && match.coverageReason === "UNIT_CONVERSION_MISSING",
-  );
-}
-
 export function isTransientLookupFailure(
   match: NutritionMatch | null | undefined,
 ): boolean {
@@ -154,18 +146,7 @@ export function isTransientLookupFailure(
   );
 }
 
-export function isFoodIdentityMissMatch(
-  match: NutritionMatch | null | undefined,
-): boolean {
-  return Boolean(
-    match &&
-      !match.includedInTotal &&
-      !isUnitConversionMissingMatch(match) &&
-      !isTransientLookupFailure(match),
-  );
-}
-
-export function serverLookupIdentityKey(
+function serverLookupIdentityKey(
   food: Pick<
     ResolvableFood,
     | "displayName"
@@ -206,25 +187,6 @@ export function serverLookupRequestKey(
     effective.unit,
     effective.unit === "piece" && effective.portionMax > 1,
   ]);
-}
-
-/**
- * Once a clean server lookup in `g` has checked all catalog tiers and live USDA
- * and returned a food-identity miss (not `UNIT_CONVERSION_MISSING` and not a
- * transient failure), switching to non-gram units (`ml`, `bowl`, `cup`) cannot
- * discover a new food identity when local matching is also unresolved.
- */
-export function canReuseFoodIdentityMissAcrossUnits(
-  provenMissUnit: PortionUnit,
-  nextFood: ResolvableFood,
-  nextLocalMatch: NutritionMatch | null | undefined,
-): boolean {
-  if (provenMissUnit !== "g") return false;
-  const nextUnit = effectiveFoodEstimate(nextFood).unit;
-  if (nextUnit === "g" || nextUnit === "piece") return false;
-  return Boolean(
-    !nextLocalMatch?.includedInTotal && !isUnitConversionMissingMatch(nextLocalMatch),
-  );
 }
 
 export interface EnrichUnresolvedOptions {

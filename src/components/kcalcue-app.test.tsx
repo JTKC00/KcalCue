@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { demoFoodAnalysis } from "@/lib/providers/food-vision/demo";
 import { createEditableFoodItems } from "@/lib/domain/editable-meal";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
+import { mealPlantMilkContext } from "@/lib/nutrition/canonical";
+import { enrichmentContextKey } from "@/lib/nutrition/client";
 import { LOW_FAT_MILK_UNCALCULATED_REASON, PHOTO_GENERIC_MILK_CONFIRMATION_REASON, PLANT_MILK_CONTRADICTION_REASON } from "@/lib/nutrition/negative-rules";
 import { MERGED_DUPLICATE_MILK_NOTICE } from "@/lib/domain/milk-dedupe";
 import { duplicateGenericMilkCartonAnalysis } from "@/lib/nutrition/duplicate-milk-carton.fixture";
@@ -547,7 +549,7 @@ describe("unit conversion memory and lookup deduplication", () => {
       originalPortionMax: 420,
     });
 
-    // Zero extra /api/nutrition/resolve calls across all 8 unit switches
+    // Returning to the same cleanly resolved effective units reuses session cache without duplicate lookups
     expect(resolveCalls).toHaveLength(1);
 
     // Preset 普通 after 少 -25% restores original 300-500g baseline
@@ -631,5 +633,181 @@ describe("unit conversion memory and lookup deduplication", () => {
       portionMin: null,
       portionMax: null,
     });
+  });
+
+  it("allows first lookup on a different unit after a gram miss and retries after transient failures", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, {
+        createObjectURL: vi.fn(() => "blob:cross-unit"),
+        revokeObjectURL: vi.fn(),
+      }),
+    );
+    const provider = new LocalNutritionProvider();
+    const ambiguousChickenAnalysis = {
+      analysisStatus: "success" as const,
+      foods: [
+        {
+          displayName: "烤雞",
+          normalizedName: "roasted chicken",
+          identityLevel: "ingredient" as const,
+          portionMin: 180,
+          portionMax: 240,
+          unit: "g" as const,
+          recognitionConfidence: 0.85,
+          portionConfidence: 0.7,
+          uncertaintyReasons: [],
+        },
+      ],
+      uncertaintyReasons: [],
+      visibleEvidence: ["烤雞"],
+      estimatedInformation: [],
+      unknownInformation: [],
+    };
+    expect(provider.resolve(ambiguousChickenAnalysis.foods[0]!).coverageReason).toBe("AMBIGUOUS_MATCH");
+    const requestedUnits: string[] = [];
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/analyze") {
+        return Response.json({ mode: "live", analysis: ambiguousChickenAnalysis });
+      }
+      const payload = JSON.parse(String(init?.body ?? "{}")) as {
+        foods: typeof ambiguousChickenAnalysis.foods;
+      };
+      requestedUnits.push(...payload.foods.map((food) => food.unit));
+      return Response.json({
+        matches: payload.foods.map((food) => provider.resolve(food)),
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const first = render(<KcalCueApp initialProviderMode="live" />);
+    await user.upload(document.querySelectorAll<HTMLInputElement>('input[type="file"]')[1]!, pngFile());
+    await user.click(screen.getByRole("button", { name: /開始分析/ }));
+    await waitFor(() => expect(requestedUnits).toEqual(["g"]));
+    await waitFor(() => expect(screen.queryByText(/正在補查營養參考/)).not.toBeInTheDocument());
+
+    // Switch g -> bowl (unknown) and enter a bowl portion: first bowl lookup must NOT be blocked by the g AMBIGUOUS_MATCH miss
+    await user.selectOptions(screen.getByLabelText("單位"), "bowl");
+    const minInput = screen.getByLabelText("最少份量");
+    await user.type(minInput, "1");
+    await user.tab();
+    await waitFor(() => expect(requestedUnits).toEqual(["g", "bowl"]));
+    await waitFor(() => expect(screen.queryByText(/正在補查營養參考/)).not.toBeInTheDocument());
+
+    // Switching back to g and then bowl reuses each unit's clean session cache
+    await user.selectOptions(screen.getByLabelText("單位"), "g");
+    await user.selectOptions(screen.getByLabelText("單位"), "bowl");
+    expect(requestedUnits).toEqual(["g", "bowl"]);
+    first.unmount();
+
+    // Transient warning failure on g must never be cached as a definitive miss
+    const retryUnits: string[] = [];
+    let resolveCount = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/analyze") {
+          return Response.json({ mode: "live", analysis: ambiguousChickenAnalysis });
+        }
+        resolveCount += 1;
+        const payload = JSON.parse(String(init?.body ?? "{}")) as {
+          foods: typeof ambiguousChickenAnalysis.foods;
+        };
+        retryUnits.push(...payload.foods.map((food) => food.unit));
+        return Response.json({
+          matches: payload.foods.map((food) => provider.resolve(food)),
+          ...(resolveCount === 1 ? { warnings: [{ index: 0, code: "rate_limited" }] } : {}),
+        });
+      }),
+    );
+
+    render(<KcalCueApp initialProviderMode="live" />);
+    await user.upload(document.querySelectorAll<HTMLInputElement>('input[type="file"]')[1]!, pngFile());
+    await user.click(screen.getByRole("button", { name: /開始分析/ }));
+    await waitFor(() => expect(retryUnits).toEqual(["g"]));
+    await waitFor(() => expect(screen.queryByText(/正在補查營養參考/)).not.toBeInTheDocument());
+
+    await user.selectOptions(screen.getByLabelText("單位"), "bowl");
+    await user.selectOptions(screen.getByLabelText("單位"), "g");
+    await waitFor(() => expect(retryUnits).toEqual(["g", "g"]));
+  });
+
+  it("does not create a negative cache from unresolved matches on saved meals or restored drafts", async () => {
+    const user = userEvent.setup();
+    const provider = new LocalNutritionProvider();
+    const analysis = whiteCutChickenMealAnalysis();
+    const chickenOnly = createEditableFoodItems(
+      [analysis.foods[0]!],
+      [provider.resolve(analysis.foods[0]!)],
+    )[0]!;
+
+    const savedMealUnits: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const payload = JSON.parse(String(init?.body ?? "{}")) as {
+          foods: Array<{ unit: string }>;
+        };
+        savedMealUnits.push(...payload.foods.map((food) => food.unit));
+        return Response.json({
+          matches: payload.foods.map(() => provider.resolve(analysis.foods[0]!)),
+        });
+      }),
+    );
+
+    // 1. Saved meal (version > 0) with unresolved nutritionMatch must still allow server lookup
+    const savedDraft = {
+      ...newDraft(),
+      version: 2,
+      mode: "live" as const,
+      analysis,
+      items: [chickenOnly],
+      originalItems: [chickenOnly],
+    };
+    const savedView = render(<KcalCueApp initialProviderMode="live" initialDraft={savedDraft} />);
+    await user.selectOptions(screen.getByLabelText("單位"), "bowl");
+    await user.selectOptions(screen.getByLabelText("單位"), "g");
+    await waitFor(() => expect(savedMealUnits).toEqual(["g"]));
+    savedView.unmount();
+
+    // 2. Restored draft with matching originalEnrichmentContext and unresolved edited item must still allow server lookup
+    const restoredDraftUnits: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const payload = JSON.parse(String(init?.body ?? "{}")) as {
+          foods: Array<{ unit: string }>;
+        };
+        restoredDraftUnits.push(...payload.foods.map((food) => food.unit));
+        return Response.json({
+          matches: payload.foods.map(() => provider.resolve(analysis.foods[0]!)),
+        });
+      }),
+    );
+    const matchingContext = enrichmentContextKey(mealPlantMilkContext({ analysis, mealNote: null }));
+    const editedChicken = {
+      ...chickenOnly,
+      displayName: "手撕雞",
+      normalizedName: "shredded chicken",
+      nutritionMatch: provider.resolve({
+        ...analysis.foods[0]!,
+        displayName: "手撕雞",
+        normalizedName: "shredded chicken",
+      }),
+    };
+    const restoredDraft = {
+      ...newDraft(),
+      version: 0,
+      mode: "live" as const,
+      analysis,
+      items: [editedChicken],
+      originalItems: [chickenOnly],
+      originalEnrichmentContext: matchingContext,
+    };
+    render(<KcalCueApp initialProviderMode="live" initialDraft={restoredDraft} />);
+    await user.selectOptions(screen.getByLabelText("單位"), "bowl");
+    await user.selectOptions(screen.getByLabelText("單位"), "g");
+    await waitFor(() => expect(restoredDraftUnits).toEqual(["g"]));
   });
 });
