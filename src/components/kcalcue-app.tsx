@@ -171,6 +171,7 @@ interface AnalyzeResponse {
 }
 
 interface KcalCueAppProps {
+  embedded?: boolean;
   initialProviderMode: ProviderMode;
   initialDraft?: MealDraft;
   enrichRestoredOnMount?: boolean;
@@ -289,22 +290,23 @@ function ModeBanner({ demoMode }: { demoMode: boolean }) {
   );
 }
 
-function HeroCopy() {
+function HeroCopy({ embedded = false }: { embedded?: boolean }) {
+  const Heading = embedded ? "h2" : "h1";
   return (
     <div className="hero-copy">
-      <h1>
+      <Heading>
         一張相，睇清一餐嘅<span>大概範圍。</span>
-      </h1>
+      </Heading>
       <p>{copy.heroBody}</p>
       <div className="principle-pill">
         <CheckIcon />
         {copy.rangePrinciple}
       </div>
-      <div className="trust-row" aria-label="產品特點">
-        <span>卡路里範圍</span>
-        <span>主要營養素</span>
-        <span>可隨時修正</span>
-      </div>
+      <ul className="trust-row" aria-label="產品特點">
+        <li>卡路里範圍</li>
+        <li>主要營養素</li>
+        <li>可隨時修正</li>
+      </ul>
     </div>
   );
 }
@@ -341,12 +343,14 @@ function HowItWorks() {
 }
 
 function LoadingView({
+  embedded = false,
   previewUrl,
   previewFailed,
   isHeic,
   demoMode,
   onCancel,
 }: {
+  embedded?: boolean;
   previewUrl: string | null;
   previewFailed: boolean;
   isHeic: boolean;
@@ -354,9 +358,15 @@ function LoadingView({
   onCancel: () => void;
 }) {
   const step = 0;
+  const Container = embedded ? "div" : "main";
+  const Heading = embedded ? "h2" : "h1";
 
   return (
-    <main className="state-page" id="main-content">
+    <Container
+      className="state-page"
+      id={embedded ? undefined : "main-content"}
+      tabIndex={embedded ? undefined : -1}
+    >
       <section className="loading-card" aria-live="polite" aria-busy="true">
         <div className="loading-visual">
           {previewFailed ? (
@@ -374,7 +384,7 @@ function LoadingView({
           <div className="loading-orbit" aria-hidden="true">
             <SparklesIcon />
           </div>
-          <h1>{copy.loadingTitle}</h1>
+          <Heading>{copy.loadingTitle}</Heading>
           <p className="subhead">{demoMode ? "準備示範結果" : "AI 圖片分析"}</p>
           <p>{copy.loadingBody}</p>
           <p className={loadingStepClass(step, 0)}>等候 AI 圖片分析完成；營養資料會在結果頁繼續補查。</p>
@@ -385,11 +395,12 @@ function LoadingView({
           </div>
         </div>
       </section>
-    </main>
+    </Container>
   );
 }
 
 interface RecoveryViewProps {
+  embedded?: boolean;
   kind: "unable" | "error";
   error: AppError | null;
   previewUrl: string | null;
@@ -403,6 +414,7 @@ interface RecoveryViewProps {
 }
 
 function RecoveryView({
+  embedded = false,
   kind,
   error,
   previewUrl,
@@ -416,9 +428,15 @@ function RecoveryView({
 }: RecoveryViewProps) {
   const title = kind === "unable" ? copy.unableTitle : error?.title ?? errorCopy.unknown.title;
   const body = kind === "unable" ? copy.unableBody : error?.body ?? errorCopy.unknown.body;
+  const Container = embedded ? "div" : "main";
+  const Heading = embedded ? "h2" : "h1";
 
   return (
-    <main className="state-page" id="main-content">
+    <Container
+      className="state-page"
+      id={embedded ? undefined : "main-content"}
+      tabIndex={embedded ? undefined : -1}
+    >
       <section className="recovery-card" role={kind === "error" ? "alert" : "status"}>
         {previewFailed ? (
           <ImagePreviewFallback isHeic={isHeic} />
@@ -433,7 +451,7 @@ function RecoveryView({
           <div className="recovery-icon">
             <AlertIcon />
           </div>
-          <h1>{title}</h1>
+          <Heading>{title}</Heading>
           <p className="subhead">{kind === "unable" ? "需要多少少資料" : "可以重新處理"}</p>
           <p>{body}</p>
           <div className="recovery-actions">
@@ -454,7 +472,7 @@ function RecoveryView({
           </div>
         </div>
       </section>
-    </main>
+    </Container>
   );
 }
 
@@ -522,7 +540,8 @@ function reapplyPhotoMilkGuard(
   return changed ? next : items;
 }
 
-export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOnMount = false, calorieCorrection, mealNote, onDraftChange, onNutritionPendingChange, flushEditorRef, onExit, onNewMeal, manual, onPhotoSelected }: KcalCueAppProps) {
+export function KcalCueApp({ embedded, initialProviderMode, initialDraft, enrichRestoredOnMount = false, calorieCorrection, mealNote, onDraftChange, onNutritionPendingChange, flushEditorRef, onExit, onNewMeal, manual, onPhotoSelected }: KcalCueAppProps) {
+  const isEmbedded = embedded ?? Boolean(onExit);
   const [stage, setStage] = useState<AppStage>(initialDraft?.items.length || manual ? "result" : "input");
   const [file, setFile] = useState<File | null>(() => initialDraft?.photo && !initialDraft.items.length ? new File([initialDraft.photo], "餐點.jpg", { type: "image/jpeg" }) : null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -2235,13 +2254,19 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
     };
   });
 
+  const InputContainer = isEmbedded ? "div" : "main";
+
   return (
     <div className="app-shell">
       {!onExit && <SiteHeader mode={activeMode} />}
       <ModeBanner demoMode={activeMode === "demo" && stage !== "result"} />
 
       {stage === "input" ? (
-        <main className="home-page" id="main-content">
+        <InputContainer
+          className="home-page"
+          id={isEmbedded ? undefined : "main-content"}
+          tabIndex={isEmbedded ? undefined : -1}
+        >
           {appError ? (
             <div className="global-alert" role="alert">
               <AlertIcon />
@@ -2260,15 +2285,16 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
               }}
               onAnalyze={() => void analyze()}
             />
-            <HeroCopy />
+            <HeroCopy embedded={isEmbedded} />
           </section>
           <HowItWorks />
           <button className="button button-secondary" type="button" onClick={startManual}>手動加入食物</button>
-        </main>
+        </InputContainer>
       ) : null}
 
       {stage === "analyzing" ? (
         <LoadingView
+          embedded={isEmbedded}
           previewUrl={previewUrl}
           previewFailed={previewFailed}
           isHeic={isHeicFile(file?.name ?? "", file?.type)}
@@ -2279,6 +2305,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
 
       {stage === "unable" || stage === "error" ? (
         <RecoveryView
+          embedded={isEmbedded}
           kind={stage}
           error={appError}
           previewUrl={previewUrl}
@@ -2294,6 +2321,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
 
       {stage === "result" ? (
         <ResultView
+          embedded={isEmbedded}
           analysis={analysis}
           items={displayItems}
           mode={activeMode}

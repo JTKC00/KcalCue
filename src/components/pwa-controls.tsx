@@ -7,9 +7,11 @@ interface InstallEvent extends Event {
 }
 export function PwaControls({
   visible,
+  asLandmark = false,
   beforeUpdate,
 }: {
   visible: boolean;
+  asLandmark?: boolean;
   beforeUpdate: () => Promise<void>;
 }) {
   const [install, setInstall] = useState<InstallEvent | null>(null);
@@ -67,7 +69,10 @@ export function PwaControls({
       setMessage("草稿未能保存，請先儲存或放棄修改後再更新。");
     }
   }
-  return (
+  const showInstallCard = visible || (!dismissed && (install || ios) && !installed);
+  if (!waiting && !showInstallCard && !message) return null;
+
+  const content = (
     <>
       {waiting && (
         <div className="journal-notice">
@@ -80,7 +85,7 @@ export function PwaControls({
           </button>
         </div>
       )}
-      {(visible || (!dismissed && (install || ios) && !installed)) && (
+      {showInstallCard && (
         <section className="pwa-card journal-card">
           <h2>安裝 KcalCue</h2>
           {installed ? (
@@ -129,5 +134,13 @@ export function PwaControls({
         </p>
       )}
     </>
+  );
+
+  return asLandmark ? (
+    <aside className="pwa-region" aria-label="應用程式安裝與更新">
+      {content}
+    </aside>
+  ) : (
+    content
   );
 }

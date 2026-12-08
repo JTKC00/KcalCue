@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import "../test/setup";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -809,5 +809,23 @@ describe("unit conversion memory and lookup deduplication", () => {
     await user.selectOptions(screen.getByLabelText("單位"), "bowl");
     await user.selectOptions(screen.getByLabelText("單位"), "g");
     await waitFor(() => expect(restoredDraftUnits).toEqual(["g"]));
+  });
+
+  it("renders main#main-content, h1, and list.trust-row when standalone, and omits main/h1 when embedded", () => {
+    const { container, rerender } = render(<KcalCueApp initialProviderMode="demo" />);
+
+    expect(container.querySelectorAll("main")).toHaveLength(1);
+    expect(container.querySelector("main#main-content")).toHaveAttribute("tabindex", "-1");
+    expect(container.querySelectorAll("h1")).toHaveLength(1);
+    const trustList = screen.getByRole("list", { name: "產品特點" });
+    expect(trustList.tagName).toBe("UL");
+    expect(within(trustList).getAllByRole("listitem")).toHaveLength(3);
+
+    rerender(<KcalCueApp initialProviderMode="demo" onExit={() => {}} />);
+
+    expect(container.querySelectorAll("main")).toHaveLength(0);
+    expect(container.querySelector("#main-content")).toBeNull();
+    expect(container.querySelectorAll("h1")).toHaveLength(0);
+    expect(container.querySelector(".hero-copy h2")).toBeInTheDocument();
   });
 });

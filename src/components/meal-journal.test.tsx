@@ -55,18 +55,30 @@ vi.mock("@/lib/meals/photo", async (original) => ({
   preparePhoto: fixture.preparePhoto,
 }));
 vi.mock("./kcalcue-app", () => ({
-  KcalCueApp: ({ onPhotoSelected, manual }: {
+  KcalCueApp: ({ onPhotoSelected, manual, embedded }: {
     onPhotoSelected: (file: File) => void;
     manual?: boolean;
+    embedded?: boolean;
   }) => (
-    <div data-testid="mock-kcalcue-app" data-manual={manual ? "true" : "false"}>
+    <div
+      data-testid="mock-kcalcue-app"
+      data-manual={manual ? "true" : "false"}
+      data-embedded={embedded ? "true" : "false"}
+    >
       <button type="button" onClick={() => onPhotoSelected(new File(["photo"], "meal.jpg"))}>
         選擇測試照片
       </button>
     </div>
   ),
 }));
-vi.mock("./pwa-controls", () => ({ PwaControls: () => null }));
+vi.mock("./pwa-controls", () => ({
+  PwaControls: ({ visible, asLandmark }: { visible: boolean; asLandmark?: boolean }) =>
+    visible ? (
+      <section data-testid="mock-pwa-controls" data-as-landmark={asLandmark ? "true" : "false"}>
+        <h2>安裝 KcalCue</h2>
+      </section>
+    ) : null,
+}));
 vi.mock("./firebase-account", () => ({ Account: () => null }));
 import { MealJournal } from "./meal-journal";
 import { PhotoPreparationError } from "@/lib/meals/photo";
@@ -533,3 +545,61 @@ it("shows the corrected History meal and the original AI suggestion separately",
   expect(details).toHaveTextContent("烤雞肉：約 280–420 克 (g)");
   expect(details).not.toHaveTextContent("三文魚");
 });
+
+it("renders a single main#main-content landmark across Today, History, New-start, Draft editor, and Account views", async () => {
+  fixture.list.mockResolvedValue([]);
+  const { container } = render(<MealJournal initialProviderMode="live" />);
+
+  // Loading state before auth resolves
+  expect(container.querySelectorAll("main")).toHaveLength(1);
+  expect(container.querySelector("main#main-content")).toHaveAttribute("tabindex", "-1");
+
+  await act(async () => fixture.callback!({ uid: "a", email: "a@example.com" }));
+
+  // Today view
+  expect(container.querySelectorAll("main")).toHaveLength(1);
+  expect(container.querySelector("main#main-content")).toHaveAttribute("tabindex", "-1");
+  expect(container.querySelectorAll("h1")).toHaveLength(1);
+
+  // History view
+  fireEvent.click(screen.getByRole("button", { name: "歷史" }));
+  expect(container.querySelectorAll("main")).toHaveLength(1);
+  expect(container.querySelector("main#main-content")).toHaveAttribute("tabindex", "-1");
+  expect(container.querySelectorAll("h1")).toHaveLength(1);
+
+  // New-start view via hash
+  await act(async () => {
+    window.location.hash = "#new";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+  expect(container.querySelectorAll("main")).toHaveLength(1);
+  expect(container.querySelector("main#main-content")).toHaveAttribute("tabindex", "-1");
+  expect(container.querySelectorAll("h1")).toHaveLength(1);
+  expect(screen.getByRole("group", { name: "新增餐點方式" })).toBeInTheDocument();
+
+  // Draft editor view
+  fireEvent.click(screen.getByRole("button", { name: "手動記一餐" }));
+  expect(container.querySelectorAll("main")).toHaveLength(1);
+  const editorMain = container.querySelector("main.journal-editor#main-content");
+  expect(editorMain).toBeInTheDocument();
+  expect(editorMain).toHaveAttribute("tabindex", "-1");
+  expect(screen.getByTestId("mock-kcalcue-app")).toHaveAttribute("data-embedded", "true");
+  expect(container.querySelectorAll("h1")).toHaveLength(1);
+
+  // Skip-link hashchange (#main-content) must not reset tab or clear active draft
+  await act(async () => {
+    window.location.hash = "#main-content";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+  expect(screen.getByRole("heading", { level: 1, name: "新餐點草稿" })).toBeInTheDocument();
+
+  // Account view: PwaControls inside main after h1
+  fireEvent.click(screen.getByRole("button", { name: "帳戶與安裝" }));
+  expect(container.querySelectorAll("main")).toHaveLength(1);
+  const accountMain = container.querySelector("main#main-content")!;
+  expect(accountMain).toHaveAttribute("tabindex", "-1");
+  const accountH1 = within(accountMain as HTMLElement).getByRole("heading", { level: 1, name: "帳戶與資料" });
+  const pwaHeading = within(accountMain as HTMLElement).getByRole("heading", { level: 2, name: "安裝 KcalCue" });
+  expect(accountH1.compareDocumentPosition(pwaHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+

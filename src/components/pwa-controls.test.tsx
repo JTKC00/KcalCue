@@ -38,3 +38,13 @@ it("activates a waiting service worker only after draft durability succeeds", as
   expect(beforeUpdate).toHaveBeenCalledTimes(1);
   expect(screen.getByText("草稿已保留，正在更新…")).toBeVisible();
 });
+
+it("wraps content in a named complementary landmark when asLandmark is true and renders nothing when empty", async () => {
+  const beforeUpdate = vi.fn().mockResolvedValue(undefined);
+  const { container } = render(<PwaControls visible={false} asLandmark beforeUpdate={beforeUpdate} />);
+  expect(container).toBeEmptyDOMElement();
+
+  offerUpdate(vi.fn());
+  const landmark = await screen.findByRole("complementary", { name: "應用程式安裝與更新" });
+  expect(landmark).toContainElement(screen.getByRole("button", { name: "保存草稿並更新" }));
+});

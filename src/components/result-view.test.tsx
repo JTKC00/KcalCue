@@ -218,4 +218,55 @@ describe("ResultView coverage copy", () => {
     expect(screen.getByRole("status")).toHaveTextContent(copy.nutritionRangeFollowUp);
     expect(screen.getByText(/約 45–185 kcal/)).toBeInTheDocument();
   });
+
+  it("renders main#main-content and h1 when standalone, and div and h2 when embedded", () => {
+    const provider = new LocalNutritionProvider();
+    const foods = [food("白飯", "white rice", "dish")];
+    const items = createEditableFoodItems(foods, foods.map((item) => provider.resolve(item)));
+    const { container, rerender } = render(
+      <ResultView
+        analysis={null}
+        items={items}
+        mode="manual"
+        previewUrl={null}
+        previewFailed={false}
+        isHeic={false}
+        onNameChange={noop}
+        onPortionChange={noop}
+        onUnitChange={noop}
+        onPreset={noop}
+        onDelete={noop}
+        onAdd={noop}
+        onReset={noop}
+      />,
+    );
+
+    expect(container.querySelectorAll("main")).toHaveLength(1);
+    expect(container.querySelector("main#main-content")).toHaveAttribute("tabindex", "-1");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveAttribute("id", "result-title");
+
+    rerender(
+      <ResultView
+        embedded
+        analysis={null}
+        items={items}
+        mode="manual"
+        previewUrl={null}
+        previewFailed={false}
+        isHeic={false}
+        onNameChange={noop}
+        onPortionChange={noop}
+        onUnitChange={noop}
+        onPreset={noop}
+        onDelete={noop}
+        onAdd={noop}
+        onReset={noop}
+      />,
+    );
+
+    expect(container.querySelectorAll("main")).toHaveLength(0);
+    expect(container.querySelector("#main-content")).toBeNull();
+    expect(container.querySelectorAll("h1")).toHaveLength(0);
+    expect(container.querySelector("h2#result-title")).toBeInTheDocument();
+  });
 });

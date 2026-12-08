@@ -134,6 +134,36 @@ svg {
   outline-offset: 2px;
 }
 
+main#main-content:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 1000;
+  padding: 10px 16px;
+  border: 2px solid var(--yolk);
+  border-radius: var(--radius-sm);
+  color: var(--yolk);
+  background: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  text-decoration: none;
+  transform: translateY(-200%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.skip-link:focus-visible {
+  transform: translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+  outline: 3px solid var(--yolk);
+  outline-offset: 2px;
+}
+
 ::placeholder {
   color: var(--ink-3);
   opacity: 1;
@@ -474,9 +504,15 @@ svg {
 }
 
 .journal-notice,
-.journal-shell > .journal-card {
+.journal-shell > .journal-card,
+.pwa-region > .journal-card {
   width: min(100% - 2 * var(--gutter), var(--content));
   margin: 12px auto 0;
+}
+
+.journal-main > .journal-notice {
+  width: 100%;
+  margin: 0;
 }
 
 .journal-notice {
@@ -555,7 +591,8 @@ svg {
   line-height: 1.55;
 }
 
-.journal-shell > .journal-card {
+.journal-shell > .journal-card,
+.pwa-region > .journal-card {
   justify-items: start;
 }
 
@@ -1884,7 +1921,8 @@ svg {
   height: 16px;
 }
 
-.hero-copy h1 {
+.hero-copy h1,
+.hero-copy h2 {
   margin: 0;
   font-size: 1.375rem;
 }
@@ -1896,11 +1934,15 @@ svg {
 }
 
 .trust-row {
+  margin: 0;
+  padding: 0;
+  list-style: none;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
+.trust-row li,
 .trust-row span {
   padding: 1px 8px;
   border: 1.5px solid var(--ink);
@@ -2053,7 +2095,9 @@ svg {
 }
 
 .loading-content h1,
-.recovery-content h1 {
+.loading-content h2,
+.recovery-content h1,
+.recovery-content h2 {
   margin: 0;
   font-size: 1.375rem;
 }
