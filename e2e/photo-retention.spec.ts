@@ -287,7 +287,7 @@ async function login(page: Page) {
 }
 
 async function analyzeSyntheticPhoto(page: Page, jpeg: Uint8Array) {
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   await page.locator('input[type="file"]').nth(1).setInputFiles({
     name: "meal.jpg",
     mimeType: "image/jpeg",

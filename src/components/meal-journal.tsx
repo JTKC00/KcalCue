@@ -41,6 +41,7 @@ import { CalorieCorrectionInput } from "./calorie-correction-input";
 import { PrivateMealPhoto } from "./private-meal-photo";
 import { dayCalories, mealCalories, sameCalorieBasis, type MealCalorieSummary } from "@/lib/meals/calories";
 import { MAX_JOURNAL_NOTE_CODE_POINTS, journalNoteCodePoints, normalizeJournalNote } from "@/lib/meals/journal-note";
+import { ActionTile } from "./action-tile";
 import { CalendarIcon, CameraIcon, CloseIcon, HistoryIcon, HomeIcon, JournalIcon, PlusIcon, UserIcon } from "./icons";
 import { RangeRail } from "./range-rail";
 import { ConfirmDialog, type ConfirmRequest } from "./confirm-dialog";
@@ -1745,24 +1746,24 @@ export function MealJournal({
         : "is-syncing";
   const entryActions = (
     <div className="journal-title-actions">
-      <button
+      <ActionTile
         className="button button-primary journal-quick-action is-primary"
-        aria-label="AI 相片辨識"
+        iconClassName="journal-quick-icon"
+        icon={<CameraIcon />}
+        label="AI 相片辨識"
+        subtitle="相片起草"
         disabled={busy}
         onClick={() => start()}
-      >
-        <span className="journal-quick-icon"><CameraIcon /></span>
-        <span><strong>AI 相片辨識</strong><small>相片起草</small></span>
-      </button>
-      <button
+      />
+      <ActionTile
         className="button button-secondary journal-quick-action"
-        aria-label="＋ 手動記餐"
+        iconClassName="journal-quick-icon"
+        icon={<PlusIcon />}
+        label="手動記餐"
+        subtitle="最快記低"
         disabled={busy}
         onClick={() => start(true)}
-      >
-        <span className="journal-quick-icon"><PlusIcon /></span>
-        <span><strong>手動記餐</strong><small>最快記低</small></span>
-      </button>
+      />
     </div>
   );
 
@@ -1774,9 +1775,9 @@ export function MealJournal({
       aria-hidden={confirmRequest ? true : undefined}
     >
       <header className="journal-header">
-        <a className="journal-brand" href="#today" aria-label="KcalCue 今日">
+        <a className="journal-brand" href="#today">
           <span>
-            <strong>KcalCue</strong>
+            <strong>KcalCue</strong>{" "}
             <small>每日飲食小記</small>
           </span>
         </a>
@@ -2011,28 +2012,22 @@ export function MealJournal({
                 </div>
               </section>
               <div className="journal-entry-grid" aria-label="新增餐點方式">
-                <button
+                <ActionTile
                   className="journal-entry-card is-primary"
-                  aria-label="用相片 AI 辨識"
+                  iconClassName="journal-entry-icon"
+                  icon={<CameraIcon />}
+                  label="用相片 AI 辨識"
+                  subtitle="先起草，再由你逐項確認"
                   onClick={() => start()}
-                >
-                  <span className="journal-entry-icon"><CameraIcon /></span>
-                  <span>
-                    <strong>用相片 AI 辨識</strong>
-                    <small>先起草，再由你逐項確認</small>
-                  </span>
-                </button>
-                <button
+                />
+                <ActionTile
                   className="journal-entry-card"
-                  aria-label="手動記一餐"
+                  iconClassName="journal-entry-icon"
+                  icon={<JournalIcon />}
+                  label="手動記一餐"
+                  subtitle="最直接 · 唔需要相片"
                   onClick={() => start(true)}
-                >
-                  <span className="journal-entry-icon"><JournalIcon /></span>
-                  <span>
-                    <strong>手動記一餐</strong>
-                    <small>最直接 · 唔需要相片</small>
-                  </span>
-                </button>
+                />
               </div>
             </main>
           ) : (
@@ -2490,16 +2485,16 @@ export function MealJournal({
               </div>
               <div className="journal-entry-actions">
                 <button
+                  type="button"
                   className="button button-primary"
-                  aria-label="用相片 AI 辨識"
                   onClick={() => start()}
                 >
                   <CameraIcon />
                   用相片 AI 辨識
                 </button>
                 <button
+                  type="button"
                   className="button button-secondary"
-                  aria-label="手動記一餐"
                   onClick={() => start(true)}
                 >
                   <JournalIcon />

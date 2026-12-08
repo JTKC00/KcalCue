@@ -94,8 +94,8 @@ it("makes AI photo entry the primary action while keeping manual journal entry a
   render(<MealJournal initialProviderMode="live" />);
   await act(async () => fixture.callback!({ uid: "a", email: "a@example.com" }));
 
-  const manualButton = screen.getByRole("button", { name: "＋ 手動記餐" });
-  const aiButton = screen.getByRole("button", { name: "AI 相片辨識" });
+  const manualButton = screen.getByRole("button", { name: /^手動記餐/ });
+  const aiButton = screen.getByRole("button", { name: /^AI 相片辨識/ });
   expect(aiButton).toHaveClass("button-primary");
   expect(manualButton).toHaveClass("button-secondary");
 
@@ -138,7 +138,7 @@ it("starts manual entry from the History primary action too", async () => {
   render(<MealJournal initialProviderMode="live" />);
   await act(async () => fixture.callback!({ uid: "a", email: "a@example.com" }));
   fireEvent.click(screen.getByRole("button", { name: "歷史" }));
-  fireEvent.click(screen.getByRole("button", { name: "＋ 手動記餐" }));
+  fireEvent.click(screen.getByRole("button", { name: /^手動記餐/ }));
   expect(await screen.findByTestId("mock-kcalcue-app")).toHaveAttribute("data-manual", "true");
 });
 
@@ -190,7 +190,7 @@ it("offers a lower-resolution image instead of futile retry after a pixel-limit 
   fixture.preparePhoto.mockRejectedValue(new PhotoPreparationError("image_dimensions_too_large"));
   render(<MealJournal initialProviderMode="live" />);
   await act(async () => fixture.callback!({ uid: "a", email: "a@example.com" }));
-  fireEvent.click(screen.getByRole("button", { name: "AI 相片辨識" }));
+  fireEvent.click(screen.getByRole("button", { name: /^AI 相片辨識/ }));
   fireEvent.click(screen.getByRole("button", { name: "選擇測試照片" }));
 
   expect(await screen.findByText(/圖片像素超過 4000 萬/)).toBeVisible();
@@ -203,7 +203,7 @@ it("still offers retry for a transient photo preparation failure", async () => {
   fixture.preparePhoto.mockRejectedValue(new PhotoPreparationError("photo_failed"));
   render(<MealJournal initialProviderMode="live" />);
   await act(async () => fixture.callback!({ uid: "a", email: "a@example.com" }));
-  fireEvent.click(screen.getByRole("button", { name: "AI 相片辨識" }));
+  fireEvent.click(screen.getByRole("button", { name: /^AI 相片辨識/ }));
   fireEvent.click(screen.getByRole("button", { name: "選擇測試照片" }));
 
   expect(await screen.findByText(/照片壓縮未完成/)).toBeVisible();
@@ -215,7 +215,7 @@ it("shows a delayed retry when photo preparation is rate limited", async () => {
   fixture.preparePhoto.mockRejectedValue(new PhotoPreparationError("photo_rate_limited"));
   render(<MealJournal initialProviderMode="live" />);
   await act(async () => fixture.callback!({ uid: "a", email: "a@example.com" }));
-  fireEvent.click(screen.getByRole("button", { name: "AI 相片辨識" }));
+  fireEvent.click(screen.getByRole("button", { name: /^AI 相片辨識/ }));
   fireEvent.click(screen.getByRole("button", { name: "選擇測試照片" }));
 
   expect(await screen.findByText(/照片處理稍忙，請約 10 秒後重試/)).toBeVisible();
@@ -229,7 +229,7 @@ it("does not retain the previous draft photo when a valid replacement fails prep
     .mockRejectedValueOnce(new PhotoPreparationError("photo_failed"));
   render(<MealJournal initialProviderMode="live" />);
   await act(async () => fixture.callback!({ uid: "a", email: "a@example.com" }));
-  fireEvent.click(screen.getByRole("button", { name: "AI 相片辨識" }));
+  fireEvent.click(screen.getByRole("button", { name: /^AI 相片辨識/ }));
   fireEvent.click(screen.getByRole("button", { name: "選擇測試照片" }));
   await waitFor(() => expect(fixture.write.mock.calls.some(([, state]) =>
     state.draft?.photo === previous,
@@ -246,7 +246,7 @@ it("clears the pixel-limit notice after selecting a smaller photo", async () => 
     .mockResolvedValueOnce(new Blob(["compressed"], { type: "image/jpeg" }));
   render(<MealJournal initialProviderMode="live" />);
   await act(async () => fixture.callback!({ uid: "a", email: "a@example.com" }));
-  fireEvent.click(screen.getByRole("button", { name: "AI 相片辨識" }));
+  fireEvent.click(screen.getByRole("button", { name: /^AI 相片辨識/ }));
   fireEvent.click(screen.getByRole("button", { name: "選擇測試照片" }));
   expect(await screen.findByText(/圖片像素超過 4000 萬/)).toBeVisible();
 
@@ -532,4 +532,44 @@ it("shows the corrected History meal and the original AI suggestion separately",
   const details = within(meal).getByText("查看原始 AI 辨識").closest("details");
   expect(details).toHaveTextContent("烤雞肉：約 280–420 克 (g)");
   expect(details).not.toHaveTextContent("三文魚");
+});
+
+it("computes native DOM accessible names matching visible text for brand and meal-entry controls", async () => {
+  fixture.list.mockResolvedValue([]);
+  fixture.syncedAt.a = "2026-10-07T00:00:00.000Z";
+  render(<MealJournal initialProviderMode="live" />);
+  await act(async () => fixture.callback!({ uid: "a", email: "a@example.com" }));
+
+  const brand = screen.getByRole("link", { name: "KcalCue 每日飲食小記" });
+  expect(brand).not.toHaveAttribute("aria-label");
+  expect(brand).toHaveTextContent("KcalCue 每日飲食小記");
+
+  const quickAi = screen.getByRole("button", { name: "AI 相片辨識 相片起草" });
+  expect(quickAi).not.toHaveAttribute("aria-label");
+  expect(quickAi).toHaveTextContent("AI 相片辨識 相片起草");
+
+  const quickManual = screen.getByRole("button", { name: "手動記餐 最快記低" });
+  expect(quickManual).not.toHaveAttribute("aria-label");
+  expect(quickManual).toHaveTextContent("手動記餐 最快記低");
+
+  const emptyAi = screen.getByRole("button", { name: "用相片 AI 辨識" });
+  expect(emptyAi).not.toHaveAttribute("aria-label");
+  expect(emptyAi).toHaveTextContent("用相片 AI 辨識");
+
+  const emptyManual = screen.getByRole("button", { name: "手動記一餐" });
+  expect(emptyManual).not.toHaveAttribute("aria-label");
+  expect(emptyManual).toHaveTextContent("手動記一餐");
+
+  await act(async () => {
+    window.location.hash = "#new";
+    window.dispatchEvent(new Event("hashchange"));
+  });
+
+  const cardAi = screen.getByRole("button", { name: "用相片 AI 辨識 先起草，再由你逐項確認" });
+  expect(cardAi).not.toHaveAttribute("aria-label");
+  expect(cardAi).toHaveTextContent("用相片 AI 辨識 先起草，再由你逐項確認");
+
+  const cardManual = screen.getByRole("button", { name: "手動記一餐 最直接 · 唔需要相片" });
+  expect(cardManual).not.toHaveAttribute("aria-label");
+  expect(cardManual).toHaveTextContent("手動記一餐 最直接 · 唔需要相片");
 });
