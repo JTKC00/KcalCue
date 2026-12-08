@@ -31,7 +31,9 @@ const fixture = vi.hoisted(() => ({
   photoFetch: vi.fn(),
   preparePhoto: vi.fn(),
   beforeUpdate: null as null | (() => Promise<void>),
-  draftChange: null as null | ((change: Pick<MealDraft, "items" | "analysis" | "analysisProvenance" | "mode">) => void),
+  draftChange: null as null | ((change: Pick<MealDraft, "items" | "analysis" | "analysisProvenance" | "mode"> & {
+    unitPortionMemory?: MealDraft["unitPortionMemory"];
+  }) => void),
 }));
 vi.mock("@/lib/firebase/client", () => ({
   cloudConfigured: () => true,
@@ -749,4 +751,147 @@ it("retains a saved meal draft when only originalPortionMin/Max preset baseline 
   await waitFor(() => expect(caches.get("a")?.draft?.items[0]?.originalPortionMin).toBe(125));
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "今日" })); });
   expect(screen.getByText("有一份未儲存草稿")).toBeVisible();
+});
+
+it("acknowledges a blocked-save retry and clears the draft when only unitPortionMemory changed", async () => {
+  Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
+  const item = createEditableFoodItems([demoFoodAnalysis.foods[0]])[0];
+  const draft: MealDraft = {
+    ...newDraft(),
+    mode: "live",
+    analysis: demoFoodAnalysis,
+    analysisProvenance: provenance,
+    items: [item],
+    originalItems: [item],
+  };
+  caches.set("a", { ...emptyCache(), draft });
+  fixture.save.mockImplementation(async (command: MealDraft, mutationId: string, uid: string) => {
+    const queuedRecord: MealRecord = {
+      ...command,
+      userId: uid,
+      version: 0,
+      mutationId,
+      updatedAt: "2026-10-08T00:00:00.000Z",
+    };
+    states.set(uid, {
+      remote: [],
+      syncedAt: null,
+      jobs: [{ id: mutationId, kind: "save", record: queuedRecord, expectedVersion: 0, error: "storage_quota" }],
+    });
+  });
+
+  render(<MealJournal initialProviderMode="live" />);
+  await signIn("a");
+  await act(async () => { fireEvent.click(await screen.findByRole("button", { name: "繼續草稿" })); });
+  await screen.findByTestId("editor-meal");
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "儲存餐點" })); });
+  await waitFor(() => expect(fixture.save).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(caches.get("a")?.draft?.pendingMutation).toBeDefined());
+  expect(fixture.save.mock.calls[0][0].unitPortionMemory).toBeUndefined();
+
+  // Simulate toggling an unconvertible unit and returning to the same persisted items.
+  const unitPortionMemory: NonNullable<MealDraft["unitPortionMemory"]> = {
+    [item.id]: {
+      byUnit: {
+        [item.unit]: {
+          unit: item.unit,
+          portionMin: item.portionMin!,
+          portionMax: item.portionMax!,
+          originalPortionMin: item.originalPortionMin!,
+          originalPortionMax: item.originalPortionMax!,
+        },
+      },
+    },
+  };
+  await act(async () => {
+    fixture.draftChange!({
+      items: [item],
+      analysis: demoFoodAnalysis,
+      analysisProvenance: provenance,
+      mode: "live",
+      unitPortionMemory,
+    });
+  });
+  await waitFor(() => expect(caches.get("a")?.draft?.unitPortionMemory).toEqual(unitPortionMemory));
+
+  const committed: MealRecord = {
+    ...fixture.save.mock.calls[0][0],
+    userId: "a",
+    version: 1,
+    mutationId: fixture.save.mock.calls[0][1],
+    updatedAt: "2026-10-08T00:01:00.000Z",
+  };
+  states.set("a", { remote: [committed], jobs: [], syncedAt: "2026-10-08T00:01:00.000Z" });
+  await act(async () => { window.dispatchEvent(new Event("kcalcue-sync")); });
+
+  await screen.findByRole("heading", { name: item.displayName });
+  await waitFor(() => expect(caches.get("a")?.draft ?? null).toBeNull());
+  expect(screen.queryByTestId("editor-meal")).not.toBeInTheDocument();
+});
+
+it("reuses pendingMutation identity when only unitPortionMemory changes on the active draft", async () => {
+  const item = createEditableFoodItems([demoFoodAnalysis.foods[0]])[0];
+  const draft: MealDraft = {
+    ...newDraft(),
+    mode: "live",
+    analysis: demoFoodAnalysis,
+    analysisProvenance: provenance,
+    items: [item],
+    originalItems: [item],
+  };
+  caches.set("a", { ...emptyCache(), draft });
+  fixture.save.mockRejectedValue(new Error("Local storage unavailable"));
+
+  render(<MealJournal initialProviderMode="live" />);
+  await signIn("a");
+  await act(async () => { fireEvent.click(await screen.findByRole("button", { name: "繼續草稿" })); });
+  await screen.findByTestId("editor-meal");
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "離線儲存餐點" })); });
+  await waitFor(() => expect(fixture.save).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(caches.get("a")?.draft?.pendingMutation).toBeDefined());
+  const firstMutationId = fixture.save.mock.calls[0][1];
+
+  const unitPortionMemory: NonNullable<MealDraft["unitPortionMemory"]> = {
+    [item.id]: {
+      byUnit: {
+        [item.unit]: {
+          unit: item.unit,
+          portionMin: item.portionMin!,
+          portionMax: item.portionMax!,
+          originalPortionMin: item.originalPortionMin!,
+          originalPortionMax: item.originalPortionMax!,
+        },
+      },
+    },
+  };
+  await act(async () => {
+    fixture.draftChange!({
+      items: [item],
+      analysis: demoFoodAnalysis,
+      analysisProvenance: provenance,
+      mode: "live",
+      unitPortionMemory,
+    });
+  });
+  await waitFor(() => expect(caches.get("a")?.draft?.unitPortionMemory).toEqual(unitPortionMemory));
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "離線儲存餐點" })); });
+  await waitFor(() => expect(fixture.save).toHaveBeenCalledTimes(2));
+  expect(fixture.save.mock.calls[1][1]).toBe(firstMutationId);
+  expect(fixture.save.mock.calls[1][0].unitPortionMemory).toBeUndefined();
+
+  // Clearing unitPortionMemory to an empty object or undefined still preserves retry identity.
+  await act(async () => {
+    fixture.draftChange!({
+      items: [item],
+      analysis: demoFoodAnalysis,
+      analysisProvenance: provenance,
+      mode: "live",
+      unitPortionMemory: {},
+    });
+  });
+  await waitFor(() => expect(caches.get("a")?.draft?.unitPortionMemory).toEqual({}));
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "離線儲存餐點" })); });
+  await waitFor(() => expect(fixture.save).toHaveBeenCalledTimes(3));
+  expect(fixture.save.mock.calls[2][1]).toBe(firstMutationId);
+  expect(fixture.save.mock.calls[2][0].unitPortionMemory).toBeUndefined();
 });
