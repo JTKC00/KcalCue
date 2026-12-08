@@ -16,7 +16,8 @@ import { duplicateGenericMilkCartonAnalysis } from "@/lib/nutrition/duplicate-mi
 import { oatMilkCartonPhotoAnalysis } from "@/lib/nutrition/oat-milk-photo.fixture";
 import { mealInputSchema, newDraft } from "@/lib/meals/types";
 import { copy } from "@/content/zh-HK";
-import { KcalCueApp } from "./kcalcue-app";
+import type { NutritionMatch } from "@/lib/nutrition/types";
+import { KcalCueApp, type EditorFlushResult } from "./kcalcue-app";
 
 function pngFile() {
   return new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], "meal.png", {
@@ -809,5 +810,472 @@ describe("unit conversion memory and lookup deduplication", () => {
     await user.selectOptions(screen.getByLabelText("單位"), "bowl");
     await user.selectOptions(screen.getByLabelText("單位"), "g");
     await waitFor(() => expect(restoredDraftUnits).toEqual(["g"]));
+  });
+});
+
+describe("confirm separate milk server enrichment", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, {
+        createObjectURL: vi.fn(() => "blob:separate-milk"),
+        revokeObjectURL: vi.fn(),
+      }),
+    );
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  function makeCatalogMilkMatch(options: {
+    id: string;
+    displayName: string;
+    canonicalName: string;
+    kcalPer100g: number;
+  }): NutritionMatch {
+    return {
+      profile: {
+        id: options.id,
+        displayName: options.displayName,
+        canonicalName: options.canonicalName,
+        category: "dairy",
+        preparations: ["unknown"],
+        aliases: [options.displayName, options.canonicalName],
+        composite: false,
+        nutrientsPer100g: {
+          calories: { min: options.kcalPer100g, max: options.kcalPer100g },
+          protein: { min: 3, max: 3 },
+          carbs: { min: 2, max: 2 },
+          fat: { min: 1.5, max: 1.5 },
+        },
+        gramsPerUnit: { ml: 1, g: 1, cup: 240 },
+        source: {
+          provider: "kcalcue-reference",
+          sourceName: "Test Catalog",
+          attribution: "Test",
+        },
+        dataNotice: "Test catalog entry",
+        densityBasis: "100 ml",
+      },
+      confidence: "high",
+      matchType: "exact_canonical",
+      reasons: [],
+      identity: {
+        canonicalName: options.canonicalName,
+        category: "dairy",
+        preparation: "unknown",
+        qualifiers: [],
+      },
+      includedInTotal: true,
+    };
+  }
+
+  it("triggers server catalog lookup when confirming a branded plant milk duplicate and skips unconfirmed duplicates on initial enrichment", async () => {
+    const user = userEvent.setup();
+    const vitasoyCatalogMatch = makeCatalogMilkMatch({
+      id: "catalog:off-hktw-vitasoy-unsweetened",
+      displayName: "維他奶無糖豆奶",
+      canonicalName: "vitasoy unsweetened soy milk",
+      kcalPer100g: 32,
+    });
+    const analysis = {
+      analysisStatus: "success" as const,
+      foods: [
+        {
+          displayName: "維他奶無糖豆奶",
+          normalizedName: "vitasoy unsweetened soy milk",
+          identityLevel: "ingredient" as const,
+          portionMin: 250,
+          portionMax: 250,
+          unit: "ml" as const,
+          recognitionConfidence: 0.9,
+          portionConfidence: 0.85,
+          uncertaintyReasons: [],
+          notes: "紙盒裝",
+        },
+        {
+          displayName: "維他奶無糖豆奶",
+          normalizedName: "vitasoy unsweetened soy milk",
+          identityLevel: "ingredient" as const,
+          portionMin: 200,
+          portionMax: 200,
+          unit: "ml" as const,
+          recognitionConfidence: 0.88,
+          portionConfidence: 0.8,
+          uncertaintyReasons: [],
+          notes: "玻璃杯裝",
+          suspectedDuplicateMilk: true as const,
+        },
+      ],
+      uncertaintyReasons: [],
+      visibleEvidence: ["維他奶無糖豆奶紙盒", "一杯豆奶"],
+      estimatedInformation: [],
+      unknownInformation: [],
+    };
+
+    const resolvePayloads: Array<Array<{ displayName: string; notes?: string }>> = [];
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/analyze") {
+        return Response.json({ mode: "live", analysis });
+      }
+      const payload = JSON.parse(String(init?.body ?? "{}")) as {
+        foods: Array<{ displayName: string; notes?: string }>;
+      };
+      resolvePayloads.push(payload.foods);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      return Response.json({
+        matches: payload.foods.map(() => vitasoyCatalogMatch),
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const onDraftChange = vi.fn();
+    render(<KcalCueApp initialProviderMode="live" onDraftChange={onDraftChange} />);
+    await user.upload(document.querySelectorAll<HTMLInputElement>('input[type="file"]')[1]!, pngFile());
+    await user.click(screen.getByRole("button", { name: /開始分析/ }));
+
+    // Initial enrichment must resolve only the confirmed carton row, skipping the suspected duplicate
+    await waitFor(() => expect(resolvePayloads).toHaveLength(1));
+    expect(resolvePayloads[0]).toHaveLength(1);
+    expect(resolvePayloads[0]?.[0]?.notes).toBe("紙盒裝");
+    await waitFor(() => expect(screen.queryByText(/正在補查營養參考/)).not.toBeInTheDocument());
+    expect(onDraftChange.mock.lastCall?.[0].items[0]?.nutritionMatch?.profile?.id).toBe(
+      vitasoyCatalogMatch.profile?.id,
+    );
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("80–80 kcal");
+
+    // Confirming the suspected duplicate row triggers /api/nutrition/resolve and adds its calories to the live total
+    await user.click(screen.getByRole("button", { name: "係另一份，計入" }));
+    await waitFor(() => expect(resolvePayloads).toHaveLength(2));
+    expect(resolvePayloads[1]).toHaveLength(1);
+    expect(resolvePayloads[1]?.[0]?.notes).toBe("玻璃杯裝");
+
+    await waitFor(() => {
+      const latestItems = onDraftChange.mock.lastCall?.[0].items;
+      expect(latestItems?.[1]?.suspectedDuplicateMilk).toBeUndefined();
+      expect(latestItems?.[1]?.nutritionMatch?.profile?.id).toBe(vitasoyCatalogMatch.profile?.id);
+      expect(latestItems?.[1]?.nutritionMatch?.includedInTotal).toBe(true);
+    });
+    // 250ml * 0.32 = 80; 200ml * 0.32 = 64 -> displayFoodCalories rounds 64 to 60-65 -> total 140-145 kcal
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("140–145 kcal");
+  });
+
+  it("reuses a clean session server lookup cache when confirming a matching branded plant milk duplicate", async () => {
+    const user = userEvent.setup();
+    const vitasoyCatalogMatch = makeCatalogMilkMatch({
+      id: "catalog:off-hktw-vitasoy-unsweetened",
+      displayName: "維他奶無糖豆奶",
+      canonicalName: "vitasoy unsweetened soy milk",
+      kcalPer100g: 32,
+    });
+    const analysis = {
+      analysisStatus: "success" as const,
+      foods: [
+        {
+          displayName: "維他奶無糖豆奶",
+          normalizedName: "vitasoy unsweetened soy milk",
+          identityLevel: "ingredient" as const,
+          portionMin: 250,
+          portionMax: 250,
+          unit: "ml" as const,
+          recognitionConfidence: 0.9,
+          portionConfidence: 0.85,
+          uncertaintyReasons: [],
+        },
+        {
+          displayName: "維他奶無糖豆奶",
+          normalizedName: "vitasoy unsweetened soy milk",
+          identityLevel: "ingredient" as const,
+          portionMin: 200,
+          portionMax: 200,
+          unit: "ml" as const,
+          recognitionConfidence: 0.88,
+          portionConfidence: 0.8,
+          uncertaintyReasons: [],
+          suspectedDuplicateMilk: true as const,
+        },
+      ],
+      uncertaintyReasons: [],
+      visibleEvidence: ["維他奶無糖豆奶紙盒", "一杯豆奶"],
+      estimatedInformation: [],
+      unknownInformation: [],
+    };
+
+    const resolveCalls: number[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/analyze") {
+          return Response.json({ mode: "live", analysis });
+        }
+        const payload = JSON.parse(String(init?.body ?? "{}")) as { foods: unknown[] };
+        resolveCalls.push(payload.foods.length);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        return Response.json({
+          matches: payload.foods.map(() => vitasoyCatalogMatch),
+        });
+      }),
+    );
+
+    const onDraftChange = vi.fn();
+    render(<KcalCueApp initialProviderMode="live" onDraftChange={onDraftChange} />);
+    await user.upload(document.querySelectorAll<HTMLInputElement>('input[type="file"]')[1]!, pngFile());
+    await user.click(screen.getByRole("button", { name: /開始分析/ }));
+
+    await waitFor(() => expect(resolveCalls).toEqual([1]));
+    await waitFor(() => expect(screen.queryByText(/正在補查營養參考/)).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "係另一份，計入" }));
+    await waitFor(() => {
+      const latestItems = onDraftChange.mock.lastCall?.[0].items;
+      expect(latestItems?.[0]?.nutritionMatch?.profile?.id).toBe(vitasoyCatalogMatch.profile?.id);
+      expect(latestItems?.[1]?.suspectedDuplicateMilk).toBeUndefined();
+      expect(latestItems?.[1]?.nutritionMatch?.profile?.id).toBe(vitasoyCatalogMatch.profile?.id);
+    });
+    expect(resolveCalls).toEqual([1]);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("140–145 kcal");
+  });
+
+  it("upgrades a barcoded dairy milk duplicate to the catalog profile and reports nutritionPending while in flight", async () => {
+    const user = userEvent.setup();
+    const provider = new LocalNutritionProvider();
+    const barcodedMilkMatch = makeCatalogMilkMatch({
+      id: "catalog:off-hktw-4891234567890",
+      displayName: "特選全脂牛奶",
+      canonicalName: "whole milk",
+      kcalPer100g: 70,
+    });
+    const foods = [
+      {
+        displayName: "全脂牛奶",
+        normalizedName: "whole milk",
+        identityLevel: "ingredient" as const,
+        portionMin: 250,
+        portionMax: 250,
+        unit: "ml" as const,
+        recognitionConfidence: 0.9,
+        portionConfidence: 0.85,
+        uncertaintyReasons: [],
+      },
+      {
+        displayName: "全脂牛奶",
+        normalizedName: "whole milk",
+        identityLevel: "ingredient" as const,
+        portionMin: 200,
+        portionMax: 200,
+        unit: "ml" as const,
+        recognitionConfidence: 0.88,
+        portionConfidence: 0.8,
+        uncertaintyReasons: [],
+        notes: "條碼 4891234567890",
+        suspectedDuplicateMilk: true as const,
+      },
+    ];
+    const items = createEditableFoodItems(foods, foods.map((food) => provider.resolve(food)));
+    const draft = {
+      ...newDraft(),
+      mode: "live" as const,
+      analysis: {
+        analysisStatus: "success" as const,
+        foods,
+        uncertaintyReasons: [],
+        visibleEvidence: ["全脂牛奶紙盒", "一杯牛奶"],
+        estimatedInformation: [],
+        unknownInformation: [],
+      },
+      items,
+      originalItems: items,
+    };
+
+    let resolveNutrition: (response: Response) => void = () => {};
+    const fetchMock = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveNutrition = resolve;
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const flushEditorRef: { current: (() => EditorFlushResult) | null } = { current: null };
+    const onDraftChange = vi.fn();
+    render(
+      <KcalCueApp
+        initialProviderMode="live"
+        initialDraft={draft}
+        onDraftChange={onDraftChange}
+        flushEditorRef={flushEditorRef}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "係另一份，計入" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    // While server lookup is in flight, flushEditorRef must report nutritionPending: true
+    expect(flushEditorRef.current?.().nutritionPending).toBe(true);
+    expect(onDraftChange.mock.lastCall?.[0].items[1]?.nutritionMatch?.profile?.id).toBe("whole-milk");
+
+    await act(async () => {
+      resolveNutrition(Response.json({ matches: [barcodedMilkMatch] }));
+    });
+
+    await waitFor(() => {
+      expect(onDraftChange.mock.lastCall?.[0].items[1]?.nutritionMatch?.profile?.id).toBe(
+        barcodedMilkMatch.profile?.id,
+      );
+      expect(flushEditorRef.current?.().nutritionPending).toBe(false);
+    });
+  });
+
+  it("flushes a valid pending portion preview before running server catalog lookup on confirm", async () => {
+    const user = userEvent.setup();
+    const provider = new LocalNutritionProvider();
+    const barcodedMilkMatch = makeCatalogMilkMatch({
+      id: "catalog:off-hktw-4891234567890",
+      displayName: "特選全脂牛奶",
+      canonicalName: "whole milk",
+      kcalPer100g: 70,
+    });
+    const foods = [
+      {
+        displayName: "全脂牛奶",
+        normalizedName: "whole milk",
+        identityLevel: "ingredient" as const,
+        portionMin: 200,
+        portionMax: 200,
+        unit: "ml" as const,
+        recognitionConfidence: 0.88,
+        portionConfidence: 0.8,
+        uncertaintyReasons: [],
+        notes: "條碼 4891234567890",
+        suspectedDuplicateMilk: true as const,
+      },
+    ];
+    const items = createEditableFoodItems(foods, [provider.resolve(foods[0]!)]);
+    const draft = {
+      ...newDraft(),
+      mode: "live" as const,
+      analysis: {
+        analysisStatus: "success" as const,
+        foods,
+        uncertaintyReasons: [],
+        visibleEvidence: ["一杯牛奶"],
+        estimatedInformation: [],
+        unknownInformation: [],
+      },
+      items,
+      originalItems: items,
+    };
+
+    const requestedPortions: Array<{ min: number | null; max: number | null }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const payload = JSON.parse(String(init?.body ?? "{}")) as {
+          foods: Array<{ portionMin: number | null; portionMax: number | null }>;
+        };
+        requestedPortions.push(
+          ...payload.foods.map((food) => ({ min: food.portionMin, max: food.portionMax })),
+        );
+        return Response.json({ matches: [barcodedMilkMatch] });
+      }),
+    );
+
+    const onDraftChange = vi.fn();
+    render(
+      <KcalCueApp initialProviderMode="live" initialDraft={draft} onDraftChange={onDraftChange} />,
+    );
+
+    const minInput = screen.getByLabelText("最少份量");
+    await user.clear(minInput);
+    await user.type(minInput, "300");
+    // Click confirm directly without blurring first
+    await user.click(screen.getByRole("button", { name: "係另一份，計入" }));
+
+    await waitFor(() => expect(requestedPortions).toEqual([{ min: 300, max: 300 }]));
+    await waitFor(() => {
+      const latestItem = onDraftChange.mock.lastCall?.[0].items[0];
+      expect(latestItem?.portionMin).toBe(300);
+      expect(latestItem?.portionMax).toBe(300);
+      expect(latestItem?.nutritionMatch?.profile?.id).toBe(barcodedMilkMatch.profile?.id);
+    });
+  });
+
+  it("performs only local updates with zero server requests in demo mode or when portion is unknown", async () => {
+    const user = userEvent.setup();
+    const provider = new LocalNutritionProvider();
+    const fetchMock = vi.fn(async () => Response.json({ matches: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    // 1. Demo mode
+    const demoFood = {
+      displayName: "全脂牛奶",
+      normalizedName: "whole milk",
+      identityLevel: "ingredient" as const,
+      portionMin: 200,
+      portionMax: 200,
+      unit: "ml" as const,
+      recognitionConfidence: 0.88,
+      portionConfidence: 0.8,
+      uncertaintyReasons: [],
+      notes: "條碼 4891234567890",
+      suspectedDuplicateMilk: true as const,
+    };
+    const demoItems = createEditableFoodItems([demoFood], [provider.resolve(demoFood)]);
+    const demoDraft = {
+      ...newDraft(),
+      mode: "demo" as const,
+      analysis: {
+        analysisStatus: "success" as const,
+        foods: [demoFood],
+        uncertaintyReasons: [],
+        visibleEvidence: ["一杯牛奶"],
+        estimatedInformation: [],
+        unknownInformation: [],
+      },
+      items: demoItems,
+      originalItems: demoItems,
+    };
+    const onDemoChange = vi.fn();
+    const demoView = render(
+      <KcalCueApp initialProviderMode="demo" initialDraft={demoDraft} onDraftChange={onDemoChange} />,
+    );
+    await user.click(screen.getByRole("button", { name: "係另一份，計入" }));
+    expect(onDemoChange.mock.lastCall?.[0].items[0]?.suspectedDuplicateMilk).toBeUndefined();
+    expect(onDemoChange.mock.lastCall?.[0].items[0]?.nutritionMatch?.includedInTotal).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+    demoView.unmount();
+
+    // 2. Live mode with unknown portion
+    const unknownPortionFood = {
+      ...demoFood,
+      portionMin: null,
+      portionMax: null,
+    };
+    const unknownItems = createEditableFoodItems([unknownPortionFood], [null]);
+    const unknownDraft = {
+      ...newDraft(),
+      mode: "live" as const,
+      analysis: {
+        analysisStatus: "success" as const,
+        foods: [unknownPortionFood],
+        uncertaintyReasons: [],
+        visibleEvidence: ["一杯牛奶"],
+        estimatedInformation: [],
+        unknownInformation: [],
+      },
+      items: unknownItems,
+      originalItems: unknownItems,
+    };
+    const onUnknownChange = vi.fn();
+    render(
+      <KcalCueApp initialProviderMode="live" initialDraft={unknownDraft} onDraftChange={onUnknownChange} />,
+    );
+    await user.click(screen.getByRole("button", { name: "係另一份，計入" }));
+    expect(onUnknownChange.mock.lastCall?.[0].items[0]?.suspectedDuplicateMilk).toBeUndefined();
+    expect(onUnknownChange.mock.lastCall?.[0].items[0]?.nutritionMatch).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

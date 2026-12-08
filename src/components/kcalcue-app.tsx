@@ -1862,18 +1862,90 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
   };
 
   const handleConfirmSeparateMilk = (id: string) => {
-    clearPortionPreview(id);
-    updateItem(id, (item) => {
-      if (item.suspectedDuplicateMilk !== true) return item;
-      const next: EditableFoodItem = { ...item };
-      delete next.suspectedDuplicateMilk;
-      return {
-        ...next,
-        nutritionMatch: hasKnownPortion(next)
-          ? nutritionProvider.resolve(next, mealContextRef.current)
-          : null,
+    const pending = portionPreviewsRef.current[id];
+    if (pending && pending.valid) {
+      handlePortionChange(id, pending.field, pending.value);
+    } else {
+      clearPortionPreview(id);
+    }
+    const currentItem = itemsRef.current.find((item) => item.id === id);
+    if (!currentItem || currentItem.suspectedDuplicateMilk !== true) return;
+    const nextFood: EditableFoodItem = { ...currentItem };
+    delete nextFood.suspectedDuplicateMilk;
+
+    prunePendingEnrichmentTarget(id);
+    const revision = invalidateNameLookup(id);
+
+    const localMatch =
+      nextFood.displayName.trim() && hasKnownPortion(nextFood)
+        ? nutritionProvider.resolve(nextFood, mealContextRef.current)
+        : null;
+    const needsLookup = Boolean(
+      initialProviderMode === "live" &&
+      activeMode !== "demo" &&
+      localMatch &&
+      hasKnownPortion(nextFood) &&
+      needsServerCatalogCheck(nextFood, localMatch, mealContextRef.current),
+    );
+    const cachedLookup = needsLookup && localMatch && hasKnownPortion(nextFood)
+      ? findCachedServerLookup(nextFood, localMatch, mealContextRef.current)
+      : null;
+
+    let appliedItem: EditableFoodItem;
+    if (cachedLookup?.skip) {
+      const reconciled = reconcilePortionAnchorWithProfile(
+        {
+          ...nextFood,
+          normalizedName: normalizedNameForMatch(
+            nextFood.normalizedName || nextFood.displayName,
+            cachedLookup.match,
+          ),
+          nutritionMatch: cachedLookup.match,
+        },
+        cachedLookup.match.profile,
+        { reprojectOnProfileChange: true, preserveOnUnresolved: true },
+      );
+      appliedItem = reconciled.anchorDropped && hasKnownPortion(reconciled.item)
+        ? (() => {
+            const fallbackMatch = nutritionProvider.resolve(reconciled.item, mealContextRef.current);
+            return {
+              ...reconciled.item,
+              normalizedName: normalizedNameForMatch(
+                reconciled.item.normalizedName || reconciled.item.displayName,
+                fallbackMatch,
+              ),
+              nutritionMatch: fallbackMatch,
+            };
+          })()
+        : reconciled.item;
+      if (
+        (appliedItem.nutritionMatch?.profile?.id ?? null) !==
+        (currentItem.nutritionMatch?.profile?.id ?? null)
+      ) {
+        setItemUnitMemory(
+          id,
+          reconcileUnitMemoryWithProfile(
+            unitPortionMemoryRef.current[id],
+            appliedItem.unit,
+            hasKnownPortion(appliedItem),
+            appliedItem.nutritionMatch?.profile ?? null,
+          ),
+        );
+      }
+    } else {
+      appliedItem = {
+        ...nextFood,
+        nutritionMatch: localMatch,
       };
-    });
+    }
+
+    updateItem(id, () => appliedItem);
+
+    if (!needsLookup || !localMatch || !hasKnownPortion(nextFood) || cachedLookup?.skip) {
+      return;
+    }
+
+    scheduleItemServerLookup(id, nextFood, localMatch, revision, 0);
   };
 
   const handlePortionPreview = (
