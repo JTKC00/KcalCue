@@ -101,6 +101,36 @@ function commandFingerprint(draft: MealDraft) {
     pendingMutation: undefined,
   });
 }
+function normalizeLegacyCommandFingerprint(fingerprint: string): string | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fingerprint);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return null;
+  }
+  const record = parsed as Record<string, unknown>;
+  if (
+    !Object.prototype.hasOwnProperty.call(record, "unitPortionMemory") ||
+    !record.unitPortionMemory ||
+    typeof record.unitPortionMemory !== "object" ||
+    Array.isArray(record.unitPortionMemory)
+  ) {
+    return null;
+  }
+  delete record.unitPortionMemory;
+  return JSON.stringify(record);
+}
+function sameCommandFingerprint(
+  stored: string | undefined,
+  current: string,
+): boolean {
+  if (!stored) return false;
+  if (stored === current) return true;
+  return normalizeLegacyCommandFingerprint(stored) === current;
+}
 function stableJson(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map((entry) => stableJson(entry)).join(",")}]`;
@@ -592,7 +622,7 @@ export function MealJournal({
           const acknowledged = !!activeDraft && !!mutation && !ownedJob &&
             state.remote.some((record) =>
               record.id === activeDraft.id && record.version > activeDraft.version) &&
-            commandFingerprint(activeDraft) === mutation.fingerprint;
+            sameCommandFingerprint(mutation.fingerprint, commandFingerprint(activeDraft));
           if (acknowledged) {
             setDraft(null);
             setSavedDraftBaseline(null);
@@ -1242,7 +1272,8 @@ export function MealJournal({
       );
       const fingerprint = commandFingerprint(source);
       const pendingMutation =
-        source.pendingMutation?.fingerprint === fingerprint &&
+        source.pendingMutation &&
+        sameCommandFingerprint(source.pendingMutation.fingerprint, fingerprint) &&
         (!wantsPhotoUpload || Boolean(source.pendingMutation.uploadId))
           ? source.pendingMutation
           : {
