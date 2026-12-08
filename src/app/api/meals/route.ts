@@ -190,8 +190,11 @@ export async function POST(request: Request) {
       !!previous &&
       input.mode === previous.mode &&
       sameCalorieBasis(normalizedInputItems, previous.items);
-    const plantMilkGuardUnchanged = (item: typeof normalizedInputItems[number]) =>
-      blocksUsdaLiveLookup(item, mealContext) === blocksUsdaLiveLookup(item, previousContext);
+    const plantMilkGuardUnchanged = (
+      old: MealRecord["items"][number],
+      item: typeof normalizedInputItems[number],
+    ) =>
+      blocksUsdaLiveLookup(item, mealContext) === blocksUsdaLiveLookup(old, previousContext);
 
     // Only load Firestore catalog shards when at least one item actually requires catalog lookup
     // (or when a journal-note edit may add/remove a brand cue for a catalog match).
@@ -223,7 +226,7 @@ export async function POST(request: Request) {
       if (noteChanged && oldIsCatalog) return true;
       const canReuse =
         old &&
-        plantMilkGuardUnchanged(item) &&
+        plantMilkGuardUnchanged(old, item) &&
         !noteChanged &&
         oldSupportsDisplayedUnit(old, item) &&
         (reusePreviousNutrition ||
@@ -262,7 +265,7 @@ export async function POST(request: Request) {
       const old = previousItems.get(item.id);
       const baseReusable =
         old &&
-        plantMilkGuardUnchanged(item) &&
+        plantMilkGuardUnchanged(old, item) &&
         oldSupportsDisplayedUnit(old, item) &&
         (reusePreviousNutrition ||
           (hasKnownPortion(old) && canReuseNutritionMatchForNameEdit(old, item, old.nutritionMatch)));

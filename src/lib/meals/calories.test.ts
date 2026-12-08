@@ -58,9 +58,31 @@ describe("meal content basis and correction commands", () => {
     { id: "new-id" }, { displayName: "另一種食物" }, { identityLevel: "dish" as const },
     { portionMin: 99 }, { portionMax: 101 }, { unit: "ml" as const },
     { preparationMethod: "fried" }, { visibleIngredients: ["extra sauce"] },
+    { suspectedDuplicateMilk: true as const },
+    { userMilkTypeChoice: "oat" as const },
+    { otherMilkNotice: "請選擇奶類" },
   ])("detects changed content %j", (change) => {
     const food = referenceFood();
     expect(sameCalorieBasis([food], [{ ...food, ...change }])).toBe(false);
+  });
+  it("detects milk confirmation flag changes and clears stale manual overrides", () => {
+    const base = referenceFood();
+    const duplicate = { ...base, suspectedDuplicateMilk: true as const };
+    const oat = { ...base, userMilkTypeChoice: "oat" as const };
+    const whole = { ...base, userMilkTypeChoice: "whole" as const };
+    const otherNotice = { ...base, otherMilkNotice: "  請選擇奶類  " };
+    const blankNotice = { ...base, otherMilkNotice: "   " };
+
+    expect(sameCalorieBasis([duplicate], [base])).toBe(false);
+    expect(sameCalorieBasis([oat], [whole])).toBe(false);
+    expect(sameCalorieBasis([otherNotice], [base])).toBe(false);
+    expect(sameCalorieBasis([blankNotice], [base])).toBe(true);
+    expect(
+      resolveCalorieCorrection(undefined, [base], {
+        items: [duplicate],
+        calorieCorrection: { kcal: 500, source: "user" },
+      }),
+    ).toBeNull();
   });
   it("distinguishes set, clear and omitted commands without changing prior values", () => {
     const previous = { items: [referenceFood()], calorieCorrection: { kcal: 650, source: "user" as const } };

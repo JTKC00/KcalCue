@@ -33,6 +33,9 @@ function foodBasis(items: readonly EditableFoodItem[]) {
       portion?.unit ?? item.unit,
       item.preparationMethod?.trim() || null,
       (item.visibleIngredients ?? []).map((name) => name.trim()).sort(),
+      item.suspectedDuplicateMilk === true,
+      item.userMilkTypeChoice ?? null,
+      item.otherMilkNotice?.trim() || null,
     ]);
   }).sort();
 }

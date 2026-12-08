@@ -34,6 +34,7 @@ import { clearUsdaCache } from "@/lib/nutrition/usda";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
 import type { NutritionMatch } from "@/lib/nutrition/types";
 import { CURRENT_MEAL_SCHEMA_VERSION, type MealRecord } from "@/lib/meals/types";
+import { mealCalories } from "@/lib/meals/calories";
 import { HttpError } from "@/lib/server/auth";
 import { GET, POST } from "./route";
 
@@ -261,6 +262,144 @@ describe("POST /api/meals bounded input", () => {
     expect(updated.items).toHaveLength(2);
     expect(updated.items.every(item => item.suspectedDuplicateMilk == null)).toBe(true);
     expect(updated.items.every(item => item.nutritionMatch?.includedInTotal)).toBe(true);
+  });
+
+  it("re-resolves nutrition and preserves complete calorie coverage when confirming duplicate milk with journalNote: null", async () => {
+    const whole = {
+      displayName: "全脂牛奶",
+      normalizedName: "whole milk",
+      identityLevel: "ingredient" as const,
+      portionMin: 250,
+      portionMax: 250,
+      unit: "ml" as const,
+      recognitionConfidence: 0.8,
+      portionConfidence: 0.7,
+      uncertaintyReasons: [] as string[],
+      entrySource: "photo" as const,
+    };
+    const saved = await POST(jsonRequest(JSON.stringify({
+      ...meal,
+      mode: "live",
+      analysis: null,
+      journalNote: null,
+      items: [
+        { ...whole, id: "milk-kept", originalPortionMin: 250, originalPortionMax: 250 },
+        { ...whole, id: "milk-extra", originalPortionMin: 250, originalPortionMax: 250, suspectedDuplicateMilk: true },
+      ],
+    })));
+    expect(saved.status).toBe(200);
+    const record = (await saved.json()).record as MealRecord;
+    expect(record.items[0].nutritionMatch?.includedInTotal).toBe(true);
+    expect(record.items[1].suspectedDuplicateMilk).toBe(true);
+    expect(record.items[1].nutritionMatch?.includedInTotal).toBe(false);
+
+    vi.mocked(previousMeal).mockResolvedValueOnce({
+      record: {
+        ...record,
+        schemaVersion: CURRENT_MEAL_SCHEMA_VERSION,
+        photoRef: null,
+        journalNote: null,
+      },
+      deleted: false,
+    } as never);
+    const confirmed = { ...record.items[1] };
+    delete confirmed.suspectedDuplicateMilk;
+    const followUp = await POST(jsonRequest(JSON.stringify({
+      ...meal,
+      mode: "live",
+      version: record.version,
+      mutationId: "33333333-3333-4333-8333-333333333333",
+      journalNote: null,
+      items: [record.items[0], confirmed],
+    })));
+    expect(followUp.status).toBe(200);
+    const updated = (await followUp.json()).record as MealRecord;
+    expect(updated.items).toHaveLength(2);
+    expect(updated.items[1].suspectedDuplicateMilk).toBeUndefined();
+    expect(updated.items.every((item) => item.nutritionMatch?.includedInTotal === true)).toBe(true);
+    const calories = mealCalories(updated);
+    expect(calories.coverage).toBe("complete");
+    expect(calories.source).toBe("reference");
+    expect(calories.range).not.toBeNull();
+    expect(calories.range!.min).toBeGreaterThan(0);
+    expect(calories.range!.max).toBeGreaterThanOrEqual(calories.range!.min);
+  });
+
+  it("reuses previous nutrition matches when journalNote and milk flags are unchanged", async () => {
+    vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const pendingMilk = {
+      id: "milk-extra",
+      displayName: "全脂牛奶",
+      normalizedName: "whole milk",
+      identityLevel: "ingredient" as const,
+      portionMin: 250,
+      portionMax: 250,
+      originalPortionMin: 250,
+      originalPortionMax: 250,
+      unit: "ml" as const,
+      recognitionConfidence: 0.8,
+      portionConfidence: 0.7,
+      uncertaintyReasons: [] as string[],
+      entrySource: "photo" as const,
+      suspectedDuplicateMilk: true as const,
+    };
+    const unknownItem = {
+      ...meal.items[0],
+      id: "unknown",
+      displayName: "mystery food",
+      normalizedName: "mystery food",
+      identityLevel: "ingredient" as const,
+      unit: "g" as const,
+    };
+    const local = new LocalNutritionProvider();
+    const pendingMatch = local.resolve(pendingMilk);
+    const unknownMatch = local.resolve(unknownItem);
+    expect(pendingMatch.includedInTotal).toBe(false);
+    expect(unknownMatch.includedInTotal).toBe(false);
+
+    const previous: MealRecord = {
+      ...(meal as unknown as MealRecord),
+      mode: "live",
+      version: 1,
+      mutationId: "33333333-3333-4333-8333-333333333333",
+      userId: "qa-user",
+      updatedAt: "2026-10-07T00:00:00.000Z",
+      schemaVersion: CURRENT_MEAL_SCHEMA_VERSION,
+      createdAt: "2026-10-07T00:00:00.000Z",
+      photoRef: null,
+      journalNote: null,
+      analysisProvenance: null,
+      originalItems: [pendingMilk, unknownItem],
+      items: [
+        { ...pendingMilk, nutritionMatch: pendingMatch },
+        { ...unknownItem, nutritionMatch: unknownMatch },
+      ],
+    };
+    vi.mocked(previousMeal).mockResolvedValueOnce({
+      deleted: false,
+      version: 1,
+      mutationId: previous.mutationId,
+      record: previous,
+    });
+
+    const response = await POST(jsonRequest(JSON.stringify({
+      ...meal,
+      mode: "live",
+      version: 1,
+      mutationId: "44444444-4444-4444-8444-444444444444",
+      journalNote: null,
+      items: [pendingMilk, unknownItem],
+    })));
+
+    expect(response.status).toBe(200);
+    expect(reserveHourlyUsdaCall).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    const saved = (await response.json()).record as MealRecord;
+    expect(saved.items[0].suspectedDuplicateMilk).toBe(true);
+    expect(saved.items[0].nutritionMatch).toEqual(pendingMatch);
+    expect(saved.items[1].nutritionMatch).toEqual(unknownMatch);
   });
 
   it("recomputes a saved USDA gram match after a unit edit without another provider call", async () => {
