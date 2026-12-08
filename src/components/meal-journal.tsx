@@ -96,6 +96,7 @@ function commandFingerprint(draft: MealDraft) {
     createdAt: undefined,
     calorieInput: undefined,
     originalEnrichmentContext: undefined,
+    unitPortionMemory: undefined,
     photo: undefined,
     pendingMutation: undefined,
   });
