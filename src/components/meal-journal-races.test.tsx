@@ -895,3 +895,225 @@ it("reuses pendingMutation identity when only unitPortionMemory changes on the a
   expect(fixture.save.mock.calls[2][1]).toBe(firstMutationId);
   expect(fixture.save.mock.calls[2][0].unitPortionMemory).toBeUndefined();
 });
+
+// Exact v0.1.3 (pre-PR #151) commandFingerprint serialization that retained unitPortionMemory.
+function legacyPre151CommandFingerprint(draft: MealDraft) {
+  const next = {
+    ...draft,
+    photoPath: null,
+    photo: undefined,
+    calorieInput: undefined,
+    savePhoto: Boolean(draft.savePhoto),
+    removePhoto: Boolean(draft.removePhoto),
+    photoSignature: draft.photo ? `${draft.photo.size}:${draft.photo.type}` : null,
+  };
+  return JSON.stringify({
+    ...next,
+    analysisProvenance: next.analysisProvenance ?? undefined,
+    schemaVersion: undefined,
+    createdAt: undefined,
+    calorieInput: undefined,
+    originalEnrichmentContext: undefined,
+    photo: undefined,
+    pendingMutation: undefined,
+  });
+}
+
+function unitMemoryFor(item: MealDraft["items"][number]): NonNullable<MealDraft["unitPortionMemory"]> {
+  return {
+    [item.id]: {
+      byUnit: {
+        [item.unit]: {
+          unit: item.unit,
+          portionMin: item.portionMin!,
+          portionMax: item.portionMax!,
+          originalPortionMin: item.originalPortionMin!,
+          originalPortionMax: item.originalPortionMax!,
+        },
+      },
+    },
+  };
+}
+
+it("acknowledges a committed legacy pendingMutation whose stored fingerprint includes unitPortionMemory", async () => {
+  Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
+  const item = createEditableFoodItems([demoFoodAnalysis.foods[0]])[0];
+  const unitPortionMemory = unitMemoryFor(item);
+  const legacyMutationId = crypto.randomUUID();
+  const persistedBase: MealDraft = {
+    ...newDraft(),
+    mode: "live",
+    analysis: demoFoodAnalysis,
+    analysisProvenance: provenance,
+    items: [item],
+    originalItems: [item],
+  };
+  const baseDraft: MealDraft = {
+    ...persistedBase,
+    unitPortionMemory,
+  };
+  const legacyFingerprint = legacyPre151CommandFingerprint(baseDraft);
+  expect(legacyFingerprint).toContain("\"unitPortionMemory\"");
+  const draft: MealDraft = {
+    ...baseDraft,
+    pendingMutation: { id: legacyMutationId, fingerprint: legacyFingerprint },
+  };
+  const persistedRecord: MealRecord = {
+    ...persistedBase,
+    userId: "a",
+    version: 0,
+    mutationId: legacyMutationId,
+    updatedAt: "2026-10-08T00:00:00.000Z",
+  };
+  caches.set("a", { ...emptyCache(), draft });
+  states.set("a", {
+    remote: [],
+    syncedAt: null,
+    jobs: [{ id: legacyMutationId, kind: "save", record: persistedRecord, expectedVersion: 0, error: "storage_quota" }],
+  });
+
+  render(<MealJournal initialProviderMode="live" />);
+  await signIn("a");
+  await act(async () => { fireEvent.click(await screen.findByRole("button", { name: "繼續草稿" })); });
+  await screen.findByTestId("editor-meal");
+
+  const committed: MealRecord = {
+    ...persistedRecord,
+    version: 1,
+    updatedAt: "2026-10-08T00:01:00.000Z",
+  };
+  states.set("a", { remote: [committed], jobs: [], syncedAt: "2026-10-08T00:01:00.000Z" });
+  await act(async () => { window.dispatchEvent(new Event("kcalcue-sync")); });
+
+  await screen.findByRole("heading", { name: item.displayName });
+  await waitFor(() => expect(caches.get("a")?.draft ?? null).toBeNull());
+  expect(screen.queryByTestId("editor-meal")).not.toBeInTheDocument();
+});
+
+it("reuses the original mutation ID on retry for a legacy pendingMutation fingerprint containing unitPortionMemory", async () => {
+  const item = createEditableFoodItems([demoFoodAnalysis.foods[0]])[0];
+  const unitPortionMemory = unitMemoryFor(item);
+  const legacyMutationId = crypto.randomUUID();
+  const baseDraft: MealDraft = {
+    ...newDraft(),
+    mode: "live",
+    analysis: demoFoodAnalysis,
+    analysisProvenance: provenance,
+    items: [item],
+    originalItems: [item],
+    unitPortionMemory,
+  };
+  const legacyFingerprint = legacyPre151CommandFingerprint(baseDraft);
+  expect(legacyFingerprint).toContain("\"unitPortionMemory\"");
+  const draft: MealDraft = {
+    ...baseDraft,
+    pendingMutation: { id: legacyMutationId, fingerprint: legacyFingerprint },
+  };
+  caches.set("a", { ...emptyCache(), draft });
+  fixture.save.mockRejectedValue(new Error("Local storage unavailable"));
+
+  render(<MealJournal initialProviderMode="live" />);
+  await signIn("a");
+  await act(async () => { fireEvent.click(await screen.findByRole("button", { name: "繼續草稿" })); });
+  await screen.findByTestId("editor-meal");
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "離線儲存餐點" })); });
+
+  await waitFor(() => expect(fixture.save).toHaveBeenCalledTimes(1));
+  expect(fixture.save.mock.calls[0][1]).toBe(legacyMutationId);
+  expect(fixture.save.mock.calls[0][0].unitPortionMemory).toBeUndefined();
+});
+
+it("does not clear the draft or reuse mutation ID when actual meal content differs from a legacy fingerprint", async () => {
+  Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
+  const item = createEditableFoodItems([demoFoodAnalysis.foods[0]])[0];
+  const unitPortionMemory = unitMemoryFor(item);
+  const legacyMutationId = crypto.randomUUID();
+  const persistedBase: MealDraft = {
+    ...newDraft(),
+    mode: "live",
+    analysis: demoFoodAnalysis,
+    analysisProvenance: provenance,
+    items: [item],
+    originalItems: [item],
+  };
+  const originalDraft: MealDraft = {
+    ...persistedBase,
+    unitPortionMemory,
+  };
+  const legacyFingerprint = legacyPre151CommandFingerprint(originalDraft);
+  const editedItem = { ...item, portionMin: item.portionMin! + 50, portionMax: item.portionMax! + 50 };
+  const editedDraft: MealDraft = {
+    ...originalDraft,
+    items: [editedItem],
+    pendingMutation: { id: legacyMutationId, fingerprint: legacyFingerprint },
+  };
+  const committed: MealRecord = {
+    ...persistedBase,
+    userId: "a",
+    version: 1,
+    mutationId: legacyMutationId,
+    updatedAt: "2026-10-08T00:01:00.000Z",
+  };
+  caches.set("a", { ...emptyCache(), draft: editedDraft });
+  states.set("a", { remote: [], syncedAt: null, jobs: [] });
+  fixture.save.mockRejectedValue(new Error("Local storage unavailable"));
+
+  render(<MealJournal initialProviderMode="live" />);
+  await signIn("a");
+  await act(async () => { fireEvent.click(await screen.findByRole("button", { name: "繼續草稿" })); });
+  await screen.findByTestId("editor-meal");
+
+  states.set("a", { remote: [committed], jobs: [], syncedAt: "2026-10-08T00:01:00.000Z" });
+  await act(async () => { window.dispatchEvent(new Event("kcalcue-sync")); });
+  await waitFor(() => expect(fixture.sync).toHaveBeenCalledTimes(2));
+  expect(screen.getByTestId("editor-meal")).toBeInTheDocument();
+  expect(caches.get("a")?.draft?.items[0]?.portionMin).toBe(editedItem.portionMin);
+
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "儲存餐點" })); });
+  await waitFor(() => expect(fixture.save).toHaveBeenCalledTimes(1));
+  expect(fixture.save.mock.calls[0][1]).not.toBe(legacyMutationId);
+});
+
+it("does not acknowledge or reuse mutation ID when a stored legacy fingerprint is malformed", async () => {
+  Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
+  const item = createEditableFoodItems([demoFoodAnalysis.foods[0]])[0];
+  const legacyMutationId = crypto.randomUUID();
+  const persistedBase: MealDraft = {
+    ...newDraft(),
+    mode: "live",
+    analysis: demoFoodAnalysis,
+    analysisProvenance: provenance,
+    items: [item],
+    originalItems: [item],
+  };
+  const draft: MealDraft = {
+    ...persistedBase,
+    unitPortionMemory: unitMemoryFor(item),
+    pendingMutation: { id: legacyMutationId, fingerprint: "{not-valid-json" },
+  };
+  const committed: MealRecord = {
+    ...persistedBase,
+    userId: "a",
+    version: 1,
+    mutationId: legacyMutationId,
+    updatedAt: "2026-10-08T00:01:00.000Z",
+  };
+  caches.set("a", { ...emptyCache(), draft });
+  states.set("a", { remote: [], syncedAt: null, jobs: [] });
+  fixture.save.mockRejectedValue(new Error("Local storage unavailable"));
+
+  render(<MealJournal initialProviderMode="live" />);
+  await signIn("a");
+  await act(async () => { fireEvent.click(await screen.findByRole("button", { name: "繼續草稿" })); });
+  await screen.findByTestId("editor-meal");
+
+  states.set("a", { remote: [committed], jobs: [], syncedAt: "2026-10-08T00:01:00.000Z" });
+  await act(async () => { window.dispatchEvent(new Event("kcalcue-sync")); });
+  await waitFor(() => expect(fixture.sync).toHaveBeenCalledTimes(2));
+  expect(screen.getByTestId("editor-meal")).toBeInTheDocument();
+  expect(caches.get("a")?.draft?.id).toBe(draft.id);
+
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "儲存餐點" })); });
+  await waitFor(() => expect(fixture.save).toHaveBeenCalledTimes(1));
+  expect(fixture.save.mock.calls[0][1]).not.toBe(legacyMutationId);
+});
