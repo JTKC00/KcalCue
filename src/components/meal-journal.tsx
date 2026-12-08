@@ -44,6 +44,7 @@ import { MAX_JOURNAL_NOTE_CODE_POINTS, journalNoteCodePoints, normalizeJournalNo
 import { CalendarIcon, CameraIcon, CloseIcon, HistoryIcon, HomeIcon, JournalIcon, PlusIcon, UserIcon } from "./icons";
 import { RangeRail } from "./range-rail";
 import { ConfirmDialog, type ConfirmRequest } from "./confirm-dialog";
+import { FilePickerButton } from "./file-picker-button";
 
 const repository = new MealRepository();
 const messages: Record<string, string> = {
@@ -562,7 +563,48 @@ export function MealJournal({
   const mealDateId = useId();
   const filterDateId = useId();
   const editorFlushRef = useRef<(() => EditorFlushResult) | null>(null);
+  const saveBarRef = useRef<HTMLDivElement>(null);
   const busyRef = useRef(false);
+  const saveBarActive = !account && ready && tab === "new" && Boolean(draft?.items.length);
+  useEffect(() => {
+    const root = document.documentElement;
+    const element = saveBarRef.current;
+    if (!saveBarActive || !element) {
+      root.style.setProperty("--save-bar-height", "0px");
+      return;
+    }
+
+    const applyHeight = (height: number) => {
+      root.style.setProperty(
+        "--save-bar-height",
+        height > 0 ? `${Math.ceil(height)}px` : "var(--save-bar-fallback-height)",
+      );
+    };
+
+    applyHeight(element.getBoundingClientRect().height);
+
+    if (typeof ResizeObserver === "undefined") {
+      return () => {
+        root.style.setProperty("--save-bar-height", "0px");
+      };
+    }
+
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      const blockSize = entry?.borderBoxSize?.[0]?.blockSize;
+      const measured =
+        typeof blockSize === "number" && blockSize > 0
+          ? blockSize
+          : element.getBoundingClientRect().height;
+      applyHeight(measured);
+    });
+    observer.observe(element);
+
+    return () => {
+      observer.disconnect();
+      root.style.setProperty("--save-bar-height", "0px");
+    };
+  }, [saveBarActive]);
   const allowUpdateReload = useRef(false);
   useEffect(() => {
     allowUpdateReload.current = false;
@@ -2249,19 +2291,14 @@ export function MealJournal({
                   </div>
                 )}
                 {photoUploadsEnabled && draft.version > 0 && draft.mode !== "demo" && (
-                  <label className="button button-secondary meal-photo-picker">
-                    <span>{draft.photoRef || draft.photo ? "更換餐點附圖" : "附設餐點縮圖"}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      disabled={busy || preparing}
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        e.target.value = "";
-                        if (file) onPhotoSelected(file, { autoOptIn: true });
-                      }}
-                    />
-                  </label>
+                  <FilePickerButton
+                    className="button button-secondary"
+                    accept="image/*"
+                    disabled={busy || preparing}
+                    onFileSelected={(file) => onPhotoSelected(file, { autoOptIn: true })}
+                  >
+                    {draft.photoRef || draft.photo ? "更換餐點附圖" : "附設餐點縮圖"}
+                  </FilePickerButton>
                 )}
                 {photoFailure === "retryable" && (
                   <button
@@ -2374,7 +2411,7 @@ export function MealJournal({
                   </button>
                 )}
               </section>
-              <div className={draft.items.length ? "save-bar" : "save-bar is-idle"}>
+              <div ref={saveBarRef} className={draft.items.length ? "save-bar" : "save-bar is-idle"}>
                 {draft.mode === "live" ? (
                   <p className="save-review-note" id="save-review-note" role="note">
                     AI 可能認錯或漏掉食物、估錯份量；共用餐點只記自己吃喝的部分，請逐項核對後再儲存。

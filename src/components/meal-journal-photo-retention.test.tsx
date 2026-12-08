@@ -231,3 +231,61 @@ it("offers retry-upload and save-without-photo actions when a staged photo expir
     expiredStagedJob.record.id, expiredStagedJob.id, "a",
   ));
 });
+
+it("renders saved meal photo picker as a native button and tracks --save-bar-height when editor is active", async () => {
+  const savedRecord: MealRecord = {
+    ...newDraft(),
+    userId: "a",
+    version: 1,
+    mutationId: crypto.randomUUID(),
+    updatedAt: new Date().toISOString(),
+    items: createEditableFoodItems(demoFoodAnalysis.foods),
+  };
+  fixture.state.mockResolvedValue({ remote: [savedRecord], jobs: [], syncedAt: new Date().toISOString() });
+
+  const observe = vi.fn();
+  const disconnect = vi.fn();
+  let resizeCallback: ResizeObserverCallback | null = null;
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: ResizeObserverCallback) {
+        resizeCallback = callback;
+      }
+      observe = observe;
+      disconnect = disconnect;
+      unobserve = vi.fn();
+    },
+  );
+
+  try {
+    render(<MealJournal initialProviderMode="live" initialPhotoUploadsEnabled={true} />);
+    await act(async () => { fixture.callback?.({ uid: "a", email: "a@example.com" }); });
+
+    expect(document.documentElement.style.getPropertyValue("--save-bar-height")).toBe("0px");
+
+    fireEvent.click(await screen.findByRole("button", { name: "查看／修正" }));
+
+    const pickerButton = await screen.findByRole("button", { name: "附設餐點縮圖" });
+    expect(pickerButton.tagName).toBe("BUTTON");
+    expect(pickerButton).toHaveAttribute("type", "button");
+    expect(pickerButton.closest("label")).toBeNull();
+    expect(observe).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      resizeCallback?.(
+        [{ borderBoxSize: [{ blockSize: 118, inlineSize: 360 }] } as unknown as ResizeObserverEntry],
+        {} as ResizeObserver,
+      );
+    });
+    expect(document.documentElement.style.getPropertyValue("--save-bar-height")).toBe("118px");
+
+    fireEvent.click(screen.getByRole("button", { name: "放棄修改" }));
+    await waitFor(() =>
+      expect(document.documentElement.style.getPropertyValue("--save-bar-height")).toBe("0px"),
+    );
+    expect(disconnect).toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
