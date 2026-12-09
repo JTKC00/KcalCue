@@ -25,11 +25,17 @@ export function PrivateMealPhoto({
   useEffect(() => {
     if (!requested) return;
     let active = true;
+    let timedOut = false;
     let objectUrl: string | undefined;
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 15_000);
-    const current = () =>
-      active && !controller.signal.aborted && firebaseAuth()?.currentUser?.uid === expectedUid;
+    const isCurrentOwner = () =>
+      active && firebaseAuth()?.currentUser?.uid === expectedUid;
+    const current = () => isCurrentOwner() && !controller.signal.aborted;
+    const timeout = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+      if (isCurrentOwner()) setState({ status: "error" });
+    }, 15_000);
 
     async function load() {
       setState({ status: "loading" });
@@ -50,7 +56,7 @@ export function PrivateMealPhoto({
         objectUrl = URL.createObjectURL(blob);
         if (current()) setState({ status: "ready", url: objectUrl });
       } catch {
-        if (current()) setState({ status: "error" });
+        if (isCurrentOwner() && (!controller.signal.aborted || timedOut)) setState({ status: "error" });
       } finally {
         window.clearTimeout(timeout);
       }
