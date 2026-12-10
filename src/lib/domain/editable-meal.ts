@@ -15,9 +15,15 @@ import {
   type PortionUnit,
 } from "./food-analysis";
 import type { NutritionMatch, NutritionProfile } from "@/lib/nutrition/types";
-import { normalizeFoodName } from "@/lib/nutrition/canonical";
+import { normalizeFoodName, type MealPlantMilkContext } from "@/lib/nutrition/canonical";
+import { CATALOG_PROFILE_ID_PREFIX, mergeCompatibleGramsPerUnit } from "@/lib/nutrition/catalog-entry";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
-import { isMilkTypeUncertainty, photoMilkChoiceByLabel, type UserMilkTypeChoice } from "@/lib/nutrition/photo-milk";
+import {
+  photoMilkChoiceByLabel,
+  stripMilkTypeUncertaintyReasons,
+  stripMilkTypeUncertaintyText,
+  type UserMilkTypeChoice,
+} from "@/lib/nutrition/photo-milk";
 import { PHOTO_MILK_OTHER_REASON } from "@/lib/nutrition/negative-rules";
 
 export {
@@ -122,12 +128,13 @@ export function renameFoodItem(
       identityLevel: "ingredient",
       preparationMethod: undefined,
       visibleIngredients: undefined,
-      notes: undefined,
+      notes: stripMilkTypeUncertaintyText(food.notes),
       nutritionMatch: null,
       otherMilkNotice: undefined,
       userMilkTypeChoice: milkChoice.id,
-      uncertaintyReasons: food.uncertaintyReasons.filter((reason) =>
-        reason !== PHOTO_MILK_OTHER_REASON && !isMilkTypeUncertainty(reason),
+      uncertaintyReasons: stripMilkTypeUncertaintyReasons(
+        food.uncertaintyReasons,
+        PHOTO_MILK_OTHER_REASON,
       ),
     };
   }
@@ -1159,4 +1166,73 @@ export function classifyPortionUnits(
     restoreUnit,
     isUnconvertibleSwitch,
   };
+}
+
+/**
+ * Shared trusted profile lookup for both UI unit classification and actual
+ * unit/portion/preset conversion. Strictly respects resolver guards (never
+ * falls back to raw `findByName`, which would bypass milk confirmation,
+ * "other" choice, plant-milk contradiction, or composite-dish rules).
+ */
+export function resolveTrustedUnitProfile(
+  item: EditableFoodItem,
+  options: {
+    provider: LocalNutritionProvider;
+    mealContext?: MealPlantMilkContext;
+    memory?: ItemUnitPortionMemory;
+    existingMatch?: NutritionMatch | null;
+  },
+): { profile: NutritionProfile | null; match: NutritionMatch | null } {
+  let match = options.existingMatch !== undefined ? options.existingMatch : (item.nutritionMatch ?? null);
+  let profile = match?.includedInTotal ? (match.profile ?? null) : null;
+  if (
+    match?.includedInTotal &&
+    profile &&
+    profile.id.startsWith(`${CATALOG_PROFILE_ID_PREFIX}cfs-hk-frl-`) &&
+    item.displayName.trim() &&
+    hasKnownPortion(item)
+  ) {
+    const localFallback = options.provider.resolve(item, options.mealContext);
+    if (localFallback.includedInTotal && localFallback.profile) {
+      const merged = mergeCompatibleGramsPerUnit(profile, localFallback.profile);
+      if (merged !== profile) {
+        profile = merged;
+        match = { ...match, profile: merged };
+      }
+    }
+  }
+  if (profile) {
+    return { profile, match };
+  }
+  if (!item.displayName.trim()) {
+    return { profile: null, match };
+  }
+  if (hasKnownPortion(item)) {
+    const resolved = options.provider.resolve(item, options.mealContext);
+    return {
+      profile: resolved.includedInTotal ? (resolved.profile ?? null) : null,
+      match,
+    };
+  }
+  if (options.memory?.unknownReason === "unconvertible_switch") {
+    const rememberedSnap =
+      (options.memory.lastKnownUnit ? options.memory.byUnit[options.memory.lastKnownUnit] : undefined) ??
+      Object.values(options.memory.byUnit)[0];
+    if (rememberedSnap) {
+      const resolved = options.provider.resolve(
+        {
+          ...item,
+          unit: rememberedSnap.unit,
+          portionMin: rememberedSnap.portionMin,
+          portionMax: rememberedSnap.portionMax,
+        },
+        options.mealContext,
+      );
+      return {
+        profile: resolved.includedInTotal ? (resolved.profile ?? null) : null,
+        match,
+      };
+    }
+  }
+  return { profile: null, match };
 }

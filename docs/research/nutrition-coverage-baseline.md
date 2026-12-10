@@ -257,7 +257,7 @@ R > 3、未完成：（無）。
 | 魚香茄子飯 | 115.3–157.9 | Restaurant, Chinese, fried rice, without meat（`fdc:167668`） | 174 | 否 | 美國中餐館無肉炒飯，只核對以飯為主的碟的數量級。 |
 | 麻婆豆腐飯 | 151.6–177.7 | Restaurant, Chinese, fried rice, without meat（`fdc:167668`） | 174 | 是 | 美國中餐館無肉炒飯，只核對以飯為主的碟的數量級。 |
 | 牛肉飯 | 147.4–177.6 | Restaurant, Chinese, fried rice, without meat（`fdc:167668`） | 174 | 是 | 美國中餐館無肉炒飯，只核對以飯為主的碟的數量級。 |
-| 滑蛋牛肉飯 | 152.3–202.2 | Restaurant, Chinese, fried rice, without meat（`fdc:167668`） | 174 | 是 | 美國中餐館無肉炒飯，只核對以飯為主的碟頭飯數量級。 |
+| 滑蛋牛肉飯 | 152.3–202.2 | Restaurant, Chinese, fried rice, without meat（`fdc:167668`） | 174 | 是 | 美國中餐館無肉炒飯，只核對以飯為主的碟頭飯每 100 g 熱量密度數量級，不作為碗重依據。 |
 | 陽春麵 | 35.7–64 | Soup, chunky chicken noodle, canned, ready-to-serve（`fdc:171148`） | 41 | 是 | 美國罐裝塊粒雞麵湯比茶餐廳一碗麵更稀，用來核對連湯麵的下限。 |
 | 車仔麵 | 48.7–122.2 | Restaurant, Chinese, chicken chow mein（`fdc:168083`） | 85 | 是 | 美國中餐館雞炒麵不是湯麵，只核對有麵有肉的數量級。 |
 | 牛腩麵 | 66–111.2 | Restaurant, Chinese, chicken chow mein（`fdc:168083`） | 85 | 是 | 美國中餐館雞炒麵不是湯麵，只核對有麵有肉的數量級。 |

@@ -97,6 +97,7 @@ function commandFingerprint(draft: MealDraft) {
     calorieInput: undefined,
     originalEnrichmentContext: undefined,
     unitPortionMemory: undefined,
+    pendingNutritionItemIds: undefined,
     photo: undefined,
     pendingMutation: undefined,
   });
@@ -1096,6 +1097,7 @@ export function MealJournal({
         originalItems?: MealDraft["originalItems"];
         originalEnrichmentContext?: string | null;
         unitPortionMemory?: MealDraft["unitPortionMemory"];
+        pendingNutritionItemIds?: MealDraft["pendingNutritionItemIds"];
       },
     ) => {
       const {
@@ -1290,6 +1292,7 @@ export function MealJournal({
         removePhoto: undefined,
         calorieInput: undefined,
         unitPortionMemory: undefined,
+        pendingNutritionItemIds: undefined,
       };
       setDraft(retained);
       if (wantsPhotoUpload && source.photo && pendingMutation.uploadId) {
@@ -2355,6 +2358,7 @@ export function MealJournal({
                           ...latestDraft,
                           items: restoredItems,
                           unitPortionMemory: undefined,
+                          pendingNutritionItemIds: undefined,
                           calorieCorrection: null,
                           calorieInput: undefined,
                         }, false, current.current.savedDraftBaseline, needsRestoreEnrichment);
@@ -2575,27 +2579,25 @@ export function MealJournal({
                       ，未知不代表零。
                     </p>
                   )}
-                  {Math.min(
-                    nutrition.includedCount,
-                    nutrition.macroIncludedCount.protein,
-                    nutrition.macroIncludedCount.carbs,
-                    nutrition.macroIncludedCount.fat,
-                  ) < nutrition.totalCount && (
-                    <p className="day-summary-note is-gap">
-                      營養素部分估算：只計入 {Math.min(
-                        nutrition.includedCount,
-                        nutrition.macroIncludedCount.protein,
-                        nutrition.macroIncludedCount.carbs,
-                        nutrition.macroIncludedCount.fat,
-                      )}／
-                      {nutrition.totalCount} 項食物（尚有 {nutrition.totalCount - Math.min(
-                        nutrition.includedCount,
-                        nutrition.macroIncludedCount.protein,
-                        nutrition.macroIncludedCount.carbs,
-                        nutrition.macroIncludedCount.fat,
-                      )} 項未能計算），未計入項目不代表零營養。
-                    </p>
-                  )}
+                  {(() => {
+                    const { protein, carbs, fat } = nutrition.macroIncludedCount;
+                    const allMacrosComplete =
+                      protein === nutrition.totalCount &&
+                      carbs === nutrition.totalCount &&
+                      fat === nutrition.totalCount;
+                    if (allMacrosComplete) return null;
+                    const uniformMacroCoverage =
+                      nutrition.completeMacroItemCount === protein &&
+                      nutrition.completeMacroItemCount === carbs &&
+                      nutrition.completeMacroItemCount === fat;
+                    return (
+                      <p className="day-summary-note is-gap">
+                        {uniformMacroCoverage
+                          ? `營養素部分估算：只計入 ${nutrition.completeMacroItemCount}／${nutrition.totalCount} 項食物（尚有 ${nutrition.totalCount - nutrition.completeMacroItemCount} 項未能計算），未計入項目不代表零營養。`
+                          : `營養素部分估算：蛋白質 ${protein}／${nutrition.totalCount} 項、碳水 ${carbs}／${nutrition.totalCount} 項、脂肪 ${fat}／${nutrition.totalCount} 項（未計入項目不代表零營養）。`}
+                      </p>
+                    );
+                  })()}
                 </div>
                 {tab === "today" && entryActions}
                 {groups.map((group) => (

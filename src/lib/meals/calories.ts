@@ -3,9 +3,11 @@ import { effectivePortion, type EditableFoodItem } from "@/lib/domain/editable-m
 import { NutritionService } from "@/lib/nutrition/service";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
 import {
+  classifyMealCoverage,
   displayFoodCalories,
   displayMealCalories,
   hasUnknownConfirmedPortion,
+  isValidNutrientRange,
   mealReferenceEligibility,
   mealShowsTotal,
 } from "@/lib/nutrition/calculation";
@@ -104,18 +106,6 @@ export function mealCalories(meal: CalorieMeal): MealCalorieSummary {
   };
 }
 
-function isValidNutrientRange(
-  range: NutrientRange | null | undefined,
-): range is NutrientRange {
-  return Boolean(
-    range &&
-    Number.isFinite(range.min) &&
-    Number.isFinite(range.max) &&
-    range.min >= 0 &&
-    range.max >= range.min,
-  );
-}
-
 export interface DayCalorieSummary {
   range: NutrientRange | null;
   mealCount: number;
@@ -166,15 +156,12 @@ export function dayCalories(records: CalorieMeal[]): DayCalorieSummary {
     }
 
     const reference = service.calculateMeal(meal.items);
-    const coverage = mealReferenceEligibility(reference);
-    if (mealShowsTotal(coverage)) {
-      referenceCount += 1;
-      if (coverage === "partial") partialCount += 1;
-    } else {
-      unknownCount += 1;
-    }
-
+    let mealCalorieIncluded = 0;
+    let mealConfirmedCount = 0;
     for (const food of reference.foods) {
+      if (food.food.suspectedDuplicateMilk !== true) {
+        mealConfirmedCount += 1;
+      }
       const itemCalories = displayFoodCalories(food);
       if (isValidNutrientRange(itemCalories)) {
         range ??= { min: 0, max: 0 };
@@ -182,9 +169,23 @@ export function dayCalories(records: CalorieMeal[]): DayCalorieSummary {
         range.max += itemCalories.max;
         includedItemCount += 1;
         referenceItemCount += 1;
+        mealCalorieIncluded += 1;
       } else {
         uncalculatedItemCount += 1;
       }
+    }
+
+    const hasPendingDuplicate = mealConfirmedCount < reference.foods.length;
+    const rawCoverage = hasUnknownConfirmedPortion(meal.items)
+      ? "insufficient"
+      : classifyMealCoverage(mealCalorieIncluded, mealConfirmedCount);
+    const calorieCoverage =
+      hasPendingDuplicate && rawCoverage === "complete" ? "partial" : rawCoverage;
+    if (mealShowsTotal(calorieCoverage)) {
+      referenceCount += 1;
+      if (calorieCoverage === "partial") partialCount += 1;
+    } else {
+      unknownCount += 1;
     }
   }
 

@@ -14,6 +14,7 @@ import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
 import {
   classifyMealCoverage,
   displayFoodCalories,
+  isValidNutrientRange,
   roundRange,
 } from "@/lib/nutrition/calculation";
 import { calorieCorrectionInputSchema, type MealCalorieCorrection } from "./calories";
@@ -63,6 +64,8 @@ export interface MealDraft {
   originalEnrichmentContext?: string | null;
   /** Client-only per-item portion snapshots by unit for lossless unconvertible unit switches. */
   unitPortionMemory?: UnitPortionMemory;
+  /** Client-only item IDs with an in-flight/pending server nutrition lookup to resume on draft restore. */
+  pendingNutritionItemIds?: string[];
   calorieCorrection?: MealCalorieCorrection | null;
   journalNote?: string | null;
   calorieInput?: string;
@@ -76,7 +79,7 @@ export interface MealDraft {
   removePhoto?: boolean;
   pendingMutation?: { id: string; fingerprint: string; uploadId?: string };
 }
-export interface MealRecord extends Omit<MealDraft, "photo" | "savePhoto" | "removePhoto" | "calorieInput" | "originalEnrichmentContext" | "unitPortionMemory"> {
+export interface MealRecord extends Omit<MealDraft, "photo" | "savePhoto" | "removePhoto" | "calorieInput" | "originalEnrichmentContext" | "unitPortionMemory" | "pendingNutritionItemIds"> {
   userId: string;
   updatedAt: string;
   mutationId: string;
@@ -159,18 +162,6 @@ export const mealInputSchema = z.object({
   photoPath: z.string().max(250).nullable(),
   photoAction: photoActionSchema.optional(),
 });
-function isValidNutrientBound(
-  range: { min: number; max: number } | null | undefined,
-): range is { min: number; max: number } {
-  return Boolean(
-    range &&
-    Number.isFinite(range.min) &&
-    Number.isFinite(range.max) &&
-    range.min >= 0 &&
-    range.max >= range.min,
-  );
-}
-
 export function dayNutrition(records: MealRecord[]) {
   const service = new NutritionService(new LocalNutritionProvider());
   const perMeal = records
@@ -189,23 +180,27 @@ export function dayNutrition(records: MealRecord[]) {
     fat: 0,
   };
   let includedCount = 0;
+  let completeMacroItemCount = 0;
   let confirmedCount = 0;
   for (const calculated of perMeal) {
     for (const food of calculated.foods) {
       if (food.food.suspectedDuplicateMilk !== true) {
         confirmedCount += 1;
       }
-      if (!food.includedInTotal || !food.ranges) continue;
+      if (!food.ranges) continue;
       const calories = displayFoodCalories(food);
-      const hasCalories = isValidNutrientBound(calories);
-      const hasProtein = isValidNutrientBound(food.ranges.protein);
-      const hasCarbs = isValidNutrientBound(food.ranges.carbs);
-      const hasFat = isValidNutrientBound(food.ranges.fat);
+      const hasCalories = isValidNutrientRange(calories);
+      const hasProtein = isValidNutrientRange(food.ranges.protein);
+      const hasCarbs = isValidNutrientRange(food.ranges.carbs);
+      const hasFat = isValidNutrientRange(food.ranges.fat);
       if (!hasCalories && !hasProtein && !hasCarbs && !hasFat) continue;
-      includedCount += 1;
       if (hasCalories) {
+        includedCount += 1;
         totals.calories.min += calories.min;
         totals.calories.max += calories.max;
+      }
+      if (hasProtein && hasCarbs && hasFat) {
+        completeMacroItemCount += 1;
       }
       if (hasProtein) {
         totals.protein.min += food.ranges.protein.min;
@@ -238,5 +233,11 @@ export function dayNutrition(records: MealRecord[]) {
     uncalculatedCount: foods.length - includedCount,
     totalCount: foods.length,
     macroIncludedCount,
+    macroUncalculatedCount: {
+      protein: foods.length - macroIncludedCount.protein,
+      carbs: foods.length - macroIncludedCount.carbs,
+      fat: foods.length - macroIncludedCount.fat,
+    },
+    completeMacroItemCount,
   };
 }

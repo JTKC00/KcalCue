@@ -20,7 +20,11 @@ import { displayFoodCalories, type CalculatedFood } from "@/lib/nutrition/calcul
 import { RANGE_RATIO_FOLLOW_UP } from "@/lib/nutrition/recipe-calculator";
 import { templateRangeNeedsFollowUp } from "@/lib/nutrition/recipe-templates";
 import { MERGED_DUPLICATE_MILK_NOTICE, SUSPECTED_DUPLICATE_MILK_NOTICE } from "@/lib/domain/milk-dedupe";
-import { photoGenericMilkNeedsConfirmation } from "@/lib/nutrition/canonical";
+import {
+  contradictoryDairyMilkLabel,
+  milkNeedsTypeConfirmation,
+  type MealPlantMilkContext,
+} from "@/lib/nutrition/canonical";
 import { PHOTO_MILK_CHOICES, type PhotoMilkChoiceId } from "@/lib/nutrition/photo-milk";
 import { PHOTO_MILK_OTHER_REASON } from "@/lib/nutrition/negative-rules";
 import { portionValueAfterProgrammaticFill } from "./portion-fill";
@@ -41,6 +45,7 @@ interface FoodEditorProps {
   item: EditableFoodItem;
   calculation: CalculatedFood;
   recognition: RecognitionBadge;
+  mealContext?: MealPlantMilkContext;
   unitClassification?: PortionUnitClassification;
   hasUnitProfile?: boolean;
   onNameChange: (name: string) => void;
@@ -156,6 +161,7 @@ export function FoodEditor({
   item,
   calculation,
   recognition,
+  mealContext,
   unitClassification,
   hasUnitProfile,
   onNameChange,
@@ -174,7 +180,9 @@ export function FoodEditor({
     || item.otherMilkNotice === PHOTO_MILK_OTHER_REASON
     || item.uncertaintyReasons.includes(PHOTO_MILK_OTHER_REASON);
   const confirmMilk = !choseOther && !item.userMilkTypeChoice && (
-    photoGenericMilkNeedsConfirmation(item) || item.otherMilkNotice === PLANT_MILK_PHOTO_NOTICE
+    milkNeedsTypeConfirmation(item, mealContext)
+    || contradictoryDairyMilkLabel(item, mealContext)
+    || item.otherMilkNotice === PLANT_MILK_PHOTO_NOTICE
   );
   const canRechooseMilk = Boolean(onMilkChoice) && (choseOther || Boolean(item.userMilkTypeChoice));
   const showMilkChooser = confirmMilk || (canRechooseMilk && reselectingMilk);

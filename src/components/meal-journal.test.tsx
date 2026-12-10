@@ -589,3 +589,64 @@ it("shows the corrected History meal and the original AI suggestion separately",
   expect(details).toHaveTextContent("烤雞肉：約 280–420 克 (g)");
   expect(details).not.toHaveTextContent("三文魚");
 });
+
+it("keeps Today calories complete when only macros are missing and shows per-macro counts instead of Math.min", async () => {
+  const base = createEditableFoodItems([demoFoodAnalysis.foods[0]])[0];
+  const baseMatch = new LocalNutritionProvider().resolve(foodEstimateSchema.parse(base));
+  const itemA = {
+    ...base,
+    id: "macro-a",
+    portionMin: 100,
+    portionMax: 100,
+    nutritionMatch: {
+      ...baseMatch,
+      includedInTotal: true,
+      profile: {
+        ...baseMatch.profile!,
+        nutrientsPer100g: {
+          calories: { min: 150, max: 160 },
+          protein: { min: 12, max: 14 },
+          carbs: undefined as unknown as { min: number; max: number },
+          fat: { min: 4, max: 5 },
+        },
+      },
+    },
+  };
+  const itemB = {
+    ...base,
+    id: "macro-b",
+    portionMin: 100,
+    portionMax: 100,
+    nutritionMatch: {
+      ...baseMatch,
+      includedInTotal: true,
+      profile: {
+        ...baseMatch.profile!,
+        nutrientsPer100g: {
+          calories: { min: 100, max: 110 },
+          protein: { min: Number.NaN, max: Number.NaN },
+          carbs: { min: 22, max: 24 },
+          fat: { min: Number.NaN, max: Number.NaN },
+        },
+      },
+    },
+  };
+  const meal: MealRecord = {
+    ...newDraft(),
+    userId: "a",
+    mode: "manual",
+    items: [itemA, itemB],
+    updatedAt: new Date().toISOString(),
+    mutationId: crypto.randomUUID(),
+  };
+  fixture.list.mockResolvedValue([meal]);
+  render(<MealJournal initialProviderMode="demo" />);
+  await act(async () => {
+    fixture.callback!({ uid: "a", email: "a@example.com" });
+  });
+  const summary = await screen.findByLabelText("今日摘要");
+  await waitFor(() => expect(summary).toHaveTextContent("卡路里250–270kcal"));
+  expect(summary).not.toHaveTextContent("已知部分卡路里");
+  expect(summary).toHaveTextContent("營養素部分估算：蛋白質 1／2 項、碳水 1／2 項、脂肪 1／2 項（未計入項目不代表零營養）。");
+  expect(summary).not.toHaveTextContent("只計入 1／2 項食物");
+});

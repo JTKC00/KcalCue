@@ -1603,7 +1603,7 @@
           "sourceName": "Restaurant, Chinese, fried rice, without meat",
           "kcalPer100g": 174,
           "insideRange": true,
-          "note": "美國中餐館無肉炒飯，只核對以飯為主的碟頭飯數量級。"
+          "note": "美國中餐館無肉炒飯，只核對以飯為主的碟頭飯每 100 g 熱量密度數量級，不作為碗重依據。"
         }
       },
       {

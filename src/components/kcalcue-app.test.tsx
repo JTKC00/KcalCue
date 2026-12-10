@@ -863,7 +863,7 @@ describe("unit conversion memory and lookup deduplication", () => {
     await waitFor(() => expect(restoredDraftUnits).toEqual(["g"]));
   });
 
-  it("distinguishes auto-convertible vs manual units, converts 滑蛋牛肉飯 g↔bowl, and offers one-click restore on 凍奶茶 ml→bowl", async () => {
+  it("distinguishes auto-convertible vs manual units, keeps 滑蛋牛肉飯 gram-only, and offers one-click restore on unconvertible switches", async () => {
     const user = userEvent.setup();
     const provider = new LocalNutritionProvider();
     const beefRiceFood = {
@@ -905,24 +905,30 @@ describe("unit conversion memory and lookup deduplication", () => {
     const teaUnitSelect = unitSelects[1]!;
 
     // Verify optgroups distinguish auto-convertible vs manual entry units.
+    // 滑蛋牛肉飯 only has verified gram-based recipe calculation (no unsupported bowl weight).
     const beefAutoGroup = beefUnitSelect.querySelector('optgroup[label="可自動換算"]');
     const beefManualGroup = beefUnitSelect.querySelector('optgroup[label="需手動填寫份量"]');
-    expect(Array.from(beefAutoGroup?.querySelectorAll("option") ?? []).map((o) => o.value)).toEqual(["g", "bowl"]);
-    expect(Array.from(beefManualGroup?.querySelectorAll("option") ?? []).map((o) => o.value)).toEqual(["ml", "piece", "cup"]);
+    expect(Array.from(beefAutoGroup?.querySelectorAll("option") ?? []).map((o) => o.value)).toEqual(["g"]);
+    expect(Array.from(beefManualGroup?.querySelectorAll("option") ?? []).map((o) => o.value)).toEqual(["ml", "piece", "bowl", "cup"]);
 
     const teaAutoGroup = teaUnitSelect.querySelector('optgroup[label="可自動換算"]');
     expect(Array.from(teaAutoGroup?.querySelectorAll("option") ?? []).map((o) => o.value)).toEqual(["g", "ml", "cup"]);
 
-    // B1: 滑蛋牛肉飯 500–750 g -> bowl converts cleanly (1.11–1.67 碗) instead of unknown.
+    // B1 (P1-5): 滑蛋牛肉飯 g -> bowl stays fail-closed unknown with explanation and one-click restore to 500–750 g.
     await user.selectOptions(beefUnitSelect, "bowl");
     const minInputs = screen.getAllByLabelText("最少份量") as HTMLInputElement[];
     const maxInputs = screen.getAllByLabelText("最多份量") as HTMLInputElement[];
-    expect(minInputs[0]?.value).toBe("1.11");
-    expect(maxInputs[0]?.value).toBe("1.67");
+    expect(minInputs[0]?.value).toBe("");
+    expect(maxInputs[0]?.value).toBe("");
+    expect(screen.getByText(/此食物未有「碗」的可靠換算，未自動轉為數字/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "切回「克 (g)」還原份量" }));
+    expect(beefUnitSelect.value).toBe("g");
+    expect((screen.getAllByLabelText("最少份量")[0] as HTMLInputElement).value).toBe("500");
+    expect((screen.getAllByLabelText("最多份量")[0] as HTMLInputElement).value).toBe("750");
 
     // B2: 凍奶茶 ml -> bowl keeps fail-closed unknown portion, explains why, and offers one-click restore.
     await user.selectOptions(teaUnitSelect, "bowl");
-    expect(minInputs[1]?.value).toBe("");
+    expect((screen.getAllByLabelText("最少份量")[1] as HTMLInputElement).value).toBe("");
     expect(screen.getByText(/此食物未有「碗」的可靠換算，未自動轉為數字/)).toBeInTheDocument();
     const restoreBtn = screen.getByRole("button", { name: "切回「毫升 (ml)」還原份量" });
     await user.click(restoreBtn);
@@ -1039,5 +1045,263 @@ describe("unit conversion memory and lookup deduplication", () => {
     fireEvent.blur(minInput);
     expect(screen.queryByRole("heading", { name: /手動記錄：400 kcal/ })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /約 215–220 kcal/ })).toBeInTheDocument();
+  });
+
+  it("shows the milk chooser for AI speculative fat-level milk and resolves once user confirms while keeping non-milk uncertainty", async () => {
+    const user = userEvent.setup();
+    const provider = new LocalNutritionProvider();
+    const speculativeFatMilk = {
+      displayName: "全脂牛奶",
+      normalizedName: "whole milk",
+      identityLevel: "ingredient" as const,
+      portionMin: 250,
+      portionMax: 250,
+      unit: "ml" as const,
+      recognitionConfidence: 0.78,
+      portionConfidence: 0.65,
+      notes: "可能是全脂或低脂牛奶，杯身被手遮擋",
+      uncertaintyReasons: ["未能分辨全脂或低脂", "杯中份量估計未必準確"],
+      entrySource: "photo" as const,
+    };
+    const mixedPlantContradictionMilk = {
+      displayName: "全脂牛奶",
+      normalizedName: "whole milk",
+      identityLevel: "ingredient" as const,
+      portionMin: 250,
+      portionMax: 250,
+      unit: "ml" as const,
+      recognitionConfidence: 0.78,
+      portionConfidence: 0.65,
+      uncertaintyReasons: ["可能是燕麥奶，杯中份量被遮擋"],
+      entrySource: "photo" as const,
+    };
+    const items = createEditableFoodItems(
+      [speculativeFatMilk, mixedPlantContradictionMilk],
+      [provider.resolve(speculativeFatMilk), provider.resolve(mixedPlantContradictionMilk)],
+    );
+    const draft: MealDraft = {
+      ...newDraft(),
+      mode: "live",
+      items,
+      originalItems: items,
+    };
+
+    render(<KcalCueApp initialProviderMode="demo" initialDraft={draft} />);
+    expect(screen.getAllByText("請選擇這杯飲品的種類")).toHaveLength(2);
+    expect(screen.getByText(PHOTO_GENERIC_MILK_CONFIRMATION_REASON)).toBeInTheDocument();
+    expect(screen.getByText(PLANT_MILK_CONTRADICTION_REASON)).toBeInTheDocument();
+
+    const wholeButtons = screen.getAllByRole("button", { name: "全脂牛奶" });
+    await user.click(wholeButtons[0]);
+    await user.click(wholeButtons[1]);
+    expect(screen.getAllByText(/約 155–160 kcal/)).toHaveLength(2);
+    expect(screen.getByText("杯中份量估計未必準確")).toBeInTheDocument();
+    expect(screen.getByText("杯中份量被遮擋")).toBeInTheDocument();
+  });
+
+  it("uses the same trusted profile for unit classification and conversion (no findByName bypass on 其他 milk) and keeps unit memory local", async () => {
+    const user = userEvent.setup();
+    const provider = new LocalNutritionProvider();
+    const otherMilk = {
+      displayName: "牛奶",
+      normalizedName: "milk",
+      identityLevel: "ingredient" as const,
+      portionMin: 250,
+      portionMax: 250,
+      unit: "ml" as const,
+      recognitionConfidence: 0.7,
+      portionConfidence: 0.7,
+      uncertaintyReasons: [],
+      entrySource: "photo" as const,
+      userMilkTypeChoice: "other" as const,
+    };
+    const item = {
+      ...createEditableFoodItems([otherMilk])[0],
+      entrySource: "photo" as const,
+      userMilkTypeChoice: "other" as const,
+      nutritionMatch: provider.resolve(otherMilk),
+    };
+    let latestDraft: Partial<MealDraft> = {};
+    const draft: MealDraft = {
+      ...newDraft(),
+      mode: "live",
+      items: [item],
+      originalItems: [item],
+    };
+
+    render(
+      <KcalCueApp
+        initialProviderMode="demo"
+        initialDraft={draft}
+        onDraftChange={(change) => {
+          latestDraft = { ...latestDraft, ...change };
+        }}
+      />,
+    );
+
+    const unitSelect = screen.getByLabelText("單位") as HTMLSelectElement;
+    // "其他" milk has no trusted profile: g must be manual entry, never auto-convertible via findByName("牛奶").
+    const autoGroup = unitSelect.querySelector('optgroup[label="可自動換算"]');
+    const manualGroup = unitSelect.querySelector('optgroup[label="需手動填寫份量"]');
+    expect(Array.from(autoGroup?.querySelectorAll("option") ?? []).map((o) => o.value)).toEqual(["ml"]);
+    expect(Array.from(manualGroup?.querySelectorAll("option") ?? []).map((o) => o.value)).toContain("g");
+
+    // Switching ml -> g MUST keep portion empty (NOT 258 g!).
+    await user.selectOptions(unitSelect, "g");
+    const minInput = screen.getByLabelText("最少份量") as HTMLInputElement;
+    expect(minInput.value).toBe("");
+    expect(minInput.value).not.toBe("258");
+
+    // Multi-hop ml -> g -> bowl keeps lastKnownUnit === "ml" so one-click restore recovers 250 ml.
+    await user.selectOptions(unitSelect, "bowl");
+    expect(minInput.value).toBe("");
+    const restoreBtn = screen.getByRole("button", { name: "切回「毫升 (ml)」還原份量" });
+    await user.click(restoreBtn);
+    expect(unitSelect.value).toBe("ml");
+    expect((screen.getByLabelText("最少份量") as HTMLInputElement).value).toBe("250");
+    expect((screen.getByLabelText("最多份量") as HTMLInputElement).value).toBe("250");
+
+    // Local draft tracks unitPortionMemory, while cloud mealInputSchema strictly strips it.
+    expect(latestDraft.unitPortionMemory).toBeDefined();
+    const parsedCloudPayload = mealInputSchema.parse({
+      ...draft,
+      ...latestDraft,
+      mutationId: crypto.randomUUID(),
+    });
+    expect(parsedCloudPayload).not.toHaveProperty("unitPortionMemory");
+    expect(parsedCloudPayload).not.toHaveProperty("pendingNutritionItemIds");
+  });
+
+  it("resumes server lookup after restoring an unblurred valid portion preview and ignores stale delayed responses", async () => {
+    const provider = new LocalNutritionProvider();
+    const brandedFood = {
+      displayName: "麥樂雞",
+      normalizedName: "chicken mcnuggets",
+      identityLevel: "dish" as const,
+      portionMin: 1,
+      portionMax: 1,
+      unit: "piece" as const,
+      recognitionConfidence: 0.9,
+      portionConfidence: 0.9,
+      uncertaintyReasons: [],
+      notes: "McDonald's HK 6pc",
+    };
+    const makeBrandedMatch = (perPieceKcal: number) => ({
+      profile: {
+        id: "catalog:mcdonalds-hk:mcnuggets-6pc",
+        displayName: "麥樂雞",
+        canonicalName: "chicken-mcnuggets",
+        category: "poultry" as const,
+        preparations: ["deep_fried" as const],
+        aliases: ["麥樂雞"],
+        composite: true,
+        nutrientsPer100g: {
+          calories: { min: 270, max: 270 },
+          protein: { min: 15, max: 15 },
+          carbs: { min: 16, max: 16 },
+          fat: { min: 16, max: 16 },
+        },
+        nutrientsPerUnit: {
+          piece: {
+            calories: { min: perPieceKcal, max: perPieceKcal },
+            protein: { min: 2.5, max: 2.5 },
+            carbs: { min: 2.7, max: 2.7 },
+            fat: { min: 2.7, max: 2.7 },
+          },
+        },
+        gramsPerUnit: { g: 1, piece: 16 },
+        source: { provider: "kcalcue-reference" as const, sourceName: "McDonald's HK", attribution: "test" },
+        dataNotice: "test",
+        densityBasis: "test",
+      },
+      confidence: "high" as const,
+      matchType: "exact_canonical" as const,
+      reasons: [],
+      identity: provider.resolve(brandedFood).identity,
+      includedInTotal: true,
+    });
+
+    const initialItem = {
+      ...createEditableFoodItems([brandedFood])[0],
+      id: "mcnuggets-1",
+      nutritionMatch: makeBrandedMatch(270), // 1 pack = 270 kcal
+    };
+    const initialDraft: MealDraft = {
+      ...newDraft(),
+      mode: "live",
+      items: [initialItem],
+      originalItems: [initialItem],
+    };
+
+    const fetchRequests: Array<{ portionMin: number; portionMax: number; resolve: (res: Response) => void }> = [];
+    const fetchMock = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+      const parsed = JSON.parse(String(init?.body ?? "{}")) as {
+        foods?: Array<{ portionMin: number; portionMax: number }>;
+      };
+      const first = parsed.foods?.[0] ?? { portionMin: 0, portionMax: 0 };
+      return new Promise<Response>((resolve) => {
+        fetchRequests.push({
+          portionMin: first.portionMin,
+          portionMax: first.portionMax,
+          resolve,
+        });
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    let capturedDraft: MealDraft = initialDraft;
+    const flushRef: { current: (() => EditorFlushResult) | null } = { current: null };
+
+    const firstRender = render(
+      <KcalCueApp
+        initialProviderMode="live"
+        initialDraft={initialDraft}
+        flushEditorRef={flushRef}
+        onDraftChange={(change) => {
+          capturedDraft = { ...capturedDraft, ...change };
+        }}
+      />,
+    );
+
+    const minInput = screen.getByLabelText("最少份量") as HTMLInputElement;
+    // Edit 1 piece -> 2 piece WITHOUT blur or Tab!
+    fireEvent.change(minInput, { target: { value: "2" } });
+
+    // Before debounce even runs, draft already carries the updated 2 piece portion AND pendingNutritionItemIds!
+    expect(capturedDraft.items[0]).toMatchObject({ portionMin: 2, portionMax: 2, unit: "piece" });
+    expect(capturedDraft.pendingNutritionItemIds).toEqual(["mcnuggets-1"]);
+    // Direct flush without blur agrees with the preview state.
+    const flushed = flushRef.current?.();
+    expect(flushed?.invalidPortion).toBe(false);
+    expect(flushed?.items[0]).toMatchObject({ portionMin: 2, portionMax: 2 });
+    // Cloud schema strips client-only pendingNutritionItemIds.
+    const cloudPayload = mealInputSchema.parse({ ...capturedDraft, mutationId: crypto.randomUUID() });
+    expect(cloudPayload).not.toHaveProperty("pendingNutritionItemIds");
+
+    // Unmount immediately BEFORE blur & BEFORE the 250ms timer fires (simulating browser reload mid-edit).
+    firstRender.unmount();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Remount from capturedDraft (as MealJournal does on draft restore): lookup MUST resume automatically!
+    render(<KcalCueApp initialProviderMode="live" initialDraft={capturedDraft} />);
+    await waitFor(() => expect(fetchRequests).toHaveLength(1));
+    expect(fetchRequests[0]).toMatchObject({ portionMin: 2, portionMax: 2 });
+
+    // While the 2-piece lookup is still in flight, user changes 2 -> 3 without blurring; then the stale 2-piece response arrives late!
+    const restoredMinInput = screen.getByLabelText("最少份量") as HTMLInputElement;
+    fireEvent.change(restoredMinInput, { target: { value: "3" } });
+    await act(async () => {
+      // Stale 2-piece response resolves with 45 kcal/piece (2 * 45 = 90 kcal) — MUST be ignored!
+      fetchRequests[0].resolve(Response.json({ matches: [makeBrandedMatch(45)] }));
+    });
+    expect((screen.getByLabelText("最少份量") as HTMLInputElement).value).toBe("3");
+
+    // Wait for the debounced 3-piece lookup and resolve it with 45 kcal/piece -> 3 * 45 = 135 kcal!
+    await waitFor(() => expect(fetchRequests).toHaveLength(2));
+    expect(fetchRequests[1]).toMatchObject({ portionMin: 3, portionMax: 3 });
+    await act(async () => {
+      fetchRequests[1].resolve(Response.json({ matches: [makeBrandedMatch(45)] }));
+    });
+    await waitFor(() => expect(screen.getByText(/約 135 kcal/)).toBeInTheDocument());
   });
 });

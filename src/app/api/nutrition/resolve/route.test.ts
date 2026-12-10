@@ -18,6 +18,7 @@ import { authenticated, HttpError } from "@/lib/server/auth";
 import { NUTRITION_RATE_LIMIT, clearRateLimitStore } from "@/lib/server/rate-limit";
 import { clearUsdaCache } from "@/lib/nutrition/usda";
 import { PHOTO_GENERIC_MILK_CONFIRMATION_REASON, PLANT_MILK_CONTRADICTION_REASON } from "@/lib/nutrition/negative-rules";
+import { buildCatalogIndex, resolveFromCatalogIndex, type FirestoreCatalogShard } from "@/lib/nutrition/catalog-entry";
 import { oatMilkCartonPhotoAnalysis } from "@/lib/nutrition/oat-milk-photo.fixture";
 import { reserveHourlyUsdaCall } from "@/lib/server/durable-nutrition-quota";
 import { POST } from "./route";
@@ -851,7 +852,7 @@ describe("POST /api/nutrition/resolve", () => {
 
   it("does not look up USDA for a photo labelled only 牛奶", async () => {
     vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
-    const fetchMock = vi.fn(async () => Response.json({ foods: [] }));
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) => Response.json({ foods: [] }));
     vi.stubGlobal("fetch", fetchMock);
     const response = await POST(new Request("http://localhost/api/nutrition/resolve", {
       method: "POST",
@@ -906,5 +907,126 @@ describe("POST /api/nutrition/resolve", () => {
     });
     expect(JSON.stringify(timingCall?.[1])).not.toContain("secret spicy chicken garnish");
     expect(JSON.stringify(timingCall?.[1])).not.toContain("香蕉");
+  });
+
+  it("blocks uncertain or contradictory dairy fat milk across Firestore catalog and USDA live lookup while allowing skim milk", async () => {
+    vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
+    const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(async () => Response.json({
+      foods: [{
+        fdcId: 9001,
+        description: "Milk, skim, fluid",
+        foodNutrients: [
+          { nutrientNumber: "208", value: 34, unitName: "kcal" },
+          { nutrientNumber: "203", value: 3.4, unitName: "g" },
+          { nutrientNumber: "205", value: 5.0, unitName: "g" },
+          { nutrientNumber: "204", value: 0.1, unitName: "g" },
+        ],
+      }],
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const uncertainWhole = {
+      ...remoteFood("全脂牛奶"),
+      displayName: "全脂牛奶",
+      normalizedName: "whole milk",
+      unit: "g" as const,
+      entrySource: "photo" as const,
+      notes: "可能是全脂或低脂牛奶",
+    };
+    const uncertainFresh = {
+      ...remoteFood("鮮奶"),
+      displayName: "鮮奶",
+      normalizedName: "fresh milk",
+      unit: "g" as const,
+      entrySource: "photo" as const,
+      uncertaintyReasons: ["未能分辨全脂或低脂"],
+    };
+    const contradictoryWhole = {
+      ...remoteFood("全脂牛奶"),
+      displayName: "全脂牛奶",
+      normalizedName: "whole milk",
+      unit: "g" as const,
+      entrySource: "photo" as const,
+      notes: "低脂",
+    };
+    const skimMilk = {
+      ...remoteFood("脫脂奶"),
+      displayName: "脫脂奶",
+      normalizedName: "skim milk",
+      unit: "g" as const,
+      entrySource: "photo" as const,
+    };
+
+    // Firestore catalog index must also reject uncertain dairy fat milk even when a matching entry exists.
+    const shard: FirestoreCatalogShard = {
+      schemaVersion: 2,
+      active: true,
+      sourceKey: "usda-offline",
+      shardIndex: 0,
+      shardCount: 1,
+      syncedAt: "2026-12-10T00:00:00.000Z",
+      defaults: {
+        sourceKey: "usda-offline",
+        kind: "usda_offline",
+        priority: 40,
+        provider: "kcalcue-reference",
+        sourceLabel: "USDA Test",
+        attribution: "test",
+        dataNotice: "test",
+        brandAliases: [],
+        retrievedAt: "2026-12-10",
+      },
+      entries: [{
+        id: "milk-whole-test",
+        displayName: "全脂牛奶",
+        canonicalName: "milk",
+        category: "dairy",
+        preparations: ["unknown"],
+        composite: false,
+        exclusiveAliases: ["全脂牛奶", "whole milk", "鮮奶", "fresh milk"],
+        kcal: 61,
+        protein: 3.2,
+        carbs: 4.8,
+        fat: 3.3,
+        gramsPerUnit: { g: 1, ml: 1.03 },
+        sourceId: "usda-test-1",
+        densityBasis: "test",
+      }],
+    };
+    const catalogIndex = buildCatalogIndex([shard]);
+    expect(resolveFromCatalogIndex(uncertainWhole, catalogIndex, null)).toBeNull();
+    expect(resolveFromCatalogIndex(uncertainFresh, catalogIndex, null)).toBeNull();
+    expect(resolveFromCatalogIndex(contradictoryWhole, catalogIndex, null)).toBeNull();
+    expect(
+      resolveFromCatalogIndex(
+        { ...remoteFood("全脂牛奶"), displayName: "全脂牛奶", normalizedName: "whole milk", unit: "g" as const, entrySource: "photo" },
+        catalogIndex,
+        null,
+        { uncertaintyText: ["未能分辨牛奶脂肪比例。"] },
+      ),
+    ).toBeNull();
+
+    const response = await POST(new Request("http://localhost/api/nutrition/resolve", {
+      method: "POST",
+      body: JSON.stringify({
+        foods: [uncertainWhole, uncertainFresh, contradictoryWhole, skimMilk],
+      }),
+    }));
+    const body = await response.json();
+    const queries = fetchMock.mock.calls.map((call) =>
+      new URL(String(call[0])).searchParams.get("query") ?? "");
+
+    expect(response.status).toBe(200);
+    // Only uncontradicted skim milk reaches USDA Live Lookup; none of the 3 uncertain/contradictory dairy rows do.
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).toContain("skim milk");
+    expect(reserveHourlyUsdaCall).toHaveBeenCalledOnce();
+    for (const index of [0, 1, 2]) {
+      expect(body.matches[index].profile).toBeNull();
+      expect(body.matches[index].includedInTotal).toBe(false);
+      expect(body.matches[index].reasons[0]).toBe(PHOTO_GENERIC_MILK_CONFIRMATION_REASON);
+    }
+    expect(body.matches[3].includedInTotal).toBe(true);
+    expect(body.matches[3].profile.id).toBe("usda-9001");
   });
 });

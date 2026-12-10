@@ -220,7 +220,7 @@ describe("curated dish identities", () => {
     expect(mixedDishes.coverageReason).toBe("AMBIGUOUS_MATCH");
   });
 
-  it("matches 滑蛋牛肉飯 variants to scrambled-egg-beef-rice without colliding with 牛肉飯", () => {
+  it("matches 滑蛋牛肉飯 variants to scrambled-egg-beef-rice without colliding with 牛肉飯 or assuming a bowl weight", () => {
     for (const [displayName, normalizedName] of [
       ["滑蛋牛肉飯", "scrambled egg beef rice"],
       ["滑蛋牛飯", "scrambled egg beef rice"],
@@ -231,7 +231,9 @@ describe("curated dish identities", () => {
       expect(match.includedInTotal, displayName).toBe(true);
       expect(match.identity.dishId, displayName).toBe("scrambled-egg-beef-rice");
       expect(match.profile?.id, displayName).toBe("template:scrambled-egg-beef-rice");
-      expect(match.profile?.gramsPerUnit.bowl, displayName).toBe(450);
+      expect(match.profile?.gramsPerUnit, displayName).toEqual({ g: 1 });
+      expect(match.profile?.gramsPerUnit.bowl, displayName).toBeUndefined();
+      expect(match.profile?.nutrientsPerUnit?.bowl, displayName).toBeUndefined();
     }
 
     const beefRice = provider.resolve(food("牛肉飯", "beef rice bowl"));

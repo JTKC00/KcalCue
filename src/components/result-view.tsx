@@ -11,7 +11,7 @@ import type { FoodAnalysis, ObservedFood, PortionUnit } from "@/lib/domain/food-
 import {
   classifyPortionUnits,
   createEditableFoodItems,
-  hasKnownPortion,
+  resolveTrustedUnitProfile,
   type EditableFoodItem,
   type PortionPreset,
   type UnitPortionMemory,
@@ -315,29 +315,12 @@ export function ResultView({
               {items.map((item, index) => {
                 const unitMemory = unitPortionMemory?.[item.id];
                 const originalItem = originalFoods.get(item.id) ?? null;
-                let unitProfile = meal.foods[index]?.profile ?? item.nutritionMatch?.profile ?? null;
-                if (
-                  !unitProfile &&
-                  !hasKnownPortion(item) &&
-                  unitMemory?.unknownReason === "unconvertible_switch" &&
-                  item.displayName.trim()
-                ) {
-                  const rememberedSnap =
-                    (unitMemory.lastKnownUnit ? unitMemory.byUnit[unitMemory.lastKnownUnit] : undefined) ??
-                    Object.values(unitMemory.byUnit)[0];
-                  if (rememberedSnap) {
-                    const resolved = provider.resolve(
-                      {
-                        ...item,
-                        unit: rememberedSnap.unit,
-                        portionMin: rememberedSnap.portionMin,
-                        portionMax: rememberedSnap.portionMax,
-                      },
-                      mealContext,
-                    );
-                    unitProfile = resolved.includedInTotal ? resolved.profile : null;
-                  }
-                }
+                const { profile: unitProfile } = resolveTrustedUnitProfile(item, {
+                  provider,
+                  mealContext,
+                  memory: unitMemory,
+                  existingMatch: meal.foods[index]?.match ?? item.nutritionMatch,
+                });
                 const unitClassification = classifyPortionUnits(item, unitProfile, {
                   memory: unitMemory,
                   originalItem,
@@ -349,6 +332,7 @@ export function ResultView({
                     item={item}
                     calculation={meal.foods[index]}
                     recognition={recognitionSources[index]}
+                    mealContext={mealContext}
                     unitClassification={unitClassification}
                     hasUnitProfile={Boolean(unitProfile)}
                     onNameChange={(name) => onNameChange(item.id, name)}

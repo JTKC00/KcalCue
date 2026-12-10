@@ -26,10 +26,9 @@ import {
   explicitSkimMilk,
   isCompositeIdentity,
   isUnsweetenedLemonTea,
+  milkNeedsTypeConfirmation,
   normalizeFoodName,
-  photoGenericMilkNeedsConfirmation,
   profileBlockedByNegativeRule,
-  uncertainDairyFatMilk,
   type MealPlantMilkContext,
 } from "./canonical";
 import {
@@ -375,7 +374,7 @@ export function resolveNutritionMatch(
       identity,
     }, "INSUFFICIENT_COVERAGE");
   }
-  if (!explicitChoice && (photoGenericMilkNeedsConfirmation(subject, mealContext) || uncertainDairyFatMilk(subject))) {
+  if (!explicitChoice && milkNeedsTypeConfirmation(subject, mealContext)) {
     return unmatched({
       profile: null,
       confidence: "low",
@@ -543,4 +542,39 @@ export function findProfileByNormalizedName(
     catalog.find((profile) => normalizeFoodName(profile.canonicalName) === normalized) ??
     null
   );
+}
+
+/**
+ * Narrow re-resolution condition for legacy v0.1.4 persisted records where
+ * low-fat milk was saved as unresolved before the USDA 1%–2% low-fat profile
+ * existed in the local catalog. Never triggers on skim milk, "other",
+ * contradictory/uncertain milk, or unrelated historical items.
+ */
+export function isStaleUnresolvedLowFatMilkMatch(
+  food: Pick<
+    FoodEstimate,
+    | "displayName"
+    | "normalizedName"
+    | "preparationMethod"
+    | "notes"
+    | "visibleIngredients"
+    | "uncertaintyReasons"
+  > & {
+    entrySource?: "photo" | "manual";
+    userMilkTypeChoice?: UserMilkTypeChoice;
+    otherMilkNotice?: string;
+    suspectedDuplicateMilk?: boolean;
+  },
+  match: NutritionMatch | null | undefined,
+  mealContext?: MealPlantMilkContext,
+): boolean {
+  if (!match || match.includedInTotal || match.profile !== null) return false;
+  if (!match.reasons.includes(LOW_FAT_MILK_UNCALCULATED_REASON)) return false;
+  if (food.suspectedDuplicateMilk === true || food.userMilkTypeChoice === "other") return false;
+  if (food.otherMilkNotice === PHOTO_MILK_OTHER_REASON) return false;
+  if (food.userMilkTypeChoice === "low-fat") return true;
+  if (food.userMilkTypeChoice != null) return false;
+  if (contradictoryDairyMilkLabel(food, mealContext)) return false;
+  if (milkNeedsTypeConfirmation(food, mealContext)) return false;
+  return explicitLowFatMilk(food);
 }

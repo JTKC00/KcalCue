@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { createEditableFoodItems, type EditableFoodItem } from "@/lib/domain/editable-meal";
 import { demoFoodAnalysis } from "@/lib/providers/food-vision/demo";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
+import { calculateFoodNutrition, displayFoodCalories } from "@/lib/nutrition/calculation";
+import type { NutrientRange } from "@/lib/nutrition/types";
 import { dayNutrition, mealInputSchema, newDraft, type MealRecord } from "./types";
 import { calorieCorrectionInputSchema, dayCalories, mealCalories, resolveCalorieCorrection, sameCalorieBasis } from "./calories";
 
@@ -272,6 +274,144 @@ describe("final calories without fabricated macros", () => {
     expect(stats.macroIncludedCount).toEqual({ protein: 1, carbs: 0, fat: 1 });
     expect(stats.totals.protein).toEqual({ min: 10, max: 12 });
     expect(stats.totals.fat).toEqual({ min: 4, max: 5 });
+  });
+  it("validates raw nutrient ranges before rounding, survives missing nutrient fields, and rejects corrupted data without zero-filling", () => {
+    const base = referenceFood("inverted-cal");
+    const invertedProfile = {
+      ...base.nutritionMatch!.profile!,
+      nutrientsPer100g: {
+        calories: { min: 103, max: 102 },
+        protein: { min: 10, max: 12 },
+        carbs: { min: 20, max: 25 },
+        fat: { min: 4, max: 5 },
+      },
+    };
+    const invertedItem = {
+      ...base,
+      nutritionMatch: { ...base.nutritionMatch!, profile: invertedProfile },
+    };
+    const invertedCalc = calculateFoodNutrition(invertedItem, invertedItem.nutritionMatch);
+    // Raw min=103 > max=102 must NOT be rounded into a bogus 100–105 range.
+    expect(displayFoodCalories(invertedCalc)).toBeNull();
+    expect(invertedCalc.includedInTotal).toBe(false);
+    expect(dayCalories([record([invertedItem])])).toMatchObject({
+      range: null,
+      unknownCount: 1,
+      uncalculatedItemCount: 1,
+    });
+    // Valid macros on the same profile are preserved instead of thrown away or zero-filled.
+    expect(dayNutrition([record([invertedItem])])).toMatchObject({
+      macroIncludedCount: { protein: 1, carbs: 1, fat: 1 },
+      completeMacroItemCount: 1,
+      totals: { protein: { min: 10, max: 12 }, carbs: { min: 20, max: 25 }, fat: { min: 4, max: 5 } },
+    });
+
+    // Missing entire carbs field (undefined), negative protein, and Infinity fat must never throw TypeError.
+    const corruptedItem = {
+      ...base,
+      id: "corrupted",
+      nutritionMatch: {
+        ...base.nutritionMatch!,
+        profile: {
+          ...base.nutritionMatch!.profile!,
+          nutrientsPer100g: {
+            calories: { min: 150, max: 180 },
+            protein: { min: -2, max: 5 },
+            carbs: undefined as unknown as NutrientRange,
+            fat: { min: 3, max: Number.POSITIVE_INFINITY },
+          },
+        },
+      },
+    };
+    const zeroValidItem = {
+      ...base,
+      id: "zero-valid",
+      nutritionMatch: {
+        ...base.nutritionMatch!,
+        profile: {
+          ...base.nutritionMatch!.profile!,
+          nutrientsPer100g: {
+            calories: { min: 0, max: 0 },
+            protein: { min: 0, max: 0 },
+            carbs: { min: 0, max: 0 },
+            fat: { min: 0, max: 0 },
+          },
+        },
+      },
+    };
+    const mixedMeal = record([corruptedItem, zeroValidItem]);
+    // Both items have valid calories -> daily calories are COMPLETE (not marked partial for missing carbs!).
+    expect(dayCalories([mixedMeal])).toMatchObject({
+      range: { min: 150, max: 180 },
+      isPartial: false,
+      uncalculatedItemCount: 0,
+    });
+    // Only zeroValidItem has valid macros (valid 0g is preserved; corrupted macros are NOT zero-filled).
+    expect(dayNutrition([mixedMeal])).toMatchObject({
+      macroIncludedCount: { protein: 1, carbs: 1, fat: 1 },
+      macroUncalculatedCount: { protein: 1, carbs: 1, fat: 1 },
+      completeMacroItemCount: 1,
+      totals: { protein: { min: 0, max: 0 }, carbs: { min: 0, max: 0 }, fat: { min: 0, max: 0 } },
+    });
+  });
+  it("tracks disjoint per-macro coverage without faking a shared complete item count and keeps calorie completeness independent", () => {
+    const baseA = referenceFood("only-pf");
+    const itemA = {
+      ...baseA,
+      nutritionMatch: {
+        ...baseA.nutritionMatch!,
+        profile: {
+          ...baseA.nutritionMatch!.profile!,
+          nutrientsPer100g: {
+            calories: { min: 120, max: 140 },
+            protein: { min: 15, max: 18 },
+            carbs: undefined as unknown as NutrientRange,
+            fat: { min: 5, max: 6 },
+          },
+        },
+      },
+    };
+    const baseB = referenceFood("only-c");
+    const itemB = {
+      ...baseB,
+      nutritionMatch: {
+        ...baseB.nutritionMatch!,
+        profile: {
+          ...baseB.nutritionMatch!.profile!,
+          nutrientsPer100g: {
+            calories: { min: 80, max: 100 },
+            protein: { min: Number.NaN, max: Number.NaN },
+            carbs: { min: 20, max: 24 },
+            fat: { min: -1, max: 2 },
+          },
+        },
+      },
+    };
+    const meal = record([itemA, itemB]);
+    expect(dayCalories([meal])).toMatchObject({
+      range: { min: 200, max: 240 },
+      isPartial: false,
+      uncalculatedItemCount: 0,
+    });
+    expect(dayNutrition([meal])).toMatchObject({
+      totalCount: 2,
+      macroIncludedCount: { protein: 1, carbs: 1, fat: 1 },
+      macroUncalculatedCount: { protein: 1, carbs: 1, fat: 1 },
+      completeMacroItemCount: 0,
+      totals: {
+        protein: { min: 15, max: 18 },
+        carbs: { min: 20, max: 24 },
+        fat: { min: 5, max: 6 },
+      },
+    });
+    // Manual whole-meal override counts calories once and does not fabricate missing macros.
+    const manualOverrideMeal: MealRecord = { ...meal, calorieCorrection: { kcal: 300, source: "user" } };
+    expect(dayCalories([manualOverrideMeal])).toMatchObject({
+      range: { min: 300, max: 300 },
+      isPartial: false,
+      manualCount: 1,
+    });
+    expect(dayNutrition([manualOverrideMeal]).completeMacroItemCount).toBe(0);
   });
   it.each([{ kcal: NaN, source: "user" }, { kcal: 650, source: "ai" }, { kcal: "650", source: "user" }, {}, 0])(
     "fails closed for malformed persisted correction %j",
