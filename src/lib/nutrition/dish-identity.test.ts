@@ -219,4 +219,22 @@ describe("curated dish identities", () => {
     expect(mixedDishes.includedInTotal).toBe(false);
     expect(mixedDishes.coverageReason).toBe("AMBIGUOUS_MATCH");
   });
+
+  it("matches 滑蛋牛肉飯 variants to scrambled-egg-beef-rice without colliding with 牛肉飯", () => {
+    for (const [displayName, normalizedName] of [
+      ["滑蛋牛肉飯", "scrambled egg beef rice"],
+      ["滑蛋牛飯", "scrambled egg beef rice"],
+      ["牛肉滑蛋飯", "beef with scrambled egg rice"],
+      ["炒蛋牛肉飯", "stir-fried egg beef rice"],
+    ] as const) {
+      const match = provider.resolve(food(displayName, normalizedName));
+      expect(match.includedInTotal, displayName).toBe(true);
+      expect(match.identity.dishId, displayName).toBe("scrambled-egg-beef-rice");
+      expect(match.profile?.id, displayName).toBe("template:scrambled-egg-beef-rice");
+      expect(match.profile?.gramsPerUnit.bowl, displayName).toBe(450);
+    }
+
+    const beefRice = provider.resolve(food("牛肉飯", "beef rice bowl"));
+    expect(beefRice.identity.dishId).not.toBe("scrambled-egg-beef-rice");
+  });
 });

@@ -1052,14 +1052,13 @@ function familyFromChoice(choice: UserTypeChoice): FamilyValue | null {
 function profileFor(slot: WorkSlot): { assessment: Assessment<ServingProfileId>; reason: string | null } {
   if (slot.userType) {
     if (slot.userType === "other") return { assessment: { state: "unknown", claimIds: [] }, reason: "user_type_other" };
-    if (slot.userType === "low-fat") return { assessment: { state: "unknown", claimIds: [] }, reason: "profile_unavailable" };
     return { assessment: { state: "resolved", value: slot.userType, proofIds: [] }, reason: null };
   }
   // A family conflict stays unresolved until one_serving has authorised set_type.
   if (slot.family.state === "conflict") return { assessment: { state: "unknown", claimIds: slot.family.claimIds }, reason: "family_conflict" };
   if (slot.family.state === "unknown") return { assessment: { state: "unknown", claimIds: slot.family.claimIds }, reason: "type_confirmation_required" };
   const value = slot.family.value;
-  if (value.qualifier === "low_fat" || value.qualifier === "skim" || value.family === "almond" || value.family === "coconut" || value.family === "blend") {
+  if (value.qualifier === "skim" || value.family === "almond" || value.family === "coconut" || value.family === "blend") {
     return { assessment: { state: "unknown", claimIds: slot.family.proofIds }, reason: "profile_unavailable" };
   }
   // Model oat/soy names and generic refinements still need the user type gate.

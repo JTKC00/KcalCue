@@ -800,14 +800,24 @@ const DAIRY_MILK_LABELS = [
   "semi skimmed milk",
   "low-fat milk",
   "low fat milk",
+  "reduced-fat milk",
+  "reduced fat milk",
   "skimmed milk",
   "skim milk",
+  "nonfat milk",
+  "fat-free milk",
+  "fat free milk",
   "fresh milk",
   "whole milk",
   "milk",
+  "脫脂牛奶",
+  "脱脂牛奶",
   "脫脂奶",
   "脱脂奶",
+  "低脂牛奶",
   "低脂奶",
+  "減脂牛奶",
+  "減脂奶",
   "全脂牛奶",
   "全脂奶",
   "鮮奶",
@@ -907,7 +917,7 @@ function dairyMilkLabel(name: string): boolean {
 }
 
 const EXPLICIT_DAIRY_QUALIFIER =
-  /全脂|鮮奶|低脂|脫脂|脱脂|(?:^|\s)(?:whole|fresh|skimmed|skim|semi-skimmed|semi skimmed|low-fat|low fat|reduced-fat|reduced fat)(?:$|\s)/;
+  /全脂|鮮奶|低脂|減脂|脫脂|脱脂|(?:^|\s)(?:whole|fresh|skimmed|skim|nonfat|fat-free|fat free|semi-skimmed|semi skimmed|low-fat|low fat|reduced-fat|reduced fat)(?:$|\s)/;
 
 const NON_MILK_DISH =
   /奶茶|布甸|布丁|麥片|麦片|粥|咖啡|拿鐵|latte|(?:^|\s)tea(?:$|\s)|pudding|cereal|porridge/;
@@ -999,38 +1009,106 @@ const LOW_FAT_MILK_LABELS = [
   "semi skimmed milk",
   "low-fat milk",
   "low fat milk",
-  "skimmed milk",
-  "skim milk",
-  "脫脂奶",
-  "脱脂奶",
+  "reduced-fat milk",
+  "reduced fat milk",
+  "低脂牛奶",
   "低脂奶",
+  "減脂牛奶",
+  "減脂奶",
 ] as const;
 
-/** Skim or low-fat milk. 鮮奶 with this evidence stays off the whole-milk profile. */
-function lowFatMilkEvidence(food: PlantMilkFood): boolean {
+const SKIM_MILK_LABELS = [
+  "skimmed milk",
+  "skim milk",
+  "nonfat milk",
+  "fat-free milk",
+  "fat free milk",
+  "脫脂牛奶",
+  "脱脂牛奶",
+  "脫脂奶",
+  "脱脂奶",
+] as const;
+
+const UNCERTAIN_DAIRY_FAT_CLAUSE =
+  /(?:未能(?:分辨|確認|確定|區分)|無法(?:分辨|確認|確定|區分)|未知是否為?|不確定是否為?)[^。；;]*(?:全脂|低脂|減脂|脫脂|脱脂)|(?:cannot|could not|unable to)\s+(?:tell|confirm|distinguish)[^.;]*(?:whole|low fat|reduced fat|skim)/g;
+
+function dropUncertainDairyFatClauses(text: string): string {
+  return text.replace(UNCERTAIN_DAIRY_FAT_CLAUSE, " ");
+}
+
+function isDairyMilkSubjectText(food: PlantMilkFood): boolean {
+  const text = normalizeFoodName(`${food.displayName} ${food.normalizedName}`);
+  if (!text || plantMilkProductName(text)) return false;
+  if (/奶茶|布甸|麥片|粥|(?:^|\s)(?:tea|pudding|cereal|porridge)(?:$|\s)/.test(text)) return false;
+  return /奶|milk/.test(text);
+}
+
+/**
+ * Vision uncertainty that explicitly says whole vs low-fat/skim could not be
+ * distinguished. Without an explicit user choice, this keeps the item off both
+ * whole-milk and low-fat-milk rather than guessing either one.
+ */
+export function uncertainDairyFatMilk(food: PlantMilkFood): boolean {
+  if (!isDairyMilkSubjectText(food)) return false;
   const text = normalizeFoodName(
     [
-      food.displayName,
-      food.normalizedName,
-      food.preparationMethod ?? "",
       food.notes ?? "",
-      ...(food.visibleIngredients ?? []),
       ...(food.uncertaintyReasons ?? []),
     ].join(" "),
   );
-  if (/低脂|脫脂|脱脂/.test(text)) return true;
+  UNCERTAIN_DAIRY_FAT_CLAUSE.lastIndex = 0;
+  return UNCERTAIN_DAIRY_FAT_CLAUSE.test(text);
+}
+
+function skimMilkEvidence(food: PlantMilkFood): boolean {
+  const text = normalizeFoodName(
+    dropUncertainDairyFatClauses(
+      [
+        food.displayName,
+        food.normalizedName,
+        food.preparationMethod ?? "",
+        food.notes ?? "",
+        ...(food.visibleIngredients ?? []),
+        ...(food.uncertaintyReasons ?? []),
+      ].join(" "),
+    ),
+  );
+  if (/脫脂|脱脂/.test(text)) return true;
+  return SKIM_MILK_LABELS.some((label) =>
+    textContainsKey(text, label, { skipLongerAliasShadow: true }),
+  );
+}
+
+/** Skim / nonfat dairy milk stays off both whole-milk and 1%–2% low-fat-milk. */
+export function explicitSkimMilk(food: PlantMilkFood): boolean {
+  if (!skimMilkEvidence(food)) return false;
+  return isDairyMilkSubjectText(food);
+}
+
+/** Low-fat / reduced-fat (1%–2%) dairy milk evidence. Excludes uncertain fat-level clauses. */
+function lowFatMilkEvidence(food: PlantMilkFood): boolean {
+  const text = normalizeFoodName(
+    dropUncertainDairyFatClauses(
+      [
+        food.displayName,
+        food.normalizedName,
+        food.preparationMethod ?? "",
+        food.notes ?? "",
+        ...(food.visibleIngredients ?? []),
+        ...(food.uncertaintyReasons ?? []),
+      ].join(" "),
+    ),
+  );
+  if (/低脂|減脂/.test(text)) return true;
   return LOW_FAT_MILK_LABELS.some((label) =>
     textContainsKey(text, label, { skipLongerAliasShadow: true }),
   );
 }
 
-/** Low-fat or skim dairy milk. Plant-milk names and milk tea stay out. */
+/** Low-fat / reduced-fat dairy milk. Skim milk, plant-milk names, and milk tea stay out. */
 export function explicitLowFatMilk(food: PlantMilkFood): boolean {
-  if (!lowFatMilkEvidence(food)) return false;
-  const text = normalizeFoodName(`${food.displayName} ${food.normalizedName}`);
-  if (!text || plantMilkProductName(text)) return false;
-  if (/奶茶|布甸|麥片|粥|(?:^|\s)(?:tea|pudding|cereal|porridge)(?:$|\s)/.test(text)) return false;
-  return /奶|milk/.test(text);
+  if (skimMilkEvidence(food) || !lowFatMilkEvidence(food)) return false;
+  return isDairyMilkSubjectText(food);
 }
 
 /**
@@ -1321,7 +1399,12 @@ export function hasFriedBatteredFishEvidence(food: ContradictionFood): boolean {
 
 function collectIdentityHits(text: string, food: FoodEstimate): IdentityHit[] {
   const hits: IdentityHit[] = [];
-  const blockDairyMilk = blocksDairyMilkIdentity(food) || lowFatMilkEvidence(food) || chocolateMilkName(food);
+  const blockDairyMilk =
+    blocksDairyMilkIdentity(food) ||
+    lowFatMilkEvidence(food) ||
+    skimMilkEvidence(food) ||
+    uncertainDairyFatMilk(food) ||
+    chocolateMilkName(food);
   const blockCucumber = /(?:^|\s)sea\s+cucumbers?(?:$|\s)|海參|海参/.test(text);
   const dishNames = normalizeFoodName(`${food.displayName} ${food.normalizedName}`);
   const blockWholeDishes = isDishComponentOnly(food);
@@ -1872,6 +1955,21 @@ export function canonicalizeFood(food: FoodEstimate): CanonicalFoodIdentity {
     return identityFromDish(curated.identity, preparation);
   }
 
+  if (
+    food.identityLevel !== "dish" &&
+    explicitLowFatMilk(food) &&
+    !blocksDairyMilkIdentity(food) &&
+    !uncertainDairyFatMilk(food) &&
+    !chocolateMilkName(food)
+  ) {
+    return {
+      canonicalName: "low-fat-milk",
+      category: "dairy",
+      preparation,
+      qualifiers: [],
+    };
+  }
+
   const identityHits = collectIdentityHits(text, food);
   const saladName = saladSearchName(food);
   const dressingRule = SALAD_WORD.test(saladName) ? matchingSaladDressingRule(saladName) : null;
@@ -2139,7 +2237,7 @@ export function profileBlockedByNegativeRule(
       continue;
     }
     const described = rule.id === "plant-milk-not-whole-milk"
-      ? blocksDairyMilkIdentity(food) || lowFatMilkEvidence(food)
+      ? blocksDairyMilkIdentity(food) || lowFatMilkEvidence(food) || skimMilkEvidence(food) || uncertainDairyFatMilk(food)
       : rule.id === "unsweetened-lemon-tea-not-sweetened"
         ? isUnsweetenedLemonTea(food)
         : rule.id === "fried-fish-not-steamed-fish"

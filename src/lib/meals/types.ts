@@ -13,9 +13,7 @@ import { NutritionService } from "@/lib/nutrition/service";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
 import {
   classifyMealCoverage,
-  displayMealCalories,
-  mealReferenceEligibility,
-  mealShowsTotal,
+  displayFoodCalories,
   roundRange,
 } from "@/lib/nutrition/calculation";
 import { calorieCorrectionInputSchema, type MealCalorieCorrection } from "./calories";
@@ -161,6 +159,18 @@ export const mealInputSchema = z.object({
   photoPath: z.string().max(250).nullable(),
   photoAction: photoActionSchema.optional(),
 });
+function isValidNutrientBound(
+  range: { min: number; max: number } | null | undefined,
+): range is { min: number; max: number } {
+  return Boolean(
+    range &&
+    Number.isFinite(range.min) &&
+    Number.isFinite(range.max) &&
+    range.min >= 0 &&
+    range.max >= range.min,
+  );
+}
+
 export function dayNutrition(records: MealRecord[]) {
   const service = new NutritionService(new LocalNutritionProvider());
   const perMeal = records
@@ -173,29 +183,50 @@ export function dayNutrition(records: MealRecord[]) {
     carbs: { min: 0, max: 0 },
     fat: { min: 0, max: 0 },
   };
+  const macroIncludedCount = {
+    protein: 0,
+    carbs: 0,
+    fat: 0,
+  };
   let includedCount = 0;
   let confirmedCount = 0;
   for (const calculated of perMeal) {
-    confirmedCount += calculated.foods.filter(
-      (item) => item.food.suspectedDuplicateMilk !== true,
-    ).length;
-    if (!mealShowsTotal(mealReferenceEligibility(calculated))) {
-      continue;
+    for (const food of calculated.foods) {
+      if (food.food.suspectedDuplicateMilk !== true) {
+        confirmedCount += 1;
+      }
+      if (!food.includedInTotal || !food.ranges) continue;
+      const calories = displayFoodCalories(food);
+      const hasCalories = isValidNutrientBound(calories);
+      const hasProtein = isValidNutrientBound(food.ranges.protein);
+      const hasCarbs = isValidNutrientBound(food.ranges.carbs);
+      const hasFat = isValidNutrientBound(food.ranges.fat);
+      if (!hasCalories && !hasProtein && !hasCarbs && !hasFat) continue;
+      includedCount += 1;
+      if (hasCalories) {
+        totals.calories.min += calories.min;
+        totals.calories.max += calories.max;
+      }
+      if (hasProtein) {
+        totals.protein.min += food.ranges.protein.min;
+        totals.protein.max += food.ranges.protein.max;
+        macroIncludedCount.protein += 1;
+      }
+      if (hasCarbs) {
+        totals.carbs.min += food.ranges.carbs.min;
+        totals.carbs.max += food.ranges.carbs.max;
+        macroIncludedCount.carbs += 1;
+      }
+      if (hasFat) {
+        totals.fat.min += food.ranges.fat.min;
+        totals.fat.max += food.ranges.fat.max;
+        macroIncludedCount.fat += 1;
+      }
     }
-    includedCount += calculated.includedCount;
-    const calories = displayMealCalories(calculated);
-    const protein = roundRange(calculated.totals.protein, 1);
-    const carbs = roundRange(calculated.totals.carbs, 1);
-    const fat = roundRange(calculated.totals.fat, 1);
-    totals.calories.min += calories.min;
-    totals.calories.max += calories.max;
-    totals.protein.min += protein.min;
-    totals.protein.max += protein.max;
-    totals.carbs.min += carbs.min;
-    totals.carbs.max += carbs.max;
-    totals.fat.min += fat.min;
-    totals.fat.max += fat.max;
   }
+  totals.protein = roundRange(totals.protein, 1);
+  totals.carbs = roundRange(totals.carbs, 1);
+  totals.fat = roundRange(totals.fat, 1);
   const confirmedCoverage = classifyMealCoverage(includedCount, confirmedCount);
   const hasPendingDuplicate = confirmedCount < foods.length;
   return {
@@ -204,6 +235,8 @@ export function dayNutrition(records: MealRecord[]) {
     midpointCalories: (totals.calories.min + totals.calories.max) / 2,
     coverage: hasPendingDuplicate && confirmedCoverage === "complete" ? "partial" : confirmedCoverage,
     includedCount,
+    uncalculatedCount: foods.length - includedCount,
     totalCount: foods.length,
+    macroIncludedCount,
   };
 }

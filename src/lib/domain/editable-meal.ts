@@ -5,6 +5,7 @@ import {
   isPortionAnchorConsistentWithDisplay,
   isValidPortionAnchor,
   normalizePortionNumber,
+  portionUnits,
   roundDisplayPortion,
   type EffectivePortion,
   type FoodAnalysis,
@@ -43,6 +44,7 @@ export type UnknownPortionReason = "unconvertible_switch" | "user_cleared";
 export interface ItemUnitPortionMemory {
   byUnit: Partial<Record<PortionUnit, UnitPortionSnapshot>>;
   unknownReason?: UnknownPortionReason;
+  lastKnownUnit?: PortionUnit;
   suppressOriginalFallback?: true;
 }
 
@@ -115,7 +117,7 @@ export function renameFoodItem(
   ) {
     return {
       ...stripPortionAnchor(food),
-      displayName: milkChoice.displayName,
+      displayName: name,
       normalizedName: milkChoice.normalizedName,
       identityLevel: "ingredient",
       preparationMethod: undefined,
@@ -660,6 +662,12 @@ function compactItemUnitMemory(
     isValidUnitPortionSnapshot(snap),
   );
   const byUnit = Object.fromEntries(entries) as Partial<Record<PortionUnit, UnitPortionSnapshot>>;
+  const lastKnownUnit =
+    memory.unknownReason === "unconvertible_switch" &&
+    memory.lastKnownUnit &&
+    isValidUnitPortionSnapshot(byUnit[memory.lastKnownUnit], memory.lastKnownUnit)
+      ? memory.lastKnownUnit
+      : undefined;
   if (
     entries.length === 0 &&
     memory.unknownReason === undefined &&
@@ -670,6 +678,7 @@ function compactItemUnitMemory(
   return {
     byUnit,
     ...(memory.unknownReason !== undefined ? { unknownReason: memory.unknownReason } : {}),
+    ...(lastKnownUnit !== undefined ? { lastKnownUnit } : {}),
     ...(memory.suppressOriginalFallback ? { suppressOriginalFallback: true } : {}),
   };
 }
@@ -801,6 +810,7 @@ export function reconcileUnitMemoryWithProfile(
   return compactItemUnitMemory({
     byUnit: nextByUnit,
     ...(memory.unknownReason !== undefined ? { unknownReason: memory.unknownReason } : {}),
+    ...(memory.lastKnownUnit !== undefined ? { lastKnownUnit: memory.lastKnownUnit } : {}),
     ...(memory.suppressOriginalFallback ? { suppressOriginalFallback: true } : {}),
   });
 }
@@ -1033,6 +1043,7 @@ export function convertPortionUnitWithMemory(
       memory: compactItemUnitMemory({
         ...recorded,
         unknownReason: "unconvertible_switch",
+        lastKnownUnit: food.unit,
       }),
     };
   }
@@ -1052,4 +1063,100 @@ export function convertPortionUnit(
   options?: ConvertPortionUnitOptions,
 ): EditableFoodItem {
   return convertPortionUnitWithMemory(food, nextUnit, profile, options).item;
+}
+
+export interface PortionUnitClassification {
+  autoConvertible: PortionUnit[];
+  manualEntry: PortionUnit[];
+  restoreUnit: PortionUnit | null;
+  isUnconvertibleSwitch: boolean;
+}
+
+export function classifyPortionUnits(
+  food: EditableFoodItem,
+  profile: NutritionProfile | null,
+  options?: ConvertPortionUnitOptions,
+): PortionUnitClassification {
+  const memory = options?.memory;
+  const isUnconvertibleSwitch =
+    !hasKnownPortion(food) && memory?.unknownReason === "unconvertible_switch";
+
+  const restoreUnit = ((): PortionUnit | null => {
+    if (!isUnconvertibleSwitch) return null;
+    if (
+      memory?.lastKnownUnit &&
+      isValidUnitPortionSnapshot(memory.byUnit[memory.lastKnownUnit], memory.lastKnownUnit)
+    ) {
+      return memory.lastKnownUnit;
+    }
+    const original = options?.originalItem;
+    if (
+      original &&
+      !memory?.suppressOriginalFallback &&
+      originalItemFallbackSnapshot(food, original.unit, original)
+    ) {
+      return original.unit;
+    }
+    const priority: PortionUnit[] = ["ml", "g", "bowl", "cup", "piece"];
+    for (const unit of priority) {
+      if (isValidUnitPortionSnapshot(memory?.byUnit[unit], unit)) {
+        return unit;
+      }
+    }
+    return null;
+  })();
+
+  const autoConvertible: PortionUnit[] = [];
+  const manualEntry: PortionUnit[] = [];
+  const hasKnown = hasKnownPortion(food);
+  const anchor = hasKnown ? resolveAnchor(food) : null;
+
+  for (const unit of portionUnits) {
+    if (hasKnown) {
+      if (unit === food.unit) {
+        autoConvertible.push(unit);
+        continue;
+      }
+      const anchorUnit = anchor?.unit ?? food.unit;
+      const canScale =
+        (unit === anchorUnit &&
+          isValidPortionAnchor(food.portionAnchor) &&
+          (!profile || profileSupportsAnchorUnit(profile, unit))) ||
+        profileConversionScale(profile, anchorUnit, unit) !== null;
+      const hasRemembered =
+        isValidUnitPortionSnapshot(memory?.byUnit[unit], unit) ||
+        (memory ? findConvertibleRememberedSnapshot(memory.byUnit, unit, profile) !== null : false) ||
+        Boolean(
+          !memory?.suppressOriginalFallback &&
+          originalItemFallbackSnapshot(food, unit, options?.originalItem),
+        );
+      if (canScale || hasRemembered) {
+        autoConvertible.push(unit);
+      } else {
+        manualEntry.push(unit);
+      }
+    } else if (isUnconvertibleSwitch && memory) {
+      const canRestore =
+        isValidUnitPortionSnapshot(memory.byUnit[unit], unit) ||
+        findConvertibleRememberedSnapshot(memory.byUnit, unit, profile) !== null ||
+        Boolean(
+          !memory.suppressOriginalFallback &&
+          originalItemFallbackSnapshot(food, unit, options?.originalItem),
+        );
+      if (canRestore) {
+        autoConvertible.push(unit);
+      } else {
+        manualEntry.push(unit);
+      }
+    } else {
+      manualEntry.push(unit);
+    }
+  }
+
+  return {
+    autoConvertible,
+    manualEntry,
+    restoreUnit,
+    isUnconvertibleSwitch,
+  };
 }

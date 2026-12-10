@@ -10,7 +10,12 @@ import {
   portionUnits,
   type PortionUnit,
 } from "@/lib/domain/food-analysis";
-import type { EditableFoodItem, PortionPreset } from "@/lib/domain/editable-meal";
+import {
+  classifyPortionUnits,
+  type EditableFoodItem,
+  type PortionPreset,
+  type PortionUnitClassification,
+} from "@/lib/domain/editable-meal";
 import { displayFoodCalories, type CalculatedFood } from "@/lib/nutrition/calculation";
 import { RANGE_RATIO_FOLLOW_UP } from "@/lib/nutrition/recipe-calculator";
 import { templateRangeNeedsFollowUp } from "@/lib/nutrition/recipe-templates";
@@ -36,6 +41,8 @@ interface FoodEditorProps {
   item: EditableFoodItem;
   calculation: CalculatedFood;
   recognition: RecognitionBadge;
+  unitClassification?: PortionUnitClassification;
+  hasUnitProfile?: boolean;
   onNameChange: (name: string) => void;
   onPortionPreview?: (
     field: "portionMin" | "portionMax",
@@ -149,6 +156,8 @@ export function FoodEditor({
   item,
   calculation,
   recognition,
+  unitClassification,
+  hasUnitProfile,
   onNameChange,
   onPortionPreview,
   onPortionChange,
@@ -158,6 +167,7 @@ export function FoodEditor({
   onMilkChoice,
   onConfirmSeparateMilk,
 }: FoodEditorProps) {
+  const [reselectingMilk, setReselectingMilk] = useState(false);
   const nutrition = calculation.match;
   const fieldId = `food-${item.id}`;
   const choseOther = item.userMilkTypeChoice === "other"
@@ -166,6 +176,11 @@ export function FoodEditor({
   const confirmMilk = !choseOther && !item.userMilkTypeChoice && (
     photoGenericMilkNeedsConfirmation(item) || item.otherMilkNotice === PLANT_MILK_PHOTO_NOTICE
   );
+  const canRechooseMilk = Boolean(onMilkChoice) && (choseOther || Boolean(item.userMilkTypeChoice));
+  const showMilkChooser = confirmMilk || (canRechooseMilk && reselectingMilk);
+  const resolvedUnitClassification =
+    unitClassification ?? classifyPortionUnits(item, calculation.profile ?? item.nutritionMatch?.profile ?? null);
+  const itemHasUnitProfile = hasUnitProfile ?? Boolean(calculation.profile ?? item.nutritionMatch?.profile);
   const mergedMilk = Boolean(item.duplicateMilkNotice)
     || item.uncertaintyReasons.includes(MERGED_DUPLICATE_MILK_NOTICE);
   const suspectedMilk = item.suspectedDuplicateMilk === true;
@@ -199,7 +214,10 @@ export function FoodEditor({
             autoComplete="off"
             required
             maxLength={80}
-            onChange={(event) => onNameChange(event.currentTarget.value)}
+            onChange={(event) => {
+              setReselectingMilk(false);
+              onNameChange(event.currentTarget.value);
+            }}
           />
         </div>
         <button
@@ -230,17 +248,35 @@ export function FoodEditor({
         </span>
       </div>
 
-      {confirmMilk ? (
+      {showMilkChooser ? (
         <fieldset className="preset-fieldset">
           <legend>請選擇這杯飲品的種類</legend>
           <div className="milk-choice-control">
             {PHOTO_MILK_CHOICES.map((choice) => (
-              <button key={choice.id} type="button" onClick={() => onMilkChoice?.(choice.id)}>
+              <button
+                key={choice.id}
+                type="button"
+                onClick={() => {
+                  setReselectingMilk(false);
+                  onMilkChoice?.(choice.id);
+                }}
+              >
                 {choice.label}
               </button>
             ))}
+            {reselectingMilk && !confirmMilk ? (
+              <button type="button" onClick={() => setReselectingMilk(false)}>
+                取消
+              </button>
+            ) : null}
           </div>
         </fieldset>
+      ) : canRechooseMilk ? (
+        <div className="milk-choice-control">
+          <button type="button" onClick={() => setReselectingMilk(true)}>
+            重新選擇飲品種類
+          </button>
+        </div>
       ) : null}
 
       <fieldset className="preset-fieldset">
@@ -289,17 +325,73 @@ export function FoodEditor({
               onUnitChange(event.currentTarget.value as PortionUnit)
             }
           >
-            {portionUnits.map((unit) => (
-              <option key={unit} value={unit}>
-                {unitCopy[unit]}
-              </option>
-            ))}
+            {resolvedUnitClassification.autoConvertible.length > 0 &&
+            resolvedUnitClassification.manualEntry.length > 0 ? (
+              <>
+                <optgroup
+                  label={
+                    resolvedUnitClassification.isUnconvertibleSwitch
+                      ? "可自動換算／還原"
+                      : "可自動換算"
+                  }
+                >
+                  {resolvedUnitClassification.autoConvertible.map((unit) => (
+                    <option key={unit} value={unit}>
+                      {unitCopy[unit]}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="需手動填寫份量">
+                  {resolvedUnitClassification.manualEntry.map((unit) => (
+                    <option key={unit} value={unit}>
+                      {unitCopy[unit]}
+                    </option>
+                  ))}
+                </optgroup>
+              </>
+            ) : resolvedUnitClassification.autoConvertible.length > 0 ? (
+              <optgroup label="可自動換算">
+                {resolvedUnitClassification.autoConvertible.map((unit) => (
+                  <option key={unit} value={unit}>
+                    {unitCopy[unit]}
+                  </option>
+                ))}
+              </optgroup>
+            ) : (
+              <optgroup label="需手動填寫份量">
+                {portionUnits.map((unit) => (
+                  <option key={unit} value={unit}>
+                    {unitCopy[unit]}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </div>
       </div>
 
       {item.portionMin === null ? (
-        <p className="food-uncertainty" role="status">請核對食物名稱；現有資料不足以判斷你吃了多少。可填寫份量；留空儲存時，本餐 kcal 會標示為未知。</p>
+        resolvedUnitClassification.isUnconvertibleSwitch ? (
+          <>
+            <p className="food-uncertainty" role="status">
+              {itemHasUnitProfile
+                ? `此食物未有「${unitCopy[item.unit]}」的可靠換算，未自動轉為數字。可手動填寫「${unitCopy[item.unit]}」份量，或切回支援換算的單位還原原估算。`
+                : `這項食物目前未有營養參考及「${unitCopy[item.unit]}」換算基準，未自動轉為數字。可手動填寫份量，或切回原單位還原原估算。`}
+            </p>
+            {resolvedUnitClassification.restoreUnit ? (
+              <div className="milk-choice-control">
+                <button
+                  type="button"
+                  onClick={() => onUnitChange(resolvedUnitClassification.restoreUnit!)}
+                >
+                  切回「{unitCopy[resolvedUnitClassification.restoreUnit]}」還原份量
+                </button>
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <p className="food-uncertainty" role="status">請核對食物名稱；現有資料不足以判斷你吃了多少。可填寫份量；留空儲存時，本餐 kcal 會標示為未知。</p>
+        )
       ) : null}
 
       {isTemplateFollowUp || isWideComposite ? (

@@ -161,13 +161,20 @@ describe("negative match rules", () => {
 
     const lowFat = food("低脂奶", "低脂奶", "ingredient");
     expect(contradictoryDairyMilkLabel(lowFat)).toBe(false);
-    expect(provider.resolve(lowFat).profile?.id).not.toBe("whole-milk");
-    expect(reachesUsdaLive(lowFat)).toBe(true);
+    expect(provider.resolve(lowFat).profile?.id).toBe("low-fat-milk");
+    expect(provider.resolve(lowFat).includedInTotal).toBe(true);
+    expect(reachesUsdaLive(lowFat)).toBe(false);
 
     const freshButLowFat = { ...food("鮮奶", "fresh milk", "ingredient"), notes: "低脂" };
     expect(contradictoryDairyMilkLabel(freshButLowFat)).toBe(false);
-    expect(provider.resolve(freshButLowFat).profile?.id).not.toBe("whole-milk");
-    expect(reachesUsdaLive(freshButLowFat)).toBe(true);
+    expect(provider.resolve(freshButLowFat).profile?.id).toBe("low-fat-milk");
+    expect(provider.resolve(freshButLowFat).includedInTotal).toBe(true);
+    expect(reachesUsdaLive(freshButLowFat)).toBe(false);
+
+    const skim = food("脫脂奶", "skim milk", "ingredient");
+    expect(contradictoryDairyMilkLabel(skim)).toBe(false);
+    expect(provider.resolve(skim).profile).toBeNull();
+    expect(reachesUsdaLive(skim)).toBe(true);
 
     const guarded = [
       food("鮮奶", "fresh milk", "ingredient"),

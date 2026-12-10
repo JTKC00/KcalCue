@@ -23,11 +23,13 @@ import {
   chocolateMilkName,
   contradictoryDairyMilkLabel,
   explicitLowFatMilk,
+  explicitSkimMilk,
   isCompositeIdentity,
   isUnsweetenedLemonTea,
   normalizeFoodName,
   photoGenericMilkNeedsConfirmation,
   profileBlockedByNegativeRule,
+  uncertainDairyFatMilk,
   type MealPlantMilkContext,
 } from "./canonical";
 import {
@@ -41,7 +43,7 @@ import {
   UNSWEETENED_LEMON_TEA_UNCALCULATED_REASON,
 } from "./negative-rules";
 import { SUSPECTED_DUPLICATE_MILK_NOTICE } from "@/lib/domain/milk-dedupe";
-import { milkResolveSubject, type UserMilkTypeChoice } from "./photo-milk";
+import { milkResolveSubject, photoMilkChoiceById, type UserMilkTypeChoice } from "./photo-milk";
 import {
   COMPOSITE_GENERIC_FALLBACK_REASON,
   isCompatibleNutritionIdentity,
@@ -81,7 +83,7 @@ function namesOf(profile: NutritionProfile): string[] {
 function isLowFatMilkProfile(profile: NutritionProfile): boolean {
   if (profile.id === "whole-milk") return false;
   const text = normalizeFoodName(namesOf(profile).join(" "));
-  const lowFat = /低脂|脫脂|脱脂|low fat|reduced fat|skim/.test(text);
+  const lowFat = /低脂|減脂|low fat|reduced fat|semi skimmed/.test(text);
   return lowFat && /奶|milk/.test(text);
 }
 
@@ -215,6 +217,25 @@ function classifyMatch(
     };
   }
 
+  if (
+    (identity.canonicalName === "oat-milk" && profile.id === "oat-milk") ||
+    (identity.canonicalName === "soy-milk" && profile.id === "unsweetened-soy-milk")
+  ) {
+    return {
+      matchType: "exact_canonical",
+      confidence: "medium",
+      reasons: [profile.densityBasis],
+    };
+  }
+
+  if (identity.canonicalName === "low-fat-milk" && isLowFatMilkProfile(profile)) {
+    return {
+      matchType: "exact_canonical",
+      confidence: "high",
+      reasons: [profile.densityBasis || "名稱對應目錄中的低脂或減脂奶。"],
+    };
+  }
+
   if (aliasExact && identity.canonicalName === profile.canonicalName) {
     reasons.push("名稱與參考資料的標準名稱一致。");
     if (
@@ -317,36 +338,16 @@ export function resolveNutritionMatch(
   }
   const subject = milkResolveSubject(food);
   const effectiveUnit = effectiveFoodEstimate(subject).unit;
-  const explicitChoice = food.userMilkTypeChoice != null;
-  const identity = canonicalizeFood(subject);
-  // Only a user's chooser action selects these reference entries. Model
-  // plant-milk guesses retain the existing negative dairy/USDA guards.
-  if (food.userMilkTypeChoice === "oat" || food.userMilkTypeChoice === "soy") {
-    const profileId = food.userMilkTypeChoice === "oat" ? "oat-milk" : "unsweetened-soy-milk";
-    const profile = catalog.find(item => item.id === profileId);
-    const selectedIdentity: CanonicalFoodIdentity = {
-      canonicalName: food.userMilkTypeChoice === "oat" ? "oat-milk" : "soy-milk",
-      category: "dairy",
-      preparation: "unknown",
-      qualifiers: [],
-    };
-    if (!profile) {
-      return unmatched({
-        profile: null, confidence: "low", matchType: "unresolved",
-        reasons: ["未有足夠可靠的營養參考資料可以配對。"], identity: selectedIdentity,
-      }, "INSUFFICIENT_COVERAGE");
-    }
-    if (!profileSupportsUnit(profile, effectiveUnit)) {
-      return unmatched({
-        profile: null, confidence: "low", matchType: "unresolved",
-        reasons: [`未有 ${effectiveUnit} 的可靠克重換算，因此不納入總數。`], identity: selectedIdentity,
-      }, "UNIT_CONVERSION_MISSING");
-    }
-    return {
-      profile, confidence: "medium", matchType: "exact_canonical",
-      reasons: [profile.densityBasis], identity: selectedIdentity, includedInTotal: true,
-    };
-  }
+  const explicitChoice = photoMilkChoiceById(food.userMilkTypeChoice);
+  const identity: CanonicalFoodIdentity = explicitChoice
+    ? {
+        canonicalName: explicitChoice.canonicalName,
+        category: "dairy",
+        preparation: "unknown",
+        qualifiers: [],
+      }
+    : canonicalizeFood(subject);
+
   if (!explicitChoice && contradictoryDairyMilkLabel(food, mealContext)) {
     return unmatched({
       profile: null,
@@ -374,36 +375,7 @@ export function resolveNutritionMatch(
       identity,
     }, "INSUFFICIENT_COVERAGE");
   }
-  if (explicitLowFatMilk(subject)) {
-    const lowFatProfile = findLowFatMilkProfile(catalog);
-    if (!lowFatProfile) {
-      return unmatched({
-        profile: null,
-        confidence: "low",
-        matchType: "unresolved",
-        reasons: [LOW_FAT_MILK_UNCALCULATED_REASON],
-        identity,
-      }, "INSUFFICIENT_COVERAGE");
-    }
-    if (!profileSupportsUnit(lowFatProfile, effectiveUnit)) {
-      return unmatched({
-        profile: null,
-        confidence: "low",
-        matchType: "unresolved",
-        reasons: [`未有 ${effectiveUnit} 的可靠克重換算，因此不納入總數。`],
-        identity,
-      }, "UNIT_CONVERSION_MISSING");
-    }
-    return {
-      profile: lowFatProfile,
-      confidence: "high",
-      matchType: "exact_canonical",
-      reasons: ["名稱對應目錄中的低脂或減脂奶。"],
-      identity,
-      includedInTotal: true,
-    };
-  }
-  if (photoGenericMilkNeedsConfirmation(subject, mealContext)) {
+  if (!explicitChoice && (photoGenericMilkNeedsConfirmation(subject, mealContext) || uncertainDairyFatMilk(subject))) {
     return unmatched({
       profile: null,
       confidence: "low",
@@ -411,6 +383,24 @@ export function resolveNutritionMatch(
       reasons: [PHOTO_GENERIC_MILK_CONFIRMATION_REASON],
       identity,
     }, "AMBIGUOUS_MATCH");
+  }
+  if (!explicitChoice && explicitSkimMilk(subject)) {
+    return unmatched({
+      profile: null,
+      confidence: "low",
+      matchType: "unresolved",
+      reasons: [LOW_FAT_MILK_UNCALCULATED_REASON],
+      identity,
+    }, "INSUFFICIENT_COVERAGE");
+  }
+  if ((explicitChoice?.id === "low-fat" || explicitLowFatMilk(subject)) && !findLowFatMilkProfile(catalog)) {
+    return unmatched({
+      profile: null,
+      confidence: "low",
+      matchType: "unresolved",
+      reasons: [LOW_FAT_MILK_UNCALCULATED_REASON],
+      identity,
+    }, "INSUFFICIENT_COVERAGE");
   }
   if (identity.qualifiers.includes("ambiguous")) {
     return unmatched({
@@ -422,12 +412,17 @@ export function resolveNutritionMatch(
     }, "AMBIGUOUS_MATCH");
   }
 
-  const eligibleCatalog = catalog.filter(
-    // Plant references are selected by the explicit chooser branch above;
-    // their names alone must not relax existing uncertain-photo matching.
-    (profile) => profile.id !== "oat-milk" && profile.id !== "unsweetened-soy-milk" &&
-      !profileBlockedByNegativeRule(subject, identity, profile),
-  );
+  const eligibleCatalog = catalog.filter((profile) => {
+    // Plant milk profiles require an explicit user choice so raw model guesses
+    // retain existing uncertain-photo negative rules.
+    if (profile.id === "oat-milk" || profile.id === "unsweetened-soy-milk") {
+      return explicitChoice?.profileId === profile.id;
+    }
+    if (explicitChoice && profile.id === explicitChoice.profileId) {
+      return true;
+    }
+    return !profileBlockedByNegativeRule(subject, identity, profile);
+  });
   const ranked = eligibleCatalog
     .map((profile) => ({
       profile,

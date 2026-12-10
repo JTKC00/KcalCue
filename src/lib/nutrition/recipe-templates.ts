@@ -220,6 +220,13 @@ const families: readonly FamilyInput[] = [
         part("sauce", "蠔油", "oysterSauce", g(8, 16)),
         part("vegetable", "熟白菜仔", "pakChoi", g(15, 35)),
       ], "牛肉用連脂炆牛肩。", "friedRiceMeatless", "美國中餐館無肉炒飯，只核對以飯為主的碟的數量級。"),
+      dish("scrambled-egg-beef-rice", g(400, 500), "bowl", [
+        part("rice", "熟白米", "rice", g(220, 290)),
+        part("egg", "滑蛋", "scrambledEgg", g(85, 130)),
+        part("beef", "牛肉（瘦炆牛肉到連脂炆牛肩）", "beefLean", g(60, 100), "beefChuck"),
+        part("sauce", "醬汁（豉油到蠔油）", "soySauce", g(8, 18), "oysterSauce"),
+        part("oil", "食油", "oil", g(6, 16)),
+      ], "港式茶餐廳滑蛋牛肉飯以熟白米、炒蛋、瘦到連脂牛肉、豉油／蠔油醃料及鑊油構成；生粉芡量小未單獨拆分。", "friedRiceMeatless", "美國中餐館無肉炒飯，只核對以飯為主的碟頭飯數量級。"),
     ],
   },
   {

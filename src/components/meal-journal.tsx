@@ -2532,15 +2532,19 @@ export function MealJournal({
                 <div className={`day-summary journal-card ${tab === "today" ? "today-summary" : "history-summary"}`} role="region" aria-label={tab === "today" ? "今日摘要" : `${formatDisplayDate(date)} 摘要`}>
                   <div className="day-summary-count"><span>{tab === "today" ? "今日餐數" : "餐數"}</span><strong>{calories.mealCount}</strong><small>餐</small></div>
                   <div className={calorieRange ? "day-summary-kcal" : "day-summary-kcal is-unknown"}>
-                    <span>{calorieRange && calories.partialCount + calories.unknownCount > 0 ? "已知部分卡路里" : "卡路里"}</span>
+                    <span>{calorieRange && calories.isPartial ? "已知部分卡路里" : "卡路里"}</span>
                     <strong>{calorieRange
-                      ? calories.referenceCount ? `${calorieRange.min}–${calorieRange.max}` : calorieRange.min
+                      ? calories.referenceItemCount > 0 || calorieRange.min !== calorieRange.max
+                        ? `${calorieRange.min}–${calorieRange.max}`
+                        : calorieRange.min
                       : "未知"}</strong>
                     <small>kcal</small>
                     <RangeRail range={calorieRange ? { min: calorieRange.min, max: calorieRange.max } : null} />
                   </div>
                   {Object.entries(nutrition.totals).filter(([key]) => key !== "calories").map(([key, range]) => {
                     const rounded = roundRange(range, 1);
+                    const macroKey = key as "protein" | "carbs" | "fat";
+                    const hasMacroData = nutrition.macroIncludedCount[macroKey] > 0;
                     return (
                       <div key={key} className="day-summary-macro">
                         <span>
@@ -2553,7 +2557,7 @@ export function MealJournal({
                           }
                         </span>
                         <strong>
-                          {nutrition.includedCount
+                          {hasMacroData
                             ? `${rounded.min}–${rounded.max}`
                             : "未知"}
                         </strong>
@@ -2562,11 +2566,34 @@ export function MealJournal({
                     );
                   })}
                   {calories.manualCount > 0 && <p className="day-summary-note">含 {calories.manualCount} 餐手動卡路里記錄；營養素仍按食物參考估算。</p>}
-                  {calories.partialCount + calories.unknownCount > 0 && <p className="day-summary-note is-gap">以上並非全日總數：{calories.partialCount + calories.unknownCount} 餐未完整計入，未知不代表零。</p>}
-                  {nutrition.includedCount < nutrition.totalCount && (
+                  {calories.isPartial && (
                     <p className="day-summary-note is-gap">
-                      營養素部分估算：只計入 {nutrition.includedCount}／
-                      {nutrition.totalCount} 項食物，未計入項目不代表零營養。
+                      以上並非全日總數：{calories.incompleteMealCount} 餐未完整計入
+                      {calories.uncalculatedItemCount > 0
+                        ? `，尚有 ${calories.uncalculatedItemCount} 項食物未能計算`
+                        : ""}
+                      ，未知不代表零。
+                    </p>
+                  )}
+                  {Math.min(
+                    nutrition.includedCount,
+                    nutrition.macroIncludedCount.protein,
+                    nutrition.macroIncludedCount.carbs,
+                    nutrition.macroIncludedCount.fat,
+                  ) < nutrition.totalCount && (
+                    <p className="day-summary-note is-gap">
+                      營養素部分估算：只計入 {Math.min(
+                        nutrition.includedCount,
+                        nutrition.macroIncludedCount.protein,
+                        nutrition.macroIncludedCount.carbs,
+                        nutrition.macroIncludedCount.fat,
+                      )}／
+                      {nutrition.totalCount} 項食物（尚有 {nutrition.totalCount - Math.min(
+                        nutrition.includedCount,
+                        nutrition.macroIncludedCount.protein,
+                        nutrition.macroIncludedCount.carbs,
+                        nutrition.macroIncludedCount.fat,
+                      )} 項未能計算），未計入項目不代表零營養。
                     </p>
                   )}
                 </div>

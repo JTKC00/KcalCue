@@ -442,7 +442,7 @@ it("groups Today meals by breakfast, lunch, dinner and snack without changing th
   expect(within(groups[3]).getByText("未有記錄")).toBeVisible();
 });
 
-it("labels an insufficient meal unknown and excludes its partial kcal from Today", async () => {
+it("labels an insufficient meal unknown while counting its known item in Today partial summary", async () => {
   const known = createEditableFoodItems([demoFoodAnalysis.foods[0]])[0];
   const match = new LocalNutritionProvider().resolve(foodEstimateSchema.parse(known));
   const unknown = {
@@ -460,8 +460,64 @@ it("labels an insufficient meal unknown and excludes its partial kcal from Today
   });
   expect(await screen.findByText("整餐卡路里未知；詳情可查看已知食物估算")).toBeInTheDocument();
   const summary = document.querySelector(".day-summary");
-  expect(summary).toHaveTextContent("卡路里未知kcal");
-  expect(summary).toHaveTextContent("以上並非全日總數：1 餐未完整計入");
+  expect(summary).toHaveTextContent("已知部分卡路里195–260kcal");
+  expect(summary).toHaveTextContent("以上並非全日總數：1 餐未完整計入，尚有 1 項食物未能計算，未知不代表零。");
+  expect(summary).toHaveTextContent("營養素部分估算：只計入 1／2 項食物（尚有 1 項未能計算）");
+});
+
+it("includes known items from an insufficient second meal alongside a complete first meal in Today summary", async () => {
+  const provider = new LocalNutritionProvider();
+  const rice = createEditableFoodItems([demoFoodAnalysis.foods[0]])[0];
+  const icedMilkTea = createEditableFoodItems([{
+    displayName: "凍奶茶",
+    normalizedName: "iced hong kong milk tea",
+    identityLevel: "dish",
+    portionMin: 300,
+    portionMax: 350,
+    unit: "ml",
+    recognitionConfidence: 0.8,
+    portionConfidence: 0.7,
+    uncertaintyReasons: [],
+  }])[0];
+  const teaMatch = provider.resolve(foodEstimateSchema.parse(icedMilkTea));
+  const unknownDish = {
+    ...rice,
+    id: "unknown-dish",
+    displayName: "神秘特餐",
+    normalizedName: "mystery dish",
+    nutritionMatch: { ...teaMatch, profile: null, includedInTotal: false },
+  };
+  const meal1: MealRecord = {
+    ...newDraft(),
+    id: "meal-1",
+    mealType: "breakfast",
+    userId: "a",
+    mode: "manual",
+    items: [rice],
+    updatedAt: new Date().toISOString(),
+    mutationId: crypto.randomUUID(),
+  };
+  const meal2: MealRecord = {
+    ...newDraft(),
+    id: "meal-2",
+    mealType: "lunch",
+    userId: "a",
+    mode: "manual",
+    items: [{ ...icedMilkTea, nutritionMatch: teaMatch }, unknownDish],
+    updatedAt: new Date().toISOString(),
+    mutationId: crypto.randomUUID(),
+  };
+  fixture.list.mockResolvedValue([meal1, meal2]);
+  render(<MealJournal initialProviderMode="demo" />);
+  await act(async () => {
+    fixture.callback!({ uid: "a", email: "a@example.com" });
+  });
+  expect(await screen.findByText("整餐卡路里未知；詳情可查看已知食物估算")).toBeInTheDocument();
+  const summary = document.querySelector(".day-summary");
+  expect(summary).toHaveTextContent("今日餐數2餐");
+  expect(summary).toHaveTextContent("已知部分卡路里");
+  expect(summary).not.toHaveTextContent("已知部分卡路里195–260kcal");
+  expect(summary).toHaveTextContent("以上並非全日總數：1 餐未完整計入，尚有 1 項食物未能計算，未知不代表零。");
 });
 
 it("never renders an older account's late cache result after switching users", async () => {

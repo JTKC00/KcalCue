@@ -806,7 +806,7 @@ describe("POST /api/nutrition/resolve", () => {
     expect(body.matches[0].reasons[0]).toBe(PLANT_MILK_CONTRADICTION_REASON);
   });
 
-  it("resolves 鮮奶 locally and still looks up low-fat milk", async () => {
+  it("resolves 鮮奶 and 低脂奶 locally and still looks up skim milk", async () => {
     vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
     const fetchMock = vi.fn(async (_input: RequestInfo | URL) => Response.json({ foods: [] }));
     vi.stubGlobal("fetch", fetchMock);
@@ -814,18 +814,21 @@ describe("POST /api/nutrition/resolve", () => {
     const response = await POST(resolveRequest([
       { ...remoteFood("鮮奶"), displayName: "鮮奶", normalizedName: "fresh milk" },
       { ...remoteFood("低脂奶"), displayName: "低脂奶", normalizedName: "低脂奶" },
+      { ...remoteFood("脫脂奶"), displayName: "脫脂奶", normalizedName: "脫脂奶" },
     ]));
     const body = await response.json();
     const queries = fetchMock.mock.calls.map((call) =>
       new URL(String(call[0])).searchParams.get("query") ?? "");
 
     expect(response.status).toBe(200);
-    expect(queries).toEqual(["低脂奶"]);
+    expect(queries).toEqual(["脫脂奶"]);
     expect(reserveHourlyUsdaCall).toHaveBeenCalledOnce();
     expect(body.matches[0].profile.id).toBe("whole-milk");
     expect(body.matches[0].includedInTotal).toBe(true);
-    expect(body.matches[1].includedInTotal).toBe(false);
-    expect(body.matches[1].profile).toBeNull();
+    expect(body.matches[1].profile.id).toBe("low-fat-milk");
+    expect(body.matches[1].includedInTotal).toBe(true);
+    expect(body.matches[2].includedInTotal).toBe(false);
+    expect(body.matches[2].profile).toBeNull();
   });
 
   it("resolves 鮮奶 locally when no USDA key is configured", async () => {

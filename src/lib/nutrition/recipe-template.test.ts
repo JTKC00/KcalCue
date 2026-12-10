@@ -219,4 +219,23 @@ describe("recipe templates", () => {
     expect(ranges?.max).toBe(315);
     expect(ranges?.max).toBeLessThan(480);
   });
+
+  it("provides a complete USDA-backed recipe template and bowl baseline for 滑蛋牛肉飯", () => {
+    const compiled = compiledDishTemplates.find((item) => item.dishId === "scrambled-egg-beef-rice");
+    expect(compiled).toBeTruthy();
+    expect(compiled?.complete).toBe(true);
+    expect(compiled?.needsFollowUp).toBe(false);
+    expect(compiled?.profile?.gramsPerUnit).toEqual({ g: 1, bowl: 450 });
+    expect(compiled?.calculation.per100g.calories.min).toBeGreaterThanOrEqual(140);
+    expect(compiled?.calculation.per100g.calories.max).toBeLessThanOrEqual(220);
+
+    const provider = new LocalNutritionProvider();
+    const plate = { ...food("滑蛋牛肉飯"), portionMin: 500, portionMax: 750, unit: "g" as const };
+    const match = provider.resolve(plate);
+    expect(match.profile?.id).toBe("template:scrambled-egg-beef-rice");
+    expect(match.includedInTotal).toBe(true);
+    const gramsCalories = calculateFoodNutrition(plate, match).ranges?.calories;
+    expect(gramsCalories?.min).toBeGreaterThan(700);
+    expect(gramsCalories?.max).toBeLessThan(1600);
+  });
 });

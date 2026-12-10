@@ -3,11 +3,11 @@ import { effectivePortion, type EditableFoodItem } from "@/lib/domain/editable-m
 import { NutritionService } from "@/lib/nutrition/service";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
 import {
+  displayFoodCalories,
   displayMealCalories,
   hasUnknownConfirmedPortion,
   mealReferenceEligibility,
   mealShowsTotal,
-  roundRange,
 } from "@/lib/nutrition/calculation";
 import type { NutrientRange } from "@/lib/nutrition/types";
 
@@ -104,25 +104,105 @@ export function mealCalories(meal: CalorieMeal): MealCalorieSummary {
   };
 }
 
-export function dayCalories(records: CalorieMeal[]) {
+function isValidNutrientRange(
+  range: NutrientRange | null | undefined,
+): range is NutrientRange {
+  return Boolean(
+    range &&
+    Number.isFinite(range.min) &&
+    Number.isFinite(range.max) &&
+    range.min >= 0 &&
+    range.max >= range.min,
+  );
+}
+
+export interface DayCalorieSummary {
+  range: NutrientRange | null;
+  mealCount: number;
+  manualCount: number;
+  referenceCount: number;
+  partialCount: number;
+  unknownCount: number;
+  invalidCount: number;
+  includedItemCount: number;
+  referenceItemCount: number;
+  uncalculatedItemCount: number;
+  totalItemCount: number;
+  incompleteMealCount: number;
+  isPartial: boolean;
+}
+
+export function dayCalories(records: CalorieMeal[]): DayCalorieSummary {
   const meals = records.filter((record) => record.mode !== "demo");
+  const service = new NutritionService(new LocalNutritionProvider());
   let range: NutrientRange | null = null;
-  let manualCount = 0, referenceCount = 0, partialCount = 0, unknownCount = 0, invalidCount = 0;
+  let manualCount = 0;
+  let referenceCount = 0;
+  let partialCount = 0;
+  let unknownCount = 0;
+  let invalidCount = 0;
+  let includedItemCount = 0;
+  let referenceItemCount = 0;
+  let uncalculatedItemCount = 0;
+  let totalItemCount = 0;
+
   for (const meal of meals) {
-    const summary = mealCalories(meal);
-    if (summary.range) {
-      const contributed = summary.source === "reference"
-        ? roundRange(summary.range, 5)
-        : summary.range;
+    totalItemCount += meal.items.length;
+
+    if (meal.calorieCorrection !== undefined && meal.calorieCorrection !== null) {
+      const parsed = storedCorrectionSchema.safeParse(meal.calorieCorrection);
+      if (!parsed.success) {
+        invalidCount += 1;
+        unknownCount += 1;
+        uncalculatedItemCount += meal.items.length;
+        continue;
+      }
       range ??= { min: 0, max: 0 };
-      range.min += contributed.min;
-      range.max += contributed.max;
+      range.min += parsed.data.kcal;
+      range.max += parsed.data.kcal;
+      manualCount += 1;
+      includedItemCount += meal.items.length;
+      continue;
     }
-    if (summary.source === "user") manualCount++;
-    if (summary.source === "reference") referenceCount++;
-    if (summary.coverage === "partial") partialCount++;
-    if (summary.coverage === "none" || summary.coverage === "insufficient") unknownCount++;
-    if (summary.invalidCorrection) invalidCount++;
+
+    const reference = service.calculateMeal(meal.items);
+    const coverage = mealReferenceEligibility(reference);
+    if (mealShowsTotal(coverage)) {
+      referenceCount += 1;
+      if (coverage === "partial") partialCount += 1;
+    } else {
+      unknownCount += 1;
+    }
+
+    for (const food of reference.foods) {
+      const itemCalories = displayFoodCalories(food);
+      if (isValidNutrientRange(itemCalories)) {
+        range ??= { min: 0, max: 0 };
+        range.min += itemCalories.min;
+        range.max += itemCalories.max;
+        includedItemCount += 1;
+        referenceItemCount += 1;
+      } else {
+        uncalculatedItemCount += 1;
+      }
+    }
   }
-  return { range, mealCount: meals.length, manualCount, referenceCount, partialCount, unknownCount, invalidCount };
+
+  const incompleteMealCount = partialCount + unknownCount;
+  const isPartial = uncalculatedItemCount > 0 || incompleteMealCount > 0 || invalidCount > 0;
+  return {
+    range,
+    mealCount: meals.length,
+    manualCount,
+    referenceCount,
+    partialCount,
+    unknownCount,
+    invalidCount,
+    includedItemCount,
+    referenceItemCount,
+    uncalculatedItemCount,
+    totalItemCount,
+    incompleteMealCount,
+    isPartial,
+  };
 }

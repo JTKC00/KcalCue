@@ -112,6 +112,10 @@ export function canReuseNutritionMatchForNameEdit(
     }
   }
 
+  if ((currentFood.userMilkTypeChoice ?? null) !== (nextFood.userMilkTypeChoice ?? null)) {
+    return false;
+  }
+
   const currentIdentity = canonicalizeFood(currentFood);
   const nextIdentity = canonicalizeFood(nextFood);
   const matchIdentityKey = nutritionIdentityKey(match.identity);

@@ -38,7 +38,7 @@ import {
 } from "@/lib/nutrition/canonical";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
 import { PHOTO_GENERIC_MILK_CONFIRMATION_REASON, PHOTO_MILK_OTHER_REASON, PLANT_MILK_CONTRADICTION_REASON } from "@/lib/nutrition/negative-rules";
-import { PHOTO_MILK_CHOICES, type PhotoMilkChoiceId } from "@/lib/nutrition/photo-milk";
+import { PHOTO_MILK_CHOICES, photoMilkChoiceByLabel, type PhotoMilkChoiceId } from "@/lib/nutrition/photo-milk";
 import {
   canReuseNutritionMatchForNameEdit,
   enrichmentContextKey,
@@ -95,6 +95,7 @@ export interface EditorFlushResult {
 
 interface PendingPortionEdit extends PortionPreviewUpdate {
   field: "portionMin" | "portionMax";
+  peerAnchor?: number | null;
 }
 
 function computePortionRange(
@@ -129,6 +130,7 @@ function applyPortionPreview(
     item,
     preview.field,
     normalizePortionNumber(preview.value),
+    preview.peerAnchor,
   );
   const portionChanged =
     portionMin !== item.portionMin || portionMax !== item.portionMax;
@@ -143,6 +145,8 @@ function applyPortionPreview(
     ...clearPortionAnchor(item),
     portionMin,
     portionMax,
+    originalPortionMin: portionMin,
+    originalPortionMax: portionMax,
   };
   const shouldRecomputeMatch =
     !item.nutritionMatch || !hasKnownPortion(item) || piecePackBoundaryCrossed;
@@ -1046,7 +1050,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
     if (stage === "result") {
       onDraftChange?.(
         {
-          items: guardedItems,
+          items: displayItems,
           analysis,
           analysisProvenance,
           mode: activeMode,
@@ -1061,7 +1065,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
         file,
       );
     }
-  }, [stage, guardedItems, unitPortionMemory, analysisOriginalItems, originalEnrichmentContext, analysis, analysisProvenance, activeMode, file, onDraftChange]);
+  }, [stage, displayItems, unitPortionMemory, analysisOriginalItems, originalEnrichmentContext, analysis, analysisProvenance, activeMode, file, onDraftChange]);
   useEffect(() => {
     if (!initialDraft?.photo) return;
     const url = URL.createObjectURL(initialDraft.photo);
@@ -1784,8 +1788,9 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
     if (normalizeFoodName(currentItem.displayName) !== normalizeFoodName(name)) {
       setItemUnitMemory(id, undefined);
     }
-    const seeded = milkChoice
-      ? { ...currentItem, userMilkTypeChoice: milkChoice, otherMilkNotice: undefined }
+    const effectiveMilkChoice = milkChoice ?? photoMilkChoiceByLabel(name)?.id;
+    const seeded = effectiveMilkChoice
+      ? { ...currentItem, userMilkTypeChoice: effectiveMilkChoice, otherMilkNotice: undefined }
       : { ...currentItem, userMilkTypeChoice: undefined, otherMilkNotice: undefined };
     const renamed = renameFoodItem(seeded, name, originalFoods.get(id) ?? initialDraft?.originalItems.find(food => food.id === id));
     const nextFood = {
@@ -1843,8 +1848,17 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
         );
       }
       updateItem(id, (item) => {
+        const original = originalFoods.get(id) ?? initialDraft?.originalItems.find((food) => food.id === id);
+        const resetExplicitName = Boolean(photoMilkChoiceByLabel(item.displayName));
+        const fallbackDisplayName =
+          original && !photoMilkChoiceByLabel(original.displayName) ? original.displayName : "牛奶";
+        const fallbackNormalizedName =
+          original && !photoMilkChoiceByLabel(original.displayName) ? original.normalizedName : "milk";
         const next = {
           ...item,
+          ...(resetExplicitName
+            ? { displayName: fallbackDisplayName, normalizedName: fallbackNormalizedName }
+            : {}),
           userMilkTypeChoice: "other" as const,
           otherMilkNotice: PHOTO_MILK_OTHER_REASON,
           uncertaintyReasons: item.uncertaintyReasons.filter((reason) => reason !== PHOTO_MILK_OTHER_REASON),
@@ -1880,6 +1894,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
     id: string,
     field: "portionMin" | "portionMax",
     preview: PortionPreviewUpdate | null,
+    peerAnchor?: number | null,
   ) => {
     if (preview === null) {
       if (portionPreviewsRef.current[id]?.field !== field) return;
@@ -1891,7 +1906,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
     }
     const next = {
       ...portionPreviewsRef.current,
-      [id]: { field, ...preview },
+      [id]: { field, ...preview, peerAnchor },
     };
     portionPreviewsRef.current = next;
     setPortionPreviews(next);
@@ -1901,6 +1916,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
     id: string,
     field: "portionMin" | "portionMax",
     value: number | null,
+    peerAnchor?: number | null,
   ) => {
     clearPortionPreview(id);
     if (value !== null && (!Number.isFinite(value) || value <= 0)) return;
@@ -1935,7 +1951,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
 
     const hadPendingLookup = nameEditTimers.current.has(id) || activeLookupKeysRef.current.has(id);
     const hadKnownPortion = hasKnownPortion(currentItem);
-    const { portionMin, portionMax } = computePortionRange(currentItem, field, normalizedValue);
+    const { portionMin, portionMax } = computePortionRange(currentItem, field, normalizedValue, peerAnchor);
     const portionChanged =
       portionMin !== currentItem.portionMin || portionMax !== currentItem.portionMax;
     const currentEff = effectivePortion(currentItem);
@@ -2016,7 +2032,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
   const handleUnitChange = (id: string, unit: PortionUnit) => {
     const pending = portionPreviewsRef.current[id];
     if (pending && pending.valid) {
-      handlePortionChange(id, pending.field, pending.value);
+      handlePortionChange(id, pending.field, pending.value, pending.peerAnchor);
     } else {
       clearPortionPreview(id);
     }
@@ -2043,11 +2059,31 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
         }
       }
     }
+    const itemUnitMemory = unitPortionMemoryRef.current[id];
     if (!profile) {
+      let resolvedProfile: NutritionMatch["profile"] = null;
+      if (currentItem.displayName.trim()) {
+        if (hasKnownPortion(currentItem)) {
+          resolvedProfile = nutritionProvider.resolve(currentItem, mealContextRef.current).profile;
+        } else if (itemUnitMemory?.unknownReason === "unconvertible_switch") {
+          const rememberedSnap =
+            (itemUnitMemory.lastKnownUnit ? itemUnitMemory.byUnit[itemUnitMemory.lastKnownUnit] : undefined) ??
+            Object.values(itemUnitMemory.byUnit)[0];
+          if (rememberedSnap) {
+            resolvedProfile = nutritionProvider.resolve(
+              {
+                ...currentItem,
+                unit: rememberedSnap.unit,
+                portionMin: rememberedSnap.portionMin,
+                portionMax: rememberedSnap.portionMax,
+              },
+              mealContextRef.current,
+            ).profile;
+          }
+        }
+      }
       profile =
-        (currentItem.displayName.trim() && hasKnownPortion(currentItem)
-          ? nutritionProvider.resolve(currentItem, mealContextRef.current).profile
-          : null) ??
+        resolvedProfile ??
         nutritionProvider.findByName(currentItem.normalizedName) ??
         nutritionProvider.findByName(currentItem.displayName);
     }
@@ -2130,7 +2166,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
   const handlePreset = (id: string, preset: PortionPreset) => {
     const pending = portionPreviewsRef.current[id];
     if (pending && pending.valid) {
-      handlePortionChange(id, pending.field, pending.value);
+      handlePortionChange(id, pending.field, pending.value, pending.peerAnchor);
     } else {
       clearPortionPreview(id);
     }
@@ -2221,7 +2257,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
         };
       }
       for (const [id, entry] of pendingEntries) {
-        handlePortionChange(id, entry.field, entry.value);
+        handlePortionChange(id, entry.field, entry.value, entry.peerAnchor);
       }
       return {
         items: guardList(itemsRef.current),
@@ -2296,6 +2332,7 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
         <ResultView
           analysis={analysis}
           items={displayItems}
+          unitPortionMemory={unitPortionMemory}
           mode={activeMode}
           nutritionPending={effectiveNutritionPending}
           calorieCorrection={calorieCorrection}
@@ -2303,8 +2340,12 @@ export function KcalCueApp({ initialProviderMode, initialDraft, enrichRestoredOn
           previewFailed={previewFailed}
           isHeic={isHeicFile(file?.name ?? "", file?.type)}
           onNameChange={handleNameChange}
-          onPortionPreview={(id, field, preview) => handlePortionPreview(id, field, preview)}
-          onPortionChange={(id, field, value) => handlePortionChange(id, field, value)}
+          onPortionPreview={(id, field, preview, peerAnchor) =>
+            handlePortionPreview(id, field, preview, peerAnchor)
+          }
+          onPortionChange={(id, field, value, peerAnchor) =>
+            handlePortionChange(id, field, value, peerAnchor)
+          }
           onUnitChange={handleUnitChange}
           onPreset={handlePreset}
           onDelete={(id) => {
