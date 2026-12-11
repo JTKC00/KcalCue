@@ -474,7 +474,7 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
       expect(ambiguousResult.diagnostic?.counters?.shadowConfirmedUnits).toBe(0);
     });
 
-    it("5. different milk families (whole + soy + oat P1-A, plus unsupported low-fat)", () => {
+    it("5. different milk families (whole + soy + oat P1-A, supported low-fat, and unsupported skim)", () => {
       const p1aScene = analysis([
         milkRow("左邊玻璃杯裝豆漿", 250, { preparationMethod: "玻璃杯" }),
         wholeRow("右邊玻璃杯裝全脂牛奶", 400),
@@ -495,15 +495,33 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
       expect(p1aResult.diagnostic?.counters?.shadowConfirmedUnits).toBe(1);
       expect(p1aResult.diagnostic?.counters?.shadowPendingSlots).toBe(2);
 
-      const unsupportedLowFat = analysis([
+      const supportedLowFat = analysis([
         milkRow("一盒低脂牛奶 250ml", 250, {
           displayName: "低脂牛奶",
           normalizedName: "low-fat milk",
           preparationMethod: "紙盒",
         }),
       ]);
+      const lowFatResult = runMilkServingRuntimeShadow({
+        rawAnalysis: supportedLowFat,
+        mode: "live",
+        userId: "qa-user",
+        userEmail: "qa@example.com",
+        env: enabledEnv,
+      });
+      expect(lowFatResult.executed).toBe(true);
+      expect(lowFatResult.diagnostic?.outcomeKind).toBe("semantically_equivalent");
+      expect(lowFatResult.diagnostic?.outcomeReason).toBe("equivalent");
+
+      const unsupportedSkim = analysis([
+        milkRow("一盒脫脂牛奶 250ml", 250, {
+          displayName: "脫脂牛奶",
+          normalizedName: "skim milk",
+          preparationMethod: "紙盒",
+        }),
+      ]);
       const unsupportedResult = runMilkServingRuntimeShadow({
-        rawAnalysis: unsupportedLowFat,
+        rawAnalysis: unsupportedSkim,
         mode: "live",
         userId: "qa-user",
         userEmail: "qa@example.com",

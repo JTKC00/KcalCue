@@ -8,8 +8,15 @@ import {
 import { mealReferenceEligibility, mealShowsTotal } from "@/lib/nutrition/calculation";
 import type { NutritionConfidence } from "@/lib/nutrition/types";
 import type { FoodAnalysis, ObservedFood, PortionUnit } from "@/lib/domain/food-analysis";
-import { createEditableFoodItems, type EditableFoodItem, type PortionPreset } from "@/lib/domain/editable-meal";
-import { normalizeFoodName } from "@/lib/nutrition/canonical";
+import {
+  classifyPortionUnits,
+  createEditableFoodItems,
+  resolveTrustedUnitProfile,
+  type EditableFoodItem,
+  type PortionPreset,
+  type UnitPortionMemory,
+} from "@/lib/domain/editable-meal";
+import { mealPlantMilkContext, normalizeFoodName } from "@/lib/nutrition/canonical";
 import {
   displayMealCalories,
   roundRange,
@@ -28,6 +35,7 @@ import { mealCalories, type MealCalorieCorrection } from "@/lib/meals/calories";
 interface ResultViewProps {
   analysis: FoodAnalysis | null;
   items: EditableFoodItem[];
+  unitPortionMemory?: UnitPortionMemory;
   mode: "live" | "demo" | "manual";
   nutritionPending?: boolean;
   calorieCorrection?: MealCalorieCorrection | null;
@@ -119,6 +127,7 @@ function excludedNutritionReasons(
 export function ResultView({
   analysis,
   items,
+  unitPortionMemory,
   mode,
   nutritionPending = false,
   calorieCorrection,
@@ -138,6 +147,7 @@ export function ResultView({
 }: ResultViewProps) {
   const provider = useMemo(() => new LocalNutritionProvider(), []);
   const service = useMemo(() => new NutritionService(provider), [provider]);
+  const mealContext = useMemo(() => mealPlantMilkContext({ analysis }), [analysis]);
   const meal = useMemo(() => service.calculateMeal(items), [items, service]);
   const originalFoods = useMemo(
     () => new Map(createEditableFoodItems(analysis?.foods ?? []).map(food => [food.id, food])),
@@ -302,30 +312,47 @@ export function ResultView({
             </datalist>
 
             <div className="food-list">
-              {items.map((item, index) => (
-                <FoodEditor
-                  key={item.id}
-                  number={index + 1}
-                  item={item}
-                  calculation={meal.foods[index]}
-                  recognition={recognitionSources[index]}
-                  onNameChange={(name) => onNameChange(item.id, name)}
-                  onPortionPreview={
-                    onPortionPreview
-                      ? (field, preview, peerAnchor) =>
-                          onPortionPreview(item.id, field, preview, peerAnchor)
-                      : undefined
-                  }
-                  onPortionChange={(field, value, peerAnchor) =>
-                    onPortionChange(item.id, field, value, peerAnchor)
-                  }
-                  onUnitChange={(unit) => onUnitChange(item.id, unit)}
-                  onPreset={(preset) => onPreset(item.id, preset)}
-                  onDelete={() => onDelete(item.id)}
-                  onMilkChoice={(choice) => onMilkChoice?.(item.id, choice)}
-                  onConfirmSeparateMilk={() => onConfirmSeparateMilk?.(item.id)}
-                />
-              ))}
+              {items.map((item, index) => {
+                const unitMemory = unitPortionMemory?.[item.id];
+                const originalItem = originalFoods.get(item.id) ?? null;
+                const { profile: unitProfile } = resolveTrustedUnitProfile(item, {
+                  provider,
+                  mealContext,
+                  memory: unitMemory,
+                  existingMatch: meal.foods[index]?.match ?? item.nutritionMatch,
+                });
+                const unitClassification = classifyPortionUnits(item, unitProfile, {
+                  memory: unitMemory,
+                  originalItem,
+                });
+                return (
+                  <FoodEditor
+                    key={item.id}
+                    number={index + 1}
+                    item={item}
+                    calculation={meal.foods[index]}
+                    recognition={recognitionSources[index]}
+                    mealContext={mealContext}
+                    unitClassification={unitClassification}
+                    hasUnitProfile={Boolean(unitProfile)}
+                    onNameChange={(name) => onNameChange(item.id, name)}
+                    onPortionPreview={
+                      onPortionPreview
+                        ? (field, preview, peerAnchor) =>
+                            onPortionPreview(item.id, field, preview, peerAnchor)
+                        : undefined
+                    }
+                    onPortionChange={(field, value, peerAnchor) =>
+                      onPortionChange(item.id, field, value, peerAnchor)
+                    }
+                    onUnitChange={(unit) => onUnitChange(item.id, unit)}
+                    onPreset={(preset) => onPreset(item.id, preset)}
+                    onDelete={() => onDelete(item.id)}
+                    onMilkChoice={(choice) => onMilkChoice?.(item.id, choice)}
+                    onConfirmSeparateMilk={() => onConfirmSeparateMilk?.(item.id)}
+                  />
+                );
+              })}
             </div>
 
             <button className="button add-food-button" type="button" onClick={onAdd}>

@@ -45,13 +45,35 @@ const emptyRanges = (): NutritionRanges => ({
   fat: { min: 0, max: 0 },
 });
 
+export function isValidNutrientRange(
+  range: NutrientRange | null | undefined,
+): range is NutrientRange {
+  return Boolean(
+    range &&
+    typeof range.min === "number" &&
+    typeof range.max === "number" &&
+    Number.isFinite(range.min) &&
+    Number.isFinite(range.max) &&
+    range.min >= 0 &&
+    range.max >= range.min,
+  );
+}
+
 export function portionRangeToGrams(
   food: Pick<ObservedFood, "portionMin" | "portionMax" | "unit">,
   profile: NutritionProfile,
 ): NutrientRange | null {
   const gramsPerUnit = profile.gramsPerUnit[food.unit];
   if (food.portionMin === null || food.portionMax === null) return null;
-  if (!gramsPerUnit || !Number.isFinite(gramsPerUnit)) return null;
+  if (
+    !Number.isFinite(food.portionMin) ||
+    !Number.isFinite(food.portionMax) ||
+    food.portionMin < 0 ||
+    food.portionMax < food.portionMin
+  ) {
+    return null;
+  }
+  if (!gramsPerUnit || !Number.isFinite(gramsPerUnit) || gramsPerUnit <= 0) return null;
 
   return {
     min: food.portionMin * gramsPerUnit,
@@ -60,19 +82,26 @@ export function portionRangeToGrams(
 }
 
 function scaleNutrientRanges(
-  nutrients: NutrientRangeSet,
+  nutrients: Partial<NutrientRangeSet> | null | undefined,
   factor: NutrientRange,
   divisor = 1,
 ): NutritionRanges {
-  const scale = (range: NutrientRange): NutrientRange => ({
-    min: (range.min * factor.min) / divisor,
-    max: (range.max * factor.max) / divisor,
-  });
+  const invalid: NutrientRange = { min: Number.NaN, max: Number.NaN };
+  const validScale = isValidNutrientRange(factor) && Number.isFinite(divisor) && divisor > 0;
+  const scale = (range: NutrientRange | null | undefined): NutrientRange => {
+    if (!validScale || !isValidNutrientRange(range)) {
+      return { ...invalid };
+    }
+    return {
+      min: (range.min * factor.min) / divisor,
+      max: (range.max * factor.max) / divisor,
+    };
+  };
   return {
-    calories: scale(nutrients.calories),
-    protein: scale(nutrients.protein),
-    carbs: scale(nutrients.carbs),
-    fat: scale(nutrients.fat),
+    calories: scale(nutrients?.calories),
+    protein: scale(nutrients?.protein),
+    carbs: scale(nutrients?.carbs),
+    fat: scale(nutrients?.fat),
   };
 }
 
@@ -119,10 +148,9 @@ export function mealReferenceEligibility(calculated: CalculatedMeal): MealCovera
   if (hasUnknownConfirmedPortion(calculated.foods.map((entry) => entry.food))) {
     return "insufficient";
   }
-  const ranges = Object.values(calculated.totals);
   if (
     calculated.includedCount === 0 ||
-    ranges.some((range) => !Number.isFinite(range.min) || !Number.isFinite(range.max))
+    !isValidNutrientRange(calculated.totals.calories)
   ) {
     return "none";
   }
@@ -178,15 +206,25 @@ export function calculateFoodNutrition(
 
   const perUnit = profile.nutrientsPerUnit?.[calcUnit];
   if (perUnit) {
+    const ranges = calculateServingRanges(perUnit, {
+      min: calcMin,
+      max: calcMax,
+    });
+    const hasValidCalories = isValidNutrientRange(ranges.calories);
+    const hasAnyValidNutrient =
+      hasValidCalories ||
+      isValidNutrientRange(ranges.protein) ||
+      isValidNutrientRange(ranges.carbs) ||
+      isValidNutrientRange(ranges.fat);
     return {
       food,
       profile,
       match,
-      ranges: calculateServingRanges(perUnit, {
-        min: calcMin,
-        max: calcMax,
-      }),
-      includedInTotal: true,
+      ranges: hasAnyValidNutrient ? ranges : null,
+      includedInTotal: hasValidCalories,
+      ...(hasValidCalories
+        ? {}
+        : { unavailableReason: "營養參考數值無效，暫不計入總數。" }),
     };
   }
 
@@ -205,12 +243,22 @@ export function calculateFoodNutrition(
     };
   }
 
+  const ranges = calculateNutritionRanges(profile.nutrientsPer100g, grams);
+  const hasValidCalories = isValidNutrientRange(ranges.calories);
+  const hasAnyValidNutrient =
+    hasValidCalories ||
+    isValidNutrientRange(ranges.protein) ||
+    isValidNutrientRange(ranges.carbs) ||
+    isValidNutrientRange(ranges.fat);
   return {
     food,
     profile,
     match,
-    ranges: calculateNutritionRanges(profile.nutrientsPer100g, grams),
-    includedInTotal: true,
+    ranges: hasAnyValidNutrient ? ranges : null,
+    includedInTotal: hasValidCalories,
+    ...(hasValidCalories
+      ? {}
+      : { unavailableReason: "營養參考數值無效，暫不計入總數。" }),
   };
 }
 
@@ -231,11 +279,19 @@ export function calculateMealNutrition(foods: CalculatedFood[]): CalculatedMeal 
     if (food.food.suspectedDuplicateMilk === true) continue;
     confirmedCount += 1;
     if (!food.ranges || !food.includedInTotal) continue;
-    includedCount += 1;
-    addRange(totals.calories, food.ranges.calories);
-    addRange(totals.protein, food.ranges.protein);
-    addRange(totals.carbs, food.ranges.carbs);
-    addRange(totals.fat, food.ranges.fat);
+    if (isValidNutrientRange(food.ranges.calories)) {
+      includedCount += 1;
+      addRange(totals.calories, food.ranges.calories);
+    }
+    if (isValidNutrientRange(food.ranges.protein)) {
+      addRange(totals.protein, food.ranges.protein);
+    }
+    if (isValidNutrientRange(food.ranges.carbs)) {
+      addRange(totals.carbs, food.ranges.carbs);
+    }
+    if (isValidNutrientRange(food.ranges.fat)) {
+      addRange(totals.fat, food.ranges.fat);
+    }
   }
 
   const confirmedCoverage = classifyMealCoverage(includedCount, confirmedCount);
@@ -267,12 +323,13 @@ export function roundRange(
   };
 }
 
-/** Display-rounded 5 kcal range for a single calculated food item. */
+/** Display-rounded 5 kcal range for a single calculated food item. Validates raw bounds before rounding. */
 export function displayFoodCalories(
   food: Pick<CalculatedFood, "includedInTotal" | "ranges">,
   increment = DISPLAY_CALORIE_INCREMENT,
 ): NutrientRange | null {
   if (!food.includedInTotal || !food.ranges) return null;
+  if (!isValidNutrientRange(food.ranges.calories)) return null;
   return roundRange(food.ranges.calories, increment);
 }
 

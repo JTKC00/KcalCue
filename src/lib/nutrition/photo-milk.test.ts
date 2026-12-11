@@ -4,11 +4,16 @@ import type { FoodEstimate } from "@/lib/domain/food-analysis";
 import { dedupeIdenticalContainerMilk, MERGED_DUPLICATE_MILK_NOTICE } from "@/lib/domain/milk-dedupe";
 import { calculateFoodNutrition, roundRange } from "./calculation";
 import {
+  blocksUsdaLiveLookup,
   contradictoryDairyMilkLabel,
   explicitLowFatMilk,
+  explicitSkimMilk,
   genericMilkLabel,
+  isDairyMilkSubjectText,
   mealPlantMilkContext,
+  milkNeedsTypeConfirmation,
   photoGenericMilkNeedsConfirmation,
+  uncertainDairyFatMilk,
 } from "./canonical";
 import { duplicateGenericMilkCartonAnalysis } from "./duplicate-milk-carton.fixture";
 import {
@@ -28,9 +33,19 @@ import {
   PHOTO_MILK_OTHER_REASON,
   PLANT_MILK_CONTRADICTION_REASON,
 } from "./negative-rules";
-import { isMilkTypeUncertainty } from "./photo-milk";
-import { findLowFatMilkProfile, resolveNutritionMatch, type ResolvableFood } from "./resolver";
-import type { NutritionProfile } from "./types";
+import {
+  isMilkTypeUncertainty,
+  milkResolveSubject,
+  photoMilkChoiceByLabel,
+  stripMilkTypeUncertaintyReasons,
+  stripMilkTypeUncertaintyText,
+} from "./photo-milk";
+import {
+  findLowFatMilkProfile,
+  isStaleUnresolvedLowFatMilkMatch,
+  resolveNutritionMatch,
+  type ResolvableFood,
+} from "./resolver";
 import { NutritionService } from "./service";
 import { createEditableFoodItems, renameFoodItem } from "@/lib/domain/editable-meal";
 import { mealInputSchema } from "@/lib/meals/types";
@@ -160,25 +175,29 @@ describe("photo generic milk", () => {
     expect(calories && roundRange(calories, 5)).toEqual({ min: 155, max: 160 });
   });
 
-  it("leaves low-fat milk uncomputed until a catalog entry exists", () => {
-    expect(findLowFatMilkProfile(localNutritionProfiles)).toBeNull();
-    const chosen = food("低脂牛奶", "low-fat milk", { entrySource: "photo" });
+  it("resolves low-fat milk to the USDA 1%–2% low-fat profile and falls back when a custom catalog omits it", () => {
+    const lowFatProfile = findLowFatMilkProfile(localNutritionProfiles);
+    expect(lowFatProfile?.id).toBe("low-fat-milk");
+    const chosen = food("低脂牛奶", "low-fat milk", { entrySource: "photo", userMilkTypeChoice: "low-fat" });
     const match = provider.resolve(chosen);
+    const calories = calculateFoodNutrition(chosen, match).ranges?.calories;
     expect(explicitLowFatMilk(chosen)).toBe(true);
+    expect(match.profile?.id).toBe("low-fat-milk");
     expect(match.profile?.id).not.toBe("whole-milk");
-    expect(match.includedInTotal).toBe(false);
-    expect(match.reasons[0]).toBe(LOW_FAT_MILK_UNCALCULATED_REASON);
+    expect(match.includedInTotal).toBe(true);
+    expect(calories && roundRange(calories, 5)).toEqual({ min: 105, max: 130 });
 
-    const reduced: NutritionProfile = {
-      ...localNutritionProfiles.find((profile) => profile.id === "whole-milk")!,
-      id: "reduced-fat-milk",
-      displayName: "低脂奶",
-      canonicalName: "reduced-fat-milk",
-      aliases: ["low-fat milk", "reduced-fat milk", "低脂奶", "低脂牛奶"],
-    };
-    const mapped = resolveNutritionMatch(chosen, [...localNutritionProfiles, reduced]);
-    expect(mapped.profile?.id).toBe("reduced-fat-milk");
-    expect(mapped.includedInTotal).toBe(true);
+    const catalogWithoutLowFat = localNutritionProfiles.filter((profile) => profile.id !== "low-fat-milk");
+    const missing = resolveNutritionMatch(chosen, catalogWithoutLowFat);
+    expect(missing.profile).toBeNull();
+    expect(missing.includedInTotal).toBe(false);
+    expect(missing.reasons[0]).toBe(LOW_FAT_MILK_UNCALCULATED_REASON);
+
+    const skim = food("脫脂牛奶", "skim milk", { entrySource: "photo" });
+    const skimMatch = provider.resolve(skim);
+    expect(skimMatch.profile).toBeNull();
+    expect(skimMatch.includedInTotal).toBe(false);
+    expect(skimMatch.reasons[0]).toBe(LOW_FAT_MILK_UNCALCULATED_REASON);
   });
 
   it("keeps a plant-milk bottle label uncomputed", () => {
@@ -306,8 +325,17 @@ describe("photo generic milk", () => {
       entrySource: "photo",
       identityLevel: "dish",
     });
-    expect(provider.resolve(lowFat).includedInTotal).toBe(false);
-    expect(provider.resolve(lowFat).reasons[0]).toBe(LOW_FAT_MILK_UNCALCULATED_REASON);
+    const lowFatMatch = provider.resolve(lowFat);
+    expect(lowFatMatch.includedInTotal).toBe(true);
+    expect(lowFatMatch.profile?.id).toBe("low-fat-milk");
+    expect(lowFatMatch.profile?.id).not.toBe("whole-milk");
+
+    const skim = food("脫脂牛奶", "skim milk", {
+      entrySource: "photo",
+      identityLevel: "dish",
+    });
+    expect(provider.resolve(skim).includedInTotal).toBe(false);
+    expect(provider.resolve(skim).reasons[0]).toBe(LOW_FAT_MILK_UNCALCULATED_REASON);
   });
 
   it("merges an oat carton split into name variants without using an uncertainty slot", () => {
@@ -487,5 +515,218 @@ describe("photo generic milk", () => {
     expect(sandwichAndTwoGlasses.foods).toHaveLength(3);
     expect(sandwichAndTwoGlasses.foods.filter((item) => item.displayName === "牛奶")).toHaveLength(2);
     expect(sandwichAndTwoGlasses.foods.every((item) => item.duplicateMilkNotice == null)).toBe(true);
+  });
+
+  it("maps explicit typed milk labels uniformly and preserves non-milk uncertainty", () => {
+    expect(photoMilkChoiceByLabel("全脂牛奶")?.id).toBe("whole");
+    expect(photoMilkChoiceByLabel("凍全脂鮮奶")?.id).toBe("whole");
+    expect(photoMilkChoiceByLabel("低脂牛奶")?.id).toBe("low-fat");
+    expect(photoMilkChoiceByLabel("熱低脂奶")?.id).toBe("low-fat");
+    expect(photoMilkChoiceByLabel("凍燕麥奶")?.id).toBe("oat");
+    expect(photoMilkChoiceByLabel("熱豆漿")?.id).toBe("soy");
+    expect(photoMilkChoiceByLabel("熱牛奶")).toBeNull();
+    expect(photoMilkChoiceByLabel("甜豆漿")).toBeNull();
+    expect(photoMilkChoiceByLabel("脫脂牛奶")).toBeNull();
+
+    const base = createEditableFoodItems([
+      food("牛奶", "milk", {
+        entrySource: "photo",
+        identityLevel: "dish",
+        uncertaintyReasons: ["未能分辨全脂或低脂", "杯中份量可能受角度影響"],
+      }),
+    ])[0];
+    const renamed = renameFoodItem(
+      { ...base, userMilkTypeChoice: "low-fat" },
+      "凍低脂奶",
+      base,
+    );
+    expect(renamed.displayName).toBe("凍低脂奶");
+    expect(renamed.userMilkTypeChoice).toBe("low-fat");
+    expect(renamed.uncertaintyReasons).toEqual(["杯中份量可能受角度影響"]);
+    const match = provider.resolve({ ...renamed, portionMin: 250, portionMax: 250 });
+    expect(match.profile?.id).toBe("low-fat-milk");
+    expect(match.includedInTotal).toBe(true);
+  });
+
+  it("blocks speculative or contradictory AI fat-level claims and requires explicit confirmation", () => {
+    const cases: Array<{ label: string; item: ResolvableFood; context?: { uncertaintyText?: string[] } }> = [
+      {
+        label: "whole milk with speculative whole/low-fat note",
+        item: food("全脂牛奶", "whole milk", {
+          entrySource: "photo",
+          notes: "可能是全脂或低脂牛奶",
+        }),
+      },
+      {
+        label: "fresh milk with speculative whole/low-fat uncertainty",
+        item: food("鮮奶", "fresh milk", {
+          entrySource: "photo",
+          uncertaintyReasons: ["可能是全脂或低脂牛奶"],
+        }),
+      },
+      {
+        label: "whole milk with contradictory low-fat note",
+        item: food("全脂牛奶", "whole milk", {
+          entrySource: "photo",
+          notes: "低脂",
+        }),
+      },
+      {
+        label: "whole milk with meal-level fat uncertainty",
+        item: food("全脂牛奶", "whole milk", {
+          entrySource: "photo",
+        }),
+        context: { uncertaintyText: ["未能分辨牛奶脂肪比例。"] },
+      },
+      {
+        label: "low-fat milk with speculative uncertainty",
+        item: food("低脂牛奶", "low-fat milk", {
+          entrySource: "photo",
+          uncertaintyReasons: ["未能從杯子判斷脂肪比例"],
+        }),
+      },
+    ];
+
+    for (const { label, item, context } of cases) {
+      expect(uncertainDairyFatMilk(item, context), label).toBe(true);
+      expect(milkNeedsTypeConfirmation(item, context), label).toBe(true);
+      expect(blocksUsdaLiveLookup(item, context), label).toBe(true);
+      expect(explicitLowFatMilk(item), label).toBe(false);
+      const match = provider.resolve(item, context);
+      expect(match.profile, label).toBeNull();
+      expect(match.includedInTotal, label).toBe(false);
+      expect(match.reasons[0], label).toBe(PHOTO_GENERIC_MILK_CONFIRMATION_REASON);
+    }
+
+    // Confirmed user choice overrides AI fat uncertainty cleanly.
+    const confirmed = { ...cases[0].item, userMilkTypeChoice: "whole" as const };
+    expect(milkNeedsTypeConfirmation(confirmed)).toBe(false);
+    expect(blocksUsdaLiveLookup(confirmed)).toBe(false);
+    const confirmedMatch = provider.resolve(confirmed);
+    expect(confirmedMatch.profile?.id).toBe("whole-milk");
+    expect(confirmedMatch.includedInTotal).toBe(true);
+
+    // Definite non-speculative low-fat evidence and skim milk stay intact.
+    const definiteLowFat = food("鮮奶", "fresh milk", { notes: "紙盒標示低脂" });
+    expect(uncertainDairyFatMilk(definiteLowFat)).toBe(false);
+    expect(explicitLowFatMilk(definiteLowFat)).toBe(true);
+    expect(provider.resolve(definiteLowFat).profile?.id).toBe("low-fat-milk");
+
+    const skim = food("脫脂奶", "skim milk", { entrySource: "photo" });
+    expect(milkNeedsTypeConfirmation(skim)).toBe(false);
+    expect(blocksUsdaLiveLookup(skim)).toBe(false);
+    expect(provider.resolve(skim).profile).toBeNull();
+    expect(provider.resolve(skim).includedInTotal).toBe(false);
+  });
+
+  it("never downgrades composite low-fat or whole-milk drinks and desserts to pure milk profiles", () => {
+    for (const [displayName, normalizedName] of [
+      ["低脂鮮奶咖啡", "low-fat milk coffee"],
+      ["低脂牛奶拿鐵", "low-fat milk latte"],
+      ["低脂牛奶甜品", "low-fat milk dessert"],
+      ["全脂鮮奶咖啡", "whole milk coffee"],
+      ["低脂奶茶", "low-fat milk tea"],
+    ] as const) {
+      const dish = food(displayName, normalizedName, {
+        entrySource: "photo",
+        identityLevel: "dish",
+      });
+      expect(isDairyMilkSubjectText(dish), displayName).toBe(false);
+      expect(explicitLowFatMilk(dish), displayName).toBe(false);
+      const subject = milkResolveSubject(dish);
+      expect(subject.identityLevel, displayName).toBe("dish");
+      const match = provider.resolve(dish);
+      expect(match.profile?.id, displayName).not.toBe("low-fat-milk");
+      expect(match.profile?.id, displayName).not.toBe("whole-milk");
+    }
+  });
+
+  it("strips only milk-type uncertainty clauses from mixed notes and uncertaintyReasons on confirmation", () => {
+    expect(stripMilkTypeUncertaintyText("可能是燕麥奶，杯中份量被遮擋")).toBe("杯中份量被遮擋");
+    expect(stripMilkTypeUncertaintyText("可能是燕麥奶且杯中份量被遮擋")).toBe("杯中份量被遮擋");
+    expect(stripMilkTypeUncertaintyText("可能是全脂或低脂牛奶，杯身被手遮擋")).toBe("杯身被手遮擋");
+    expect(
+      stripMilkTypeUncertaintyReasons([
+        "可能是燕麥奶，杯中份量被遮擋",
+        "未能分辨全脂或低脂",
+        "光線偏暗影響份量判斷",
+      ]),
+    ).toEqual(["杯中份量被遮擋", "光線偏暗影響份量判斷"]);
+
+    const base = createEditableFoodItems([
+      food("牛奶", "milk", {
+        entrySource: "photo",
+        identityLevel: "dish",
+        notes: "可能是全脂或低脂牛奶，杯身被手遮擋",
+        uncertaintyReasons: ["可能是燕麥奶，杯中份量被遮擋"],
+      }),
+    ])[0];
+    const confirmed = renameFoodItem({ ...base, userMilkTypeChoice: "whole" }, "全脂牛奶", base);
+    expect(confirmed.notes).toBe("杯身被手遮擋");
+    expect(confirmed.uncertaintyReasons).toEqual(["杯中份量被遮擋"]);
+    const resolved = provider.resolve({ ...confirmed, portionMin: 250, portionMax: 250 });
+    expect(resolved.profile?.id).toBe("whole-milk");
+    expect(resolved.includedInTotal).toBe(true);
+  });
+
+  it("refreshes legacy unresolved low-fat milk matches in NutritionService without touching unrelated cached matches", () => {
+    const lowFatFood = food("低脂牛奶", "low-fat milk", {
+      entrySource: "photo",
+      userMilkTypeChoice: "low-fat",
+    });
+    const catalogWithoutLowFat = localNutritionProfiles.filter((profile) => profile.id !== "low-fat-milk");
+    const legacyUnresolved = resolveNutritionMatch(lowFatFood, catalogWithoutLowFat);
+    expect(legacyUnresolved.includedInTotal).toBe(false);
+    expect(legacyUnresolved.reasons[0]).toBe(LOW_FAT_MILK_UNCALCULATED_REASON);
+    expect(isStaleUnresolvedLowFatMilkMatch(lowFatFood, legacyUnresolved)).toBe(true);
+
+    const service = new NutritionService(provider);
+    const recalculated = service.calculateMeal([{ ...lowFatFood, nutritionMatch: legacyUnresolved }]);
+    expect(recalculated.foods[0].match?.includedInTotal).toBe(true);
+    expect(recalculated.foods[0].match?.profile?.id).toBe("low-fat-milk");
+
+    // Skim milk and user-chosen "other" must NOT be treated as stale low-fat records.
+    const skim = food("脫脂牛奶", "skim milk", { entrySource: "photo" });
+    const skimMatch = provider.resolve(skim);
+    expect(isStaleUnresolvedLowFatMilkMatch(skim, skimMatch)).toBe(false);
+    const other = food("牛奶", "milk", { entrySource: "photo", userMilkTypeChoice: "other" });
+    expect(isStaleUnresolvedLowFatMilkMatch(other, legacyUnresolved)).toBe(false);
+  });
+
+  it("preserves NFKC normalization semantics in dairy fat quick-cue pre-filters for full-width low-fat and skim inputs", () => {
+    for (const label of ["2％ milk", "１％ milk", "２％ milk", "2% milk", "ＬＯＷ ＦＡＴ ＭＩＬＫ"] as const) {
+      const item = food(label, label);
+      expect(explicitLowFatMilk(item), label).toBe(true);
+      expect(explicitSkimMilk(item), label).toBe(false);
+      const match = provider.resolve(item);
+      expect(match.profile?.id, label).toBe("low-fat-milk");
+      expect(match.includedInTotal, label).toBe(true);
+    }
+
+    for (const label of ["ＳＫＩＭ ＭＩＬＫ", "skim milk"] as const) {
+      const item = food(label, label);
+      expect(explicitSkimMilk(item), label).toBe(true);
+      expect(explicitLowFatMilk(item), label).toBe(false);
+      const match = provider.resolve(item);
+      expect(match.profile, label).toBeNull();
+      expect(match.includedInTotal, label).toBe(false);
+      expect(match.reasons[0], label).toBe(LOW_FAT_MILK_UNCALCULATED_REASON);
+    }
+
+    const whole = food("whole milk", "whole milk");
+    expect(explicitLowFatMilk(whole)).toBe(false);
+    expect(explicitSkimMilk(whole)).toBe(false);
+    expect(provider.resolve(whole).profile?.id).toBe("whole-milk");
+    expect(provider.resolve(whole).includedInTotal).toBe(true);
+
+    // Full-width cues in notes / visibleIngredients / preparationMethod keep identical NFKC semantics.
+    const noteLowFat = food("鮮奶", "fresh milk", { notes: "２％ milk" });
+    expect(explicitLowFatMilk(noteLowFat)).toBe(true);
+    expect(provider.resolve(noteLowFat).profile?.id).toBe("low-fat-milk");
+
+    const noteSkim = food("鮮奶", "fresh milk", { notes: "ＳＫＩＭ ＭＩＬＫ" });
+    expect(explicitSkimMilk(noteSkim)).toBe(true);
+    expect(provider.resolve(noteSkim).profile).toBeNull();
+    expect(provider.resolve(noteSkim).includedInTotal).toBe(false);
   });
 });
