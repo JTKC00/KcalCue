@@ -1524,6 +1524,89 @@
         }
       },
       {
+        "dishId": "scrambled-egg-beef-rice",
+        "displayName": "滑蛋牛肉飯",
+        "familyId": "rice-plate",
+        "familyTitle": "碟頭飯／碗頭飯",
+        "inBenchmark": false,
+        "rangeRatio": 1.3276,
+        "needsFollowUp": false,
+        "complete": true,
+        "caloriesPer100g": {
+          "min": 152.3,
+          "max": 202.2
+        },
+        "servingCalories": {
+          "min": 623.6,
+          "max": 968.2
+        },
+        "feasibleGrams": {
+          "min": 400,
+          "max": 500
+        },
+        "components": [
+          {
+            "label": "熟白米",
+            "sourceIds": [
+              "fdc:168878"
+            ],
+            "grams": {
+              "min": 220,
+              "max": 290
+            }
+          },
+          {
+            "label": "滑蛋",
+            "sourceIds": [
+              "fdc:172187"
+            ],
+            "grams": {
+              "min": 85,
+              "max": 130
+            }
+          },
+          {
+            "label": "牛肉（瘦炆牛肉到連脂炆牛肩）",
+            "sourceIds": [
+              "fdc:171817",
+              "fdc:168669"
+            ],
+            "grams": {
+              "min": 60,
+              "max": 100
+            }
+          },
+          {
+            "label": "醬汁（豉油到蠔油）",
+            "sourceIds": [
+              "fdc:174277",
+              "fdc:174529"
+            ],
+            "grams": {
+              "min": 8,
+              "max": 18
+            }
+          },
+          {
+            "label": "食油",
+            "sourceIds": [
+              "fdc:171411"
+            ],
+            "grams": {
+              "min": 6,
+              "max": 16
+            }
+          }
+        ],
+        "sanity": {
+          "sourceId": "fdc:167668",
+          "sourceName": "Restaurant, Chinese, fried rice, without meat",
+          "kcalPer100g": 174,
+          "insideRange": true,
+          "note": "美國中餐館無肉炒飯，只核對以飯為主的碟頭飯每 100 g 熱量密度數量級，不作為碗重依據。"
+        }
+      },
+      {
         "dishId": "plain-noodle-soup",
         "displayName": "陽春麵",
         "familyId": "cha-chaan-teng-noodles",
@@ -4336,7 +4419,7 @@
       }
     ],
     "rangeDistribution": {
-      "upTo2": 52,
+      "upTo2": 53,
       "above2To2_5": 0,
       "above2_5To3": 2,
       "above3": 0

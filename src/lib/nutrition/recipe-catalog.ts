@@ -37,6 +37,7 @@ export const licensedFoods = {
   groundPork: food(167903, "Pork, fresh, ground, cooked", 297, 25.69, 0, 20.77),
   luncheonMeat: food(174571, "Luncheon meat, pork, canned", 334, 12.5, 2.1, 30.3),
   friedEgg: food(173423, "Egg, whole, cooked, fried", 196, 13.61, 0.83, 14.84),
+  scrambledEgg: food(172187, "Egg, whole, cooked, scrambled", 149, 9.99, 1.61, 10.98),
   eggplant: food(169352, "Eggplant, cooked, boiled, drained, with salt", 33, 0.83, 8.14, 0.23),
   tofu: food(172475, "Tofu, raw, firm, prepared with calcium sulfate", 144, 17.27, 2.78, 8.72),
   beefChuck: food(168669, "Beef, chuck, arm pot roast, separable lean and fat, trimmed to 1/8\" fat, choice, cooked, braised", 309, 30.2, 0, 19.93),

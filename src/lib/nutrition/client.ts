@@ -7,8 +7,8 @@ import type { ResolvableFood } from "./resolver";
 import {
   canonicalizeFood,
   contradictoryDairyMilkLabel,
+  milkNeedsTypeConfirmation,
   normalizeFoodName,
-  photoGenericMilkNeedsConfirmation,
   type MealPlantMilkContext,
 } from "./canonical";
 import { CATALOG_PROFILE_ID_PREFIX } from "./catalog-entry";
@@ -51,7 +51,7 @@ export function needsServerCatalogCheck(
   if (food.suspectedDuplicateMilk === true) return false;
   if (food.userMilkTypeChoice != null) return false;
   if (contradictoryDairyMilkLabel(food, mealContext)) return false;
-  if (photoGenericMilkNeedsConfirmation(food, mealContext)) return false;
+  if (milkNeedsTypeConfirmation(food, mealContext)) return false;
   if (
     localMatch?.includedInTotal &&
     (localMatch.profile?.source.provider === "usda-fdc" ||
@@ -110,6 +110,10 @@ export function canReuseNutritionMatchForNameEdit(
     if (currentMultiPiece !== nextMultiPiece) {
       return false;
     }
+  }
+
+  if ((currentFood.userMilkTypeChoice ?? null) !== (nextFood.userMilkTypeChoice ?? null)) {
+    return false;
   }
 
   const currentIdentity = canonicalizeFood(currentFood);

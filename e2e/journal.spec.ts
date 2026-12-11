@@ -2057,13 +2057,13 @@ test("choosing 全脂牛奶 counts when the photo could not tell whole milk from
   await expect(page.getByRole("button", { name: "全脂牛奶", exact: true })).toBeVisible();
   await page.getByRole("spinbutton", { name: "最少份量", exact: true }).fill("250");
   await page.getByRole("spinbutton", { name: "最少份量", exact: true }).press("Tab");
-  await expect(page.getByText("低脂或脫脂奶在本地目錄沒有對應的 USDA 減脂奶資料，因此暫不計算。")).toBeVisible();
+  await expect(page.getByText("相片只辨識到牛奶，未能分辨全脂、低脂或植物奶。請先選擇種類，因此暫不計算。")).toBeVisible();
   await expect(page.getByRole("heading", { name: "約 155–160 kcal", exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: "全脂牛奶", exact: true }).click();
   await expect(page.getByRole("heading", { name: "約 155–160 kcal", exact: true })).toBeVisible();
   await expect(page.getByText("未能分辨全脂或低脂")).toHaveCount(0);
-  await expect(page.getByText("低脂或脫脂奶在本地目錄沒有對應的 USDA 減脂奶資料，因此暫不計算。")).toHaveCount(0);
+  await expect(page.getByText("相片只辨識到牛奶，未能分辨全脂、低脂或植物奶。請先選擇種類，因此暫不計算。")).toHaveCount(0);
   expect(backend.records.size).toBe(0);
 });
 
@@ -3155,4 +3155,333 @@ test("P1 C4 separate containers stay counted through save and History", async ({
   expect(saved.every(item => item.nutritionMatch?.includedInTotal === true)).toBe(true);
   expect(saved.map(item => item.portionMax).sort((left, right) => left - right)).toEqual([350, 400]);
   await expectMealNutrition(page, counted, false);
+});
+
+test("v0.1.4 trial improvements: low-fat milk, re-select after 其他, manual milk typing, immediate manual-kcal invalidation, unit UX, 滑蛋牛肉飯, and partial daily known calories", async ({ page, context }) => {
+  const backend = cloud();
+  await backend.install(context);
+  await page.route("**/api/nutrition/resolve", (route) => route.fulfill({
+    json: { matches: [] },
+  }));
+
+  let analyzeCall = 0;
+  await page.route("**/api/analyze", (route) => {
+    analyzeCall += 1;
+    if (analyzeCall === 1) {
+      return route.fulfill({
+        json: {
+          mode: "live",
+          analysis: {
+            analysisStatus: "success",
+            foods: [
+              {
+                displayName: "牛奶",
+                normalizedName: "milk",
+                identityLevel: "ingredient",
+                portionMin: 250,
+                portionMax: 250,
+                unit: "ml",
+                recognitionConfidence: 0.78,
+                portionConfidence: 0.65,
+                uncertaintyReasons: ["未能分辨全脂或低脂", "杯中份量估計未必準確"],
+                preparationMethod: "玻璃杯",
+              },
+              {
+                displayName: "白飯",
+                normalizedName: "cooked white rice",
+                identityLevel: "ingredient",
+                portionMin: 150,
+                portionMax: 200,
+                unit: "g",
+                recognitionConfidence: 0.9,
+                portionConfidence: 0.7,
+                uncertaintyReasons: [],
+              },
+            ],
+            uncertaintyReasons: ["牛奶種類未能從玻璃杯分辨。"],
+            visibleEvidence: ["一杯白色飲品", "一個牛角包"],
+            estimatedInformation: ["份量為視覺估算。"],
+            unknownInformation: ["未能分辨牛奶脂肪比例。"],
+          },
+        },
+      });
+    }
+    return route.fulfill({
+      json: {
+        mode: "live",
+        analysis: {
+          analysisStatus: "success",
+          foods: [
+            {
+              displayName: "滑蛋牛肉飯",
+              normalizedName: "scrambled egg beef rice",
+              identityLevel: "dish",
+              portionMin: 500,
+              portionMax: 750,
+              unit: "g",
+              recognitionConfidence: 0.85,
+              portionConfidence: 0.7,
+              uncertaintyReasons: [],
+            },
+            {
+              displayName: "凍奶茶",
+              normalizedName: "iced hong kong milk tea",
+              identityLevel: "dish",
+              portionMin: 300,
+              portionMax: 350,
+              unit: "ml",
+              recognitionConfidence: 0.88,
+              portionConfidence: 0.75,
+              uncertaintyReasons: [],
+            },
+            {
+              displayName: "神秘特調甜品",
+              normalizedName: "mystery chef special dessert",
+              identityLevel: "dish",
+              portionMin: 120,
+              portionMax: 150,
+              unit: "g",
+              recognitionConfidence: 0.6,
+              portionConfidence: 0.5,
+              uncertaintyReasons: [],
+            },
+          ],
+          uncertaintyReasons: [],
+          visibleEvidence: ["一碟滑蛋牛肉飯", "一杯凍奶茶", "一份甜品"],
+          estimatedInformation: [],
+          unknownInformation: [],
+        },
+      },
+    });
+  });
+
+  const png = await sharp({
+    create: { width: 80, height: 60, channels: 3, background: "white" },
+  }).png().toBuffer();
+
+  await page.goto("/");
+  await login(page);
+
+  // Meal 1: A1–A4
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
+  await page.locator('input[type="file"]').nth(1).setInputFiles({
+    name: "milk-croissant.png",
+    mimeType: "image/png",
+    buffer: png,
+  });
+  await page.getByRole("button", { name: "開始分析", exact: true }).click();
+
+  const firstCard = page.locator(".food-card").first();
+  // A1: Low-fat milk computes USDA 1%–2% range and keeps non-milk uncertainty.
+  await firstCard.getByRole("button", { name: "低脂牛奶", exact: true }).click();
+  await expect(firstCard).toContainText("約 105–130 kcal");
+  await expect(firstCard).not.toContainText("未能分辨全脂或低脂");
+  await expect(firstCard).toContainText("杯中份量估計未必準確");
+
+  // A2 + P1-6: Choose 其他, confirm ml -> g stays empty (no findByName bypass) and restores ml, then re-select without resetting meal.
+  await firstCard.getByRole("button", { name: "重新選擇飲品種類", exact: true }).click();
+  await firstCard.getByRole("button", { name: "其他", exact: true }).click();
+  await expect(firstCard).toContainText("暫未能計算");
+  await firstCard.getByLabel("單位", { exact: true }).selectOption("g");
+  await expect(firstCard.getByRole("spinbutton", { name: "最少份量", exact: true })).toBeEmpty();
+  await firstCard.getByRole("button", { name: "切回「毫升 (ml)」還原份量", exact: true }).click();
+  await expect(firstCard.getByLabel("單位", { exact: true })).toHaveValue("ml");
+  await expect(firstCard.getByRole("spinbutton", { name: "最少份量", exact: true })).toHaveValue("250");
+  await firstCard.getByRole("button", { name: "重新選擇飲品種類", exact: true }).click();
+  await firstCard.getByRole("button", { name: "燕麥奶", exact: true }).click();
+  await expect(firstCard).toContainText("約 115–120 kcal");
+
+  // A3: Directly typing explicit milk name matches button semantics.
+  const milkNameInput = firstCard.getByRole("combobox", { name: "食物名稱", exact: true });
+  await milkNameInput.fill("低脂牛奶");
+  await expect(firstCard).toContainText("約 105–130 kcal");
+  await expect(firstCard).toContainText("杯中份量估計未必準確");
+
+  // A4: Manual 400 kcal stays on focus / same / invalid input, clears immediately on valid change.
+  await page.getByRole("button", { name: "自行填寫本餐卡路里", exact: true }).click();
+  await page.getByRole("spinbutton", { name: "手動卡路里（整餐 kcal）", exact: true }).fill("400");
+  await expect(page.getByRole("heading", { name: "手動記錄：400 kcal", exact: true })).toBeVisible();
+
+  const milkMin = firstCard.getByRole("spinbutton", { name: "最少份量", exact: true });
+  await milkMin.focus();
+  await expect(page.getByRole("heading", { name: "手動記錄：400 kcal", exact: true })).toBeVisible();
+  await milkMin.fill("250");
+  await expect(page.getByRole("heading", { name: "手動記錄：400 kcal", exact: true })).toBeVisible();
+  await milkMin.fill("0");
+  await expect(page.getByRole("heading", { name: "手動記錄：400 kcal", exact: true })).toBeVisible();
+
+  await milkMin.fill("350");
+  await expect(page.getByRole("heading", { name: "手動記錄：400 kcal", exact: true })).toHaveCount(0);
+  await expect(page.getByText("餐點內容已改，已恢復參考估算；請重新確認手動卡路里。")).toBeVisible();
+  await milkMin.press("Tab");
+
+  // Draft persistence + save consistency for Meal 1 (same-tab draft restores automatically on reload).
+  await page.reload();
+  await expect(page.locator(".food-card").first().getByRole("spinbutton", { name: "最少份量", exact: true })).toHaveValue("350");
+  await expect(page.getByRole("heading", { name: "手動記錄：400 kcal", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /約 \d+–\d+ kcal/ })).toBeVisible();
+  await page.getByRole("button", { name: "儲存餐點", exact: true }).click();
+  await expect.poll(() => backend.records.size).toBe(1);
+  expect(backend.saves[0]).not.toHaveProperty("unitPortionMemory");
+  expect([...backend.records.values()][0].calorieCorrection).toBeNull();
+
+  // Meal 2: B1 (滑蛋牛肉飯), B2 (凍奶茶 unit UX), D (partial daily known calories)
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
+  await page.locator('input[type="file"]').nth(1).setInputFiles({
+    name: "beef-rice-milk-tea.png",
+    mimeType: "image/png",
+    buffer: png,
+  });
+  await page.getByRole("button", { name: "開始分析", exact: true }).click();
+
+  const beefCard = page.locator(".food-card").nth(0);
+  const teaCard = page.locator(".food-card").nth(1);
+  // B1 (P1-5): 滑蛋牛肉飯 computes gram calories accurately, and g -> bowl fails closed with one-click restore.
+  await expect(beefCard).toContainText(/約 \d+–\d+ kcal/);
+  await expect(beefCard.locator('optgroup[label="可自動換算"] option')).toHaveCount(1);
+  await beefCard.getByLabel("單位", { exact: true }).selectOption("bowl");
+  await expect(beefCard.getByRole("spinbutton", { name: "最少份量", exact: true })).toBeEmpty();
+  await expect(beefCard).toContainText("此食物未有「碗」的可靠換算");
+  await beefCard.getByRole("button", { name: "切回「克 (g)」還原份量", exact: true }).click();
+  await expect(beefCard.getByLabel("單位", { exact: true })).toHaveValue("g");
+  await expect(beefCard.getByRole("spinbutton", { name: "最少份量", exact: true })).toHaveValue("500");
+  await expect(beefCard.getByRole("spinbutton", { name: "最多份量", exact: true })).toHaveValue("750");
+
+  // B2: 凍奶茶 ml -> bowl explains why and offers one-click restore.
+  await teaCard.getByLabel("單位", { exact: true }).selectOption("bowl");
+  await expect(teaCard.getByRole("spinbutton", { name: "最少份量", exact: true })).toBeEmpty();
+  await expect(teaCard).toContainText("此食物未有「碗」的可靠換算");
+  await teaCard.getByRole("button", { name: "切回「毫升 (ml)」還原份量", exact: true }).click();
+  await expect(teaCard.getByLabel("單位", { exact: true })).toHaveValue("ml");
+  await expect(teaCard.getByRole("spinbutton", { name: "最少份量", exact: true })).toHaveValue("300");
+  await expect(teaCard.getByRole("spinbutton", { name: "最多份量", exact: true })).toHaveValue("350");
+
+  await page.getByRole("button", { name: "儲存餐點", exact: true }).click();
+  await expect.poll(() => backend.records.size).toBe(2);
+  expect(backend.saves[1]).not.toHaveProperty("unitPortionMemory");
+
+  // D: Meal 2 stays unknown per meal (<75% coverage), while Today summary counts known items from both meals.
+  await expect(page.getByText("整餐卡路里未知；詳情可查看已知食物估算")).toBeVisible();
+  const todaySummary = page.locator('.day-summary[aria-label="今日摘要"]');
+  await expect(todaySummary).toContainText("今日餐數2餐");
+  await expect(todaySummary).toContainText("已知部分卡路里");
+  await expect(todaySummary).toContainText("以上並非全日總數：1 餐未完整計入，尚有 1 項食物未能計算，未知不代表零。");
+
+  // Reload confirms daily stats & saved records stay identical after persistence round-trip.
+  const summaryTextBeforeReload = await todaySummary.textContent();
+  await page.reload();
+  await expect(todaySummary).toHaveText(summaryTextBeforeReload ?? "");
+});
+
+test("unblurred valid portion edit resumes nutrition resolve on immediate draft reload without blur", async ({ page, context }) => {
+  const backend = cloud();
+  await backend.install(context);
+
+  const resolvePortions: Array<{ portionMin: number; portionMax: number }> = [];
+  await page.route("**/api/nutrition/resolve", async (route) => {
+    const payload = route.request().postDataJSON() as {
+      foods?: Array<{ portionMin: number; portionMax: number }>;
+    };
+    const first = payload.foods?.[0];
+    if (first) resolvePortions.push({ portionMin: first.portionMin, portionMax: first.portionMax });
+    const isSinglePack = (first?.portionMax ?? 1) <= 1;
+    const kcalPerUnit = isSinglePack ? 270 : 45;
+    await route.fulfill({
+      json: {
+        matches: [{
+          profile: {
+            id: "catalog:mcdonalds-hk:mcnuggets-6pc",
+            displayName: "麥樂雞",
+            canonicalName: "chicken-mcnuggets",
+            category: "poultry",
+            preparations: ["deep_fried"],
+            aliases: ["麥樂雞"],
+            composite: true,
+            nutrientsPer100g: {
+              calories: { min: 270, max: 270 },
+              protein: { min: 15, max: 15 },
+              carbs: { min: 16, max: 16 },
+              fat: { min: 16, max: 16 },
+            },
+            nutrientsPerUnit: {
+              piece: {
+                calories: { min: kcalPerUnit, max: kcalPerUnit },
+                protein: { min: 2.5, max: 2.5 },
+                carbs: { min: 2.7, max: 2.7 },
+                fat: { min: 2.7, max: 2.7 },
+              },
+            },
+            gramsPerUnit: { g: 1, piece: 16 },
+            source: { provider: "kcalcue-reference", sourceName: "McDonald's HK", attribution: "test" },
+            dataNotice: "test",
+            densityBasis: "test",
+          },
+          confidence: "high",
+          matchType: "exact_canonical",
+          reasons: [],
+          identity: { canonicalName: "chicken-mcnuggets", category: "poultry", preparation: "deep_fried", qualifiers: ["composite"] },
+          includedInTotal: true,
+        }],
+      },
+    });
+  });
+
+  await page.route("**/api/analyze", (route) => route.fulfill({
+    json: {
+      mode: "live",
+      analysis: {
+        analysisStatus: "success",
+        foods: [{
+          displayName: "麥樂雞",
+          normalizedName: "chicken mcnuggets",
+          identityLevel: "dish",
+          portionMin: 1,
+          portionMax: 1,
+          unit: "piece",
+          recognitionConfidence: 0.9,
+          portionConfidence: 0.9,
+          uncertaintyReasons: [],
+          notes: "McDonald's HK 6pc",
+        }],
+        uncertaintyReasons: [],
+        visibleEvidence: ["一盒麥樂雞"],
+        estimatedInformation: [],
+        unknownInformation: [],
+      },
+    },
+  }));
+
+  const png = await sharp({
+    create: { width: 80, height: 60, channels: 3, background: "white" },
+  }).png().toBuffer();
+
+  await page.goto("/");
+  await login(page);
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
+  await page.locator('input[type="file"]').nth(1).setInputFiles({
+    name: "mcnuggets.png",
+    mimeType: "image/png",
+    buffer: png,
+  });
+  await page.getByRole("button", { name: "開始分析", exact: true }).click();
+
+  const card = page.locator(".food-card").first();
+  await expect(card).toContainText("約 270–270 kcal");
+
+  // Type "2" into 最少份量 and reload IMMEDIATELY without blurring or pressing Tab!
+  const minInput = card.getByRole("spinbutton", { name: "最少份量", exact: true });
+  await minInput.fill("2");
+  expect(resolvePortions.some((p) => p.portionMin === 2)).toBe(false);
+  await page.reload();
+
+  // After reload, draft restores "2" AND resumes /api/nutrition/resolve for 2 pieces (2 * 45 = 90 kcal).
+  const restoredCard = page.locator(".food-card").first();
+  await expect(restoredCard.getByRole("spinbutton", { name: "最少份量", exact: true })).toHaveValue("2");
+  await expect(restoredCard).toContainText("約 90–90 kcal");
+  expect(resolvePortions.some((p) => p.portionMin === 2 && p.portionMax === 2)).toBe(true);
+
+  await page.getByRole("button", { name: "儲存餐點", exact: true }).click();
+  await expect.poll(() => backend.records.size).toBe(1);
+  expect(backend.saves[0]).not.toHaveProperty("unitPortionMemory");
+  expect(backend.saves[0]).not.toHaveProperty("pendingNutritionItemIds");
 });
