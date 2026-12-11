@@ -33,6 +33,7 @@ import { RangeRail } from "./range-rail";
 import { mealCalories, type MealCalorieCorrection } from "@/lib/meals/calories";
 
 interface ResultViewProps {
+  embedded?: boolean;
   analysis: FoodAnalysis | null;
   items: EditableFoodItem[];
   unitPortionMemory?: UnitPortionMemory;
@@ -125,6 +126,7 @@ function excludedNutritionReasons(
 }
 
 export function ResultView({
+  embedded = false,
   analysis,
   items,
   unitPortionMemory,
@@ -177,22 +179,29 @@ export function ResultView({
     ? collectActiveUncertaintyReasons(analysis, items)
     : ["手動輸入未能確認實際重量、隱藏材料及烹調用油。"];
 
+  const Container = embedded ? "div" : "main";
+  const TitleHeading = embedded ? "h2" : "h1";
+
   return (
-    <main className="result-page" id="main-content">
+    <Container
+      className="result-page"
+      id={embedded ? undefined : "main-content"}
+      tabIndex={embedded ? undefined : -1}
+    >
       <section className="result-hero" aria-labelledby="result-title">
         <div className="result-hero-copy">
           <p className="board-label">{manualCalories ? "本餐卡路里" : copy.resultEyebrow}</p>
           {manualCalories ? (
-            <h1 id="result-title">手動記錄：<span>{manualCalories.min}</span> kcal</h1>
+            <TitleHeading id="result-title">手動記錄：<span>{manualCalories.min}</span> kcal</TitleHeading>
           ) : showTotal && !finalCalories.invalidCorrection ? (
-            <h1 id="result-title">
+            <TitleHeading id="result-title">
               {pendingDuplicateCount > 0 ? "已確認項目合計：約 " : "約 "}
               <span>{calories.min}–{calories.max}</span> kcal
-            </h1>
+            </TitleHeading>
           ) : (
-            <h1 id="result-title" className="no-total">
+            <TitleHeading id="result-title" className="no-total">
               暫未能計算
-            </h1>
+            </TitleHeading>
           )}
           <RangeRail
             range={manualCalories ?? (showTotal && !finalCalories.invalidCorrection ? calories : null)}
@@ -479,6 +488,6 @@ export function ResultView({
           </div>
         </aside>
       </div>
-    </main>
+    </Container>
   );
 }

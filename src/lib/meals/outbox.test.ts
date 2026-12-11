@@ -311,6 +311,69 @@ describe("durable offline meal outbox", () => {
     expect(fixture.fetch.mock.calls.filter(([, init]) => init?.method === "POST")
       .map(([, init]) => JSON.parse(init.body).mutationId)).toEqual([mutationId, mutationId]);
   });
+  it("treats HTTP 408 network_timeout as transient and retries with the same mutation", async () => {
+    const mutationId = crypto.randomUUID();
+    const saved = await repository.save(draft(), mutationId);
+    fixture.fetch.mockResolvedValueOnce(Response.json(
+      { error: { code: "network_timeout" } }, { status: 408 },
+    ));
+    await expect(repository.sync()).rejects.toMatchObject({
+      code: "network_timeout", status: 408,
+    });
+    const jobsAfterTimeout = (await repository.state()).jobs;
+    expect(jobsAfterTimeout).toMatchObject([{ id: mutationId }]);
+    expect(jobsAfterTimeout[0].error).toBeUndefined();
+    fixture.fetch.mockResolvedValueOnce(Response.json({ record: saved }))
+      .mockResolvedValueOnce(Response.json({ records: [saved] }));
+    await new MealRepository().sync();
+    expect((await repository.state()).jobs).toHaveLength(0);
+    expect(fixture.fetch.mock.calls.filter(([, init]) => init?.method === "POST")
+      .map(([, init]) => JSON.parse(init.body).mutationId)).toEqual([mutationId, mutationId]);
+  });
+  it("allows local save and delete without 409 conflicts after an HTTP 408 timeout", async () => {
+    const mutationId = crypto.randomUUID();
+    const saved = await repository.save(draft(), mutationId);
+    fixture.fetch.mockResolvedValueOnce(Response.json(
+      { error: { code: "network_timeout" } }, { status: 408 },
+    ));
+    await expect(repository.sync()).rejects.toMatchObject({
+      code: "network_timeout", status: 408,
+    });
+    const edited = await repository.save(
+      { ...saved, time: "14:30" },
+      crypto.randomUUID(),
+    );
+    expect(edited.time).toBe("14:30");
+    await repository.delete(edited);
+    const jobs = (await repository.state()).jobs;
+    expect(jobs.map((job) => job.kind)).toEqual(["save", "save", "delete"]);
+    expect(jobs.every((job) => job.error === undefined)).toBe(true);
+    const deleteMutationId = jobs[2].id;
+
+    fixture.fetch
+      .mockResolvedValueOnce(Response.json({ record: saved }))
+      .mockResolvedValueOnce(Response.json({ record: edited }))
+      .mockResolvedValueOnce(Response.json({ error: { code: "network_timeout" } }, { status: 408 }));
+    await expect(new MealRepository().sync()).rejects.toMatchObject({
+      code: "network_timeout", status: 408,
+    });
+    const remaining = (await repository.state()).jobs;
+    expect(remaining).toMatchObject([{ id: deleteMutationId, kind: "delete" }]);
+    expect(remaining[0].error).toBeUndefined();
+
+    fixture.fetch
+      .mockResolvedValueOnce(Response.json({ ok: true }))
+      .mockResolvedValueOnce(Response.json({ records: [] }));
+    await new MealRepository().sync();
+    expect((await repository.state()).jobs).toHaveLength(0);
+    const deleteUrls = fixture.fetch.mock.calls
+      .filter(([, init]) => init?.method === "DELETE")
+      .map(([url]) => url);
+    expect(deleteUrls).toEqual([
+      `/api/meals/${edited.id}?version=${edited.version}&mutationId=${deleteMutationId}`,
+      `/api/meals/${edited.id}?version=${edited.version}&mutationId=${deleteMutationId}`,
+    ]);
+  });
   it("queues edits and deletion in order while a concurrent tab syncs", async () => {
     const first = await repository.save(draft(), crypto.randomUUID());
     const second = await repository.save(

@@ -1,16 +1,29 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MutableRefObject } from "react";
 
 interface InstallEvent extends Event {
   prompt(): Promise<void>;
   userChoice: Promise<{ outcome: string }>;
 }
+
+export interface PwaControlsState {
+  install: InstallEvent | null;
+  installed: boolean;
+  waiting: ServiceWorker | null;
+  message: string;
+  onSync?: (() => void) | null;
+}
+
 export function PwaControls({
   visible,
+  asLandmark = false,
   beforeUpdate,
+  stateRef,
 }: {
   visible: boolean;
+  asLandmark?: boolean;
   beforeUpdate: () => Promise<void>;
+  stateRef?: MutableRefObject<PwaControlsState | null>;
 }) {
   const [install, setInstall] = useState<InstallEvent | null>(null);
   const [installed, setInstalled] = useState(false);
@@ -19,40 +32,89 @@ export function PwaControls({
   const [message, setMessage] = useState("");
   const [dismissed, setDismissed] = useState(false);
   useEffect(() => {
-    // These values come from browser-only installation state after hydration.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setInstalled(
+    const store = stateRef
+      ? (stateRef.current ??= {
+          install: null,
+          installed: false,
+          waiting: null,
+          message: "",
+        })
+      : null;
+    const standalone =
       matchMedia("(display-mode: standalone)").matches ||
-        Boolean((navigator as Navigator & { standalone?: boolean }).standalone),
-    );
+      Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+    const syncFromStore = () => {
+      if (!store) return;
+      setInstall(store.install);
+      setInstalled(store.installed || standalone);
+      setWaiting(store.waiting);
+      setMessage(store.message);
+    };
+    // These values come from browser-only installation state after hydration.
+    setInstalled(Boolean(store?.installed) || standalone);
     setIos(
       /iPad|iPhone|iPod/.test(navigator.userAgent) ||
         (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1),
     );
     setDismissed(localStorage.getItem("kcalcue-install-dismissed") === "yes");
+    if (store) {
+      store.onSync = syncFromStore;
+      if (store.install) setInstall(store.install);
+      if (store.waiting) setWaiting(store.waiting);
+      if (store.message) setMessage(store.message);
+    }
     const prompt = (event: Event) => {
       event.preventDefault();
-      setInstall(event as InstallEvent);
+      const next = event as InstallEvent;
+      if (store) store.install = next;
+      setInstall(next);
     };
     const done = () => {
+      if (store) {
+        store.installed = true;
+        store.install = null;
+      }
       setInstalled(true);
       setInstall(null);
     };
-    const update = (event: Event) =>
-      setWaiting((event as CustomEvent<ServiceWorker>).detail);
+    const update = (event: Event) => {
+      const next = (event as CustomEvent<ServiceWorker>).detail;
+      if (store) store.waiting = next;
+      setWaiting(next);
+    };
     window.addEventListener("beforeinstallprompt", prompt);
     window.addEventListener("appinstalled", done);
     window.addEventListener("kcalcue-update", update);
     if ("serviceWorker" in navigator)
       void navigator.serviceWorker.getRegistration().then((reg) => {
-        if (reg?.waiting) setWaiting(reg.waiting);
+        if (reg?.waiting) {
+          if (store) store.waiting = reg.waiting;
+          setWaiting(reg.waiting);
+        }
       });
     return () => {
+      if (store?.onSync === syncFromStore) {
+        store.onSync = null;
+      }
       window.removeEventListener("beforeinstallprompt", prompt);
       window.removeEventListener("appinstalled", done);
       window.removeEventListener("kcalcue-update", update);
     };
-  }, []);
+  }, [stateRef]);
+  function commitMessage(next: string) {
+    if (stateRef?.current) {
+      stateRef.current.message = next;
+      stateRef.current.onSync?.();
+    }
+    setMessage(next);
+  }
+  function clearInstallPrompt() {
+    if (stateRef?.current) {
+      stateRef.current.install = null;
+      stateRef.current.onSync?.();
+    }
+    setInstall(null);
+  }
   async function update() {
     try {
       await beforeUpdate();
@@ -62,12 +124,15 @@ export function PwaControls({
       }
       window.dispatchEvent(new Event("kcalcue-update-requested"));
       waiting?.postMessage({ type: "ACTIVATE_UPDATE" });
-      setMessage("草稿已保留，正在更新…");
+      commitMessage("草稿已保留，正在更新…");
     } catch {
-      setMessage("草稿未能保存，請先儲存或放棄修改後再更新。");
+      commitMessage("草稿未能保存，請先儲存或放棄修改後再更新。");
     }
   }
-  return (
+  const showInstallCard = visible || (!dismissed && (install || ios) && !installed);
+  if (!waiting && !showInstallCard && !message) return null;
+
+  const content = (
     <>
       {waiting && (
         <div className="journal-notice">
@@ -80,7 +145,7 @@ export function PwaControls({
           </button>
         </div>
       )}
-      {(visible || (!dismissed && (install || ios) && !installed)) && (
+      {showInstallCard && (
         <section className="pwa-card journal-card">
           <h2>安裝 KcalCue</h2>
           {installed ? (
@@ -92,8 +157,8 @@ export function PwaControls({
                 void install
                   .prompt()
                   .then(() => install.userChoice)
-                  .then(() => setInstall(null))
-                  .catch(() => setMessage("請使用瀏覽器選單安裝。"));
+                  .then(() => clearInstallPrompt())
+                  .catch(() => commitMessage("請使用瀏覽器選單安裝。"));
               }}
             >
               加入主畫面
@@ -129,5 +194,13 @@ export function PwaControls({
         </p>
       )}
     </>
+  );
+
+  return asLandmark ? (
+    <aside className="pwa-region" aria-label="應用程式安裝與更新">
+      {content}
+    </aside>
+  ) : (
+    content
   );
 }

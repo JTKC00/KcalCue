@@ -13,6 +13,7 @@ import {
   isHeicFile,
 } from "@/lib/providers/food-vision/types";
 import { ImagePreviewFallback } from "./image-preview-fallback";
+import { FilePickerButton } from "./file-picker-button";
 
 interface ImageInputProps {
   file: File | null;
@@ -77,22 +78,20 @@ export function ImageInput({
             <p>最好由上而下影，確保整個餐碟同食物份量都睇得清。</p>
           </div>
           <div className="upload-actions">
-            <button
+            <FilePickerButton
               className="button button-primary button-large"
-              type="button"
-              onClick={() => cameraInput.current?.click()}
+              inputRef={cameraInput}
             >
               <CameraIcon />
               {copy.takePhoto}
-            </button>
-            <button
+            </FilePickerButton>
+            <FilePickerButton
               className="button button-secondary button-large"
-              type="button"
-              onClick={() => libraryInput.current?.click()}
+              inputRef={libraryInput}
             >
               <UploadIcon />
               {copy.choosePhoto}
-            </button>
+            </FilePickerButton>
           </div>
           <div className="upload-footnote">
             <ShieldIcon />
@@ -135,7 +134,9 @@ export function ImageInput({
               <span>{imageMimeLabel(file.name, file.type)}</span>
             </div>
             <div className="selected-actions">
-              <button className="button button-secondary" type="button" onClick={() => cameraInput.current?.click()}>重拍</button>
+              <FilePickerButton className="button button-secondary" inputRef={cameraInput}>
+                重拍
+              </FilePickerButton>
               <button
                 className="button button-primary button-large"
                 type="button"
@@ -144,13 +145,12 @@ export function ImageInput({
                 {copy.analyze}
                 <ArrowRightIcon />
               </button>
-              <button
+              <FilePickerButton
                 className="button button-secondary"
-                type="button"
-                onClick={() => libraryInput.current?.click()}
+                inputRef={libraryInput}
               >
                 {copy.replacePhoto}
-              </button>
+              </FilePickerButton>
               <button
                 className="button button-ghost"
                 type="button"
