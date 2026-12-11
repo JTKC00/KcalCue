@@ -55,18 +55,30 @@ vi.mock("@/lib/meals/photo", async (original) => ({
   preparePhoto: fixture.preparePhoto,
 }));
 vi.mock("./kcalcue-app", () => ({
-  KcalCueApp: ({ onPhotoSelected, manual }: {
+  KcalCueApp: ({ onPhotoSelected, manual, embedded }: {
     onPhotoSelected: (file: File) => void;
     manual?: boolean;
+    embedded?: boolean;
   }) => (
-    <div data-testid="mock-kcalcue-app" data-manual={manual ? "true" : "false"}>
+    <div
+      data-testid="mock-kcalcue-app"
+      data-manual={manual ? "true" : "false"}
+      data-embedded={embedded ? "true" : "false"}
+    >
       <button type="button" onClick={() => onPhotoSelected(new File(["photo"], "meal.jpg"))}>
         選擇測試照片
       </button>
     </div>
   ),
 }));
-vi.mock("./pwa-controls", () => ({ PwaControls: () => null }));
+vi.mock("./pwa-controls", () => ({
+  PwaControls: ({ visible, asLandmark }: { visible: boolean; asLandmark?: boolean }) =>
+    visible ? (
+      <section data-testid="mock-pwa-controls" data-as-landmark={asLandmark ? "true" : "false"}>
+        <h2>安裝 KcalCue</h2>
+      </section>
+    ) : null,
+}));
 vi.mock("./firebase-account", () => ({ Account: () => null }));
 import { MealJournal } from "./meal-journal";
 import { PhotoPreparationError } from "@/lib/meals/photo";
@@ -94,8 +106,8 @@ it("makes AI photo entry the primary action while keeping manual journal entry a
   render(<MealJournal initialProviderMode="live" />);
   await act(async () => fixture.callback!({ uid: "a", email: "a@example.com" }));
 
-  const manualButton = screen.getByRole("button", { name: "＋ 手動記餐" });
-  const aiButton = screen.getByRole("button", { name: "AI 相片辨識" });
+  const manualButton = screen.getByRole("button", { name: /^手動記餐/ });
+  const aiButton = screen.getByRole("button", { name: /^AI 相片辨識/ });
   expect(aiButton).toHaveClass("button-primary");
   expect(manualButton).toHaveClass("button-secondary");
 
@@ -138,7 +150,7 @@ it("starts manual entry from the History primary action too", async () => {
   render(<MealJournal initialProviderMode="live" />);
   await act(async () => fixture.callback!({ uid: "a", email: "a@example.com" }));
   fireEvent.click(screen.getByRole("button", { name: "歷史" }));
-  fireEvent.click(screen.getByRole("button", { name: "＋ 手動記餐" }));
+  fireEvent.click(screen.getByRole("button", { name: /^手動記餐/ }));
   expect(await screen.findByTestId("mock-kcalcue-app")).toHaveAttribute("data-manual", "true");
 });
 
@@ -190,7 +202,7 @@ it("offers a lower-resolution image instead of futile retry after a pixel-limit 
   fixture.preparePhoto.mockRejectedValue(new PhotoPreparationError("image_dimensions_too_large"));
   render(<MealJournal initialProviderMode="live" />);
   await act(async () => fixture.callback!({ uid: "a", email: "a@example.com" }));
-  fireEvent.click(screen.getByRole("button", { name: "AI 相片辨識" }));
+  fireEvent.click(screen.getByRole("button", { name: /^AI 相片辨識/ }));
   fireEvent.click(screen.getByRole("button", { name: "選擇測試照片" }));
 
   expect(await screen.findByText(/圖片像素超過 4000 萬/)).toBeVisible();
@@ -203,7 +215,7 @@ it("still offers retry for a transient photo preparation failure", async () => {
   fixture.preparePhoto.mockRejectedValue(new PhotoPreparationError("photo_failed"));
   render(<MealJournal initialProviderMode="live" />);
   await act(async () => fixture.callback!({ uid: "a", email: "a@example.com" }));
-  fireEvent.click(screen.getByRole("button", { name: "AI 相片辨識" }));
+  fireEvent.click(screen.getByRole("button", { name: /^AI 相片辨識/ }));
   fireEvent.click(screen.getByRole("button", { name: "選擇測試照片" }));
 
   expect(await screen.findByText(/照片壓縮未完成/)).toBeVisible();
@@ -215,7 +227,7 @@ it("shows a delayed retry when photo preparation is rate limited", async () => {
   fixture.preparePhoto.mockRejectedValue(new PhotoPreparationError("photo_rate_limited"));
   render(<MealJournal initialProviderMode="live" />);
   await act(async () => fixture.callback!({ uid: "a", email: "a@example.com" }));
-  fireEvent.click(screen.getByRole("button", { name: "AI 相片辨識" }));
+  fireEvent.click(screen.getByRole("button", { name: /^AI 相片辨識/ }));
   fireEvent.click(screen.getByRole("button", { name: "選擇測試照片" }));
 
   expect(await screen.findByText(/照片處理稍忙，請約 10 秒後重試/)).toBeVisible();
@@ -229,7 +241,7 @@ it("does not retain the previous draft photo when a valid replacement fails prep
     .mockRejectedValueOnce(new PhotoPreparationError("photo_failed"));
   render(<MealJournal initialProviderMode="live" />);
   await act(async () => fixture.callback!({ uid: "a", email: "a@example.com" }));
-  fireEvent.click(screen.getByRole("button", { name: "AI 相片辨識" }));
+  fireEvent.click(screen.getByRole("button", { name: /^AI 相片辨識/ }));
   fireEvent.click(screen.getByRole("button", { name: "選擇測試照片" }));
   await waitFor(() => expect(fixture.write.mock.calls.some(([, state]) =>
     state.draft?.photo === previous,
@@ -246,7 +258,7 @@ it("clears the pixel-limit notice after selecting a smaller photo", async () => 
     .mockResolvedValueOnce(new Blob(["compressed"], { type: "image/jpeg" }));
   render(<MealJournal initialProviderMode="live" />);
   await act(async () => fixture.callback!({ uid: "a", email: "a@example.com" }));
-  fireEvent.click(screen.getByRole("button", { name: "AI 相片辨識" }));
+  fireEvent.click(screen.getByRole("button", { name: /^AI 相片辨識/ }));
   fireEvent.click(screen.getByRole("button", { name: "選擇測試照片" }));
   expect(await screen.findByText(/圖片像素超過 4000 萬/)).toBeVisible();
 
@@ -588,6 +600,103 @@ it("shows the corrected History meal and the original AI suggestion separately",
   const details = within(meal).getByText("查看原始 AI 辨識").closest("details");
   expect(details).toHaveTextContent("烤雞肉：約 280–420 克 (g)");
   expect(details).not.toHaveTextContent("三文魚");
+});
+
+it("computes native DOM accessible names matching visible text for brand and meal-entry controls", async () => {
+  fixture.list.mockResolvedValue([]);
+  fixture.syncedAt.a = "2026-10-07T00:00:00.000Z";
+  render(<MealJournal initialProviderMode="live" />);
+  await act(async () => fixture.callback!({ uid: "a", email: "a@example.com" }));
+
+  const brand = screen.getByRole("link", { name: "KcalCue 每日飲食小記" });
+  expect(brand).not.toHaveAttribute("aria-label");
+  expect(brand).toHaveTextContent("KcalCue 每日飲食小記");
+
+  const quickAi = screen.getByRole("button", { name: "AI 相片辨識 相片起草" });
+  expect(quickAi).not.toHaveAttribute("aria-label");
+  expect(quickAi).toHaveTextContent("AI 相片辨識 相片起草");
+
+  const quickManual = screen.getByRole("button", { name: "手動記餐 最快記低" });
+  expect(quickManual).not.toHaveAttribute("aria-label");
+  expect(quickManual).toHaveTextContent("手動記餐 最快記低");
+
+  const emptyAi = screen.getByRole("button", { name: "用相片 AI 辨識" });
+  expect(emptyAi).not.toHaveAttribute("aria-label");
+  expect(emptyAi).toHaveTextContent("用相片 AI 辨識");
+
+  const emptyManual = screen.getByRole("button", { name: "手動記一餐" });
+  expect(emptyManual).not.toHaveAttribute("aria-label");
+  expect(emptyManual).toHaveTextContent("手動記一餐");
+
+  await act(async () => {
+    window.location.hash = "#new";
+    window.dispatchEvent(new Event("hashchange"));
+  });
+
+  const cardAi = screen.getByRole("button", { name: "用相片 AI 辨識 先起草，再由你逐項確認" });
+  expect(cardAi).not.toHaveAttribute("aria-label");
+  expect(cardAi).toHaveTextContent("用相片 AI 辨識 先起草，再由你逐項確認");
+
+  const cardManual = screen.getByRole("button", { name: "手動記一餐 最直接 · 唔需要相片" });
+  expect(cardManual).not.toHaveAttribute("aria-label");
+  expect(cardManual).toHaveTextContent("手動記一餐 最直接 · 唔需要相片");
+});
+
+it("renders a single main#main-content landmark across Today, History, New-start, Draft editor, and Account views", async () => {
+  fixture.list.mockResolvedValue([]);
+  const { container } = render(<MealJournal initialProviderMode="live" />);
+
+  // Loading state before auth resolves
+  expect(container.querySelectorAll("main")).toHaveLength(1);
+  expect(container.querySelector("main#main-content")).toHaveAttribute("tabindex", "-1");
+
+  await act(async () => fixture.callback!({ uid: "a", email: "a@example.com" }));
+
+  // Today view
+  expect(container.querySelectorAll("main")).toHaveLength(1);
+  expect(container.querySelector("main#main-content")).toHaveAttribute("tabindex", "-1");
+  expect(container.querySelectorAll("h1")).toHaveLength(1);
+
+  // History view
+  fireEvent.click(screen.getByRole("button", { name: "歷史" }));
+  expect(container.querySelectorAll("main")).toHaveLength(1);
+  expect(container.querySelector("main#main-content")).toHaveAttribute("tabindex", "-1");
+  expect(container.querySelectorAll("h1")).toHaveLength(1);
+
+  // New-start view via hash
+  await act(async () => {
+    window.location.hash = "#new";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+  expect(container.querySelectorAll("main")).toHaveLength(1);
+  expect(container.querySelector("main#main-content")).toHaveAttribute("tabindex", "-1");
+  expect(container.querySelectorAll("h1")).toHaveLength(1);
+  expect(screen.getByRole("group", { name: "新增餐點方式" })).toBeInTheDocument();
+
+  // Draft editor view
+  fireEvent.click(screen.getByRole("button", { name: /^手動記一餐/ }));
+  expect(container.querySelectorAll("main")).toHaveLength(1);
+  const editorMain = container.querySelector("main.journal-editor#main-content");
+  expect(editorMain).toBeInTheDocument();
+  expect(editorMain).toHaveAttribute("tabindex", "-1");
+  expect(screen.getByTestId("mock-kcalcue-app")).toHaveAttribute("data-embedded", "true");
+  expect(container.querySelectorAll("h1")).toHaveLength(1);
+
+  // Skip-link hashchange (#main-content) must not reset tab or clear active draft
+  await act(async () => {
+    window.location.hash = "#main-content";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+  expect(screen.getByRole("heading", { level: 1, name: "新餐點草稿" })).toBeInTheDocument();
+
+  // Account view: PwaControls inside main after h1
+  fireEvent.click(screen.getByRole("button", { name: "帳戶與安裝" }));
+  expect(container.querySelectorAll("main")).toHaveLength(1);
+  const accountMain = container.querySelector("main#main-content")!;
+  expect(accountMain).toHaveAttribute("tabindex", "-1");
+  const accountH1 = within(accountMain as HTMLElement).getByRole("heading", { level: 1, name: "帳戶與資料" });
+  const pwaHeading = within(accountMain as HTMLElement).getByRole("heading", { level: 2, name: "安裝 KcalCue" });
+  expect(accountH1.compareDocumentPosition(pwaHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 it("keeps Today calories complete when only macros are missing and shows per-macro counts instead of Math.min", async () => {

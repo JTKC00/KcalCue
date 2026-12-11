@@ -34,6 +34,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="zh-HK">
       <body>
+        <a className="skip-link" href="#main-content">
+          跳至主要內容
+        </a>
         {children}
         <ServiceWorkerRegistration />
       </body>

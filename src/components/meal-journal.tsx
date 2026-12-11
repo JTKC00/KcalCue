@@ -36,14 +36,16 @@ import { enrichmentContextKey, needsServerCatalogCheck } from "@/lib/nutrition/c
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
 import { NutritionService } from "@/lib/nutrition/service";
 import { KcalCueApp, type EditorFlushResult } from "./kcalcue-app";
-import { PwaControls } from "./pwa-controls";
+import { PwaControls, type PwaControlsState } from "./pwa-controls";
 import { CalorieCorrectionInput } from "./calorie-correction-input";
 import { PrivateMealPhoto } from "./private-meal-photo";
 import { dayCalories, mealCalories, sameCalorieBasis, type MealCalorieSummary } from "@/lib/meals/calories";
 import { MAX_JOURNAL_NOTE_CODE_POINTS, journalNoteCodePoints, normalizeJournalNote } from "@/lib/meals/journal-note";
+import { ActionTile } from "./action-tile";
 import { CalendarIcon, CameraIcon, CloseIcon, HistoryIcon, HomeIcon, JournalIcon, PlusIcon, UserIcon } from "./icons";
 import { RangeRail } from "./range-rail";
 import { ConfirmDialog, type ConfirmRequest } from "./confirm-dialog";
+import { FilePickerButton } from "./file-picker-button";
 
 const repository = new MealRepository();
 const messages: Record<string, string> = {
@@ -563,7 +565,70 @@ export function MealJournal({
   const mealDateId = useId();
   const filterDateId = useId();
   const editorFlushRef = useRef<(() => EditorFlushResult) | null>(null);
+  const saveBarRef = useRef<HTMLDivElement>(null);
+  const pwaStateRef = useRef<PwaControlsState | null>(null);
   const busyRef = useRef(false);
+  const saveBarActive = !account && ready && tab === "new" && Boolean(draft?.items.length);
+  useEffect(() => {
+    const root = document.documentElement;
+    const element = saveBarRef.current;
+    if (!saveBarActive || !element) {
+      root.style.setProperty("--save-bar-height", "0px");
+      return;
+    }
+
+    const isSoftKeyboardOrShortViewport = () => {
+      const vv = window.visualViewport;
+      if (!vv) return false;
+      return vv.height <= 560 || window.innerHeight - vv.height > 150;
+    };
+
+    const syncSaveBar = (measuredHeight?: number) => {
+      const unpinned = isSoftKeyboardOrShortViewport();
+      element.classList.toggle("is-unpinned", unpinned);
+      if (unpinned) {
+        root.style.setProperty("--save-bar-height", "0px");
+        return;
+      }
+      const height = measuredHeight ?? element.getBoundingClientRect().height;
+      root.style.setProperty(
+        "--save-bar-height",
+        height > 0 ? `${Math.ceil(height)}px` : "var(--save-bar-fallback-height)",
+      );
+    };
+
+    syncSaveBar();
+
+    const vv = window.visualViewport;
+    const onViewportResize = () => syncSaveBar();
+    vv?.addEventListener("resize", onViewportResize);
+
+    if (typeof ResizeObserver === "undefined") {
+      return () => {
+        vv?.removeEventListener("resize", onViewportResize);
+        element.classList.remove("is-unpinned");
+        root.style.setProperty("--save-bar-height", "0px");
+      };
+    }
+
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      const blockSize = entry?.borderBoxSize?.[0]?.blockSize;
+      const measured =
+        typeof blockSize === "number" && blockSize > 0
+          ? blockSize
+          : element.getBoundingClientRect().height;
+      syncSaveBar(measured);
+    });
+    observer.observe(element);
+
+    return () => {
+      observer.disconnect();
+      vv?.removeEventListener("resize", onViewportResize);
+      element.classList.remove("is-unpinned");
+      root.style.setProperty("--save-bar-height", "0px");
+    };
+  }, [saveBarActive]);
   const allowUpdateReload = useRef(false);
   useEffect(() => {
     allowUpdateReload.current = false;
@@ -898,6 +963,7 @@ export function MealJournal({
         });
     };
     const navigate = () => {
+      if (location.hash === "#main-content") return;
       const next = ["today", "new", "history"].includes(location.hash.slice(1))
         ? location.hash.slice(1)
         : "today";
@@ -1748,26 +1814,42 @@ export function MealJournal({
         : "is-syncing";
   const entryActions = (
     <div className="journal-title-actions">
-      <button
+      <ActionTile
         className="button button-primary journal-quick-action is-primary"
-        aria-label="AI 相片辨識"
+        iconClassName="journal-quick-icon"
+        icon={<CameraIcon />}
+        label="AI 相片辨識"
+        subtitle="相片起草"
         disabled={busy}
         onClick={() => start()}
-      >
-        <span className="journal-quick-icon"><CameraIcon /></span>
-        <span><strong>AI 相片辨識</strong><small>相片起草</small></span>
-      </button>
-      <button
+      />
+      <ActionTile
         className="button button-secondary journal-quick-action"
-        aria-label="＋ 手動記餐"
+        iconClassName="journal-quick-icon"
+        icon={<PlusIcon />}
+        label="手動記餐"
+        subtitle="最快記低"
         disabled={busy}
         onClick={() => start(true)}
-      >
-        <span className="journal-quick-icon"><PlusIcon /></span>
-        <span><strong>手動記餐</strong><small>最快記低</small></span>
-      </button>
+      />
     </div>
   );
+
+  const beforePwaUpdate = async () => {
+    if (busyRef.current) throw new Error("Save in progress");
+    const scope = operationScope();
+    await writes.current;
+    if (!scope.isCurrent()) throw new Error("Account changed during update");
+    const active = current.current;
+    if (active.draft && !isUntouchedSavedMeal(active.draft, active.savedDraftBaseline)) {
+      // Background cache writes report errors in the UI and settle the
+      // queue. A PWA reload must confirm this draft is durable itself.
+      await localMeals.write(active.userId, active, draftTabId());
+    }
+    if (!scope.isCurrent() || current.current.draft !== active.draft)
+      throw new Error("Draft changed during update");
+    allowUpdateReload.current = true;
+  };
 
   return (
     <>
@@ -1776,61 +1858,65 @@ export function MealJournal({
       inert={Boolean(confirmRequest)}
       aria-hidden={confirmRequest ? true : undefined}
     >
-      <header className="journal-header">
-        <a className="journal-brand" href="#today" aria-label="KcalCue 今日">
-          <span>
-            <strong>KcalCue</strong>
-            <small>每日飲食小記</small>
-          </span>
-        </a>
-        <button
-          className="button button-ghost journal-account-button"
-          aria-label="帳戶與安裝"
-          disabled={busy}
-          onClick={() => {
-            setInitialDraft(draft ?? undefined);
-            setEnrichRestoredOnMount(false);
-            setNutritionPending(false);
-            setEditorKey((key) => key + 1);
-            setAccount((value) => !value);
-          }}
-        >
-          <UserIcon />
-          <span>帳戶</span>
-        </button>
-      </header>
-      <div className={`journal-status ${syncTone}`} role="status">
-        <span className="journal-status-dot" aria-hidden="true" />
-        <span>
-          {online
-            ? hasPending
-              ? syncing
-                ? "同步中 · 正在同步未完成修改"
-                : "連線中 · 尚有待同步修改"
-              : ready && syncedAt
-                ? `已同步 · ${formatDisplayDateTime(syncedAt)}`
-                : "連線中 · 尚未同步"
-            : "離線中 · 修改會保留，重連後自動同步"}
-          {!cloudConfigured() && <span> · 雲端尚未設定</span>}
-        </span>
-      </div>
-      {displayedNotice && (
-        <div className="journal-notice" role={blockedSaveNotice ? "alert" : "status"}>
-          <span>{displayedNotice}</span>
-          {blockedSaveNotice && (
-            <button
-              className="button button-secondary"
-              type="button"
-              disabled={!online || syncing || busy}
-              onClick={() => void refresh(true)}
-            >
-              重試儲存
-            </button>
-          )}
-          <button className="journal-notice-close" aria-label="關閉訊息" onClick={() => { setNotice(""); setSyncNotice(""); }}>
-            <CloseIcon />
+      <header className="journal-banner">
+        <div className="journal-header">
+          <a className="journal-brand" href="#today">
+            <span>
+              <strong>KcalCue</strong>{" "}
+              <small>每日飲食小記</small>
+            </span>
+          </a>
+          <button
+            className="button button-ghost journal-account-button"
+            aria-label="帳戶與安裝"
+            disabled={busy}
+            onClick={() => {
+              setInitialDraft(draft ?? undefined);
+              setEnrichRestoredOnMount(false);
+              setNutritionPending(false);
+              setEditorKey((key) => key + 1);
+              setAccount((value) => !value);
+            }}
+          >
+            <UserIcon />
+            <span>帳戶</span>
           </button>
         </div>
+        <div className={`journal-status ${syncTone}`} role="status">
+          <span className="journal-status-dot" aria-hidden="true" />
+          <span>
+            {online
+              ? hasPending
+                ? syncing
+                  ? "同步中 · 正在同步未完成修改"
+                  : "連線中 · 尚有待同步修改"
+                : ready && syncedAt
+                  ? `已同步 · ${formatDisplayDateTime(syncedAt)}`
+                  : "連線中 · 尚未同步"
+              : "離線中 · 修改會保留，重連後自動同步"}
+            {!cloudConfigured() && <span> · 雲端尚未設定</span>}
+          </span>
+        </div>
+      </header>
+      {displayedNotice && (
+        <section aria-label="系統通知">
+          <div className="journal-notice" role={blockedSaveNotice ? "alert" : "status"}>
+            <span>{displayedNotice}</span>
+            {blockedSaveNotice && (
+              <button
+                className="button button-secondary"
+                type="button"
+                disabled={!online || syncing || busy}
+                onClick={() => void refresh(true)}
+              >
+                重試儲存
+              </button>
+            )}
+            <button className="journal-notice-close" aria-label="關閉訊息" onClick={() => { setNotice(""); setSyncNotice(""); }}>
+              <CloseIcon />
+            </button>
+          </div>
+        </section>
       )}
       {ready && otherDrafts.length > 0 && (
         <section className="journal-card" aria-label="其他未儲存草稿">
@@ -1846,7 +1932,7 @@ export function MealJournal({
         </section>
       )}
       {ready && pending.length > 0 && (
-        <section className="journal-card">
+        <section className="journal-card" aria-label="待同步修改">
           <p>
             {pending.length} 項修改待同步{syncing ? " · 同步中…" : ""}
           </p>
@@ -1913,26 +1999,16 @@ export function MealJournal({
             ))}
         </section>
       )}
-      <PwaControls
-        visible={account && ready}
-        beforeUpdate={async () => {
-          if (busyRef.current) throw new Error("Save in progress");
-          const scope = operationScope();
-          await writes.current;
-          if (!scope.isCurrent()) throw new Error("Account changed during update");
-          const active = current.current;
-          if (active.draft && !isUntouchedSavedMeal(active.draft, active.savedDraftBaseline)) {
-            // Background cache writes report errors in the UI and settle the
-            // queue. A PWA reload must confirm this draft is durable itself.
-            await localMeals.write(active.userId, active, draftTabId());
-          }
-          if (!scope.isCurrent() || current.current.draft !== active.draft)
-            throw new Error("Draft changed during update");
-          allowUpdateReload.current = true;
-        }}
-      />
+      {!account && (
+        <PwaControls
+          visible={false}
+          asLandmark
+          beforeUpdate={beforePwaUpdate}
+          stateRef={pwaStateRef}
+        />
+      )}
       {account ? (
-        <main className="journal-main">
+        <main className="journal-main" id="main-content" tabIndex={-1}>
           <h1>帳戶與資料</h1>
           {!ready && <p role="status">正在讀取記錄…</p>}
           {ready && email && !reauth ? (
@@ -1988,9 +2064,10 @@ export function MealJournal({
               </p>
             )}
           </section>
+          <PwaControls visible={ready} beforeUpdate={beforePwaUpdate} stateRef={pwaStateRef} />
         </main>
       ) : !ready ? (
-        <main className="journal-main" aria-busy="true">
+        <main className="journal-main" id="main-content" tabIndex={-1} aria-busy="true">
           <section className="journal-card journal-loading-card">
             <span className="journal-loading-mark" aria-hidden="true"><JournalIcon /></span>
             <div>
@@ -2001,9 +2078,9 @@ export function MealJournal({
           </section>
         </main>
       ) : tab === "new" ? (
-        <div className="journal-editor">
-          {!draft ? (
-            <main className="journal-main journal-new-start">
+        !draft ? (
+          <div className="journal-editor">
+            <main className="journal-main journal-new-start" id="main-content" tabIndex={-1}>
               <section className="journal-start-hero">
                 <div className="journal-start-copy">
                   <h1>記低新一餐</h1>
@@ -2013,33 +2090,28 @@ export function MealJournal({
                   </p>
                 </div>
               </section>
-              <div className="journal-entry-grid" aria-label="新增餐點方式">
-                <button
+              <div className="journal-entry-grid" role="group" aria-label="新增餐點方式">
+                <ActionTile
                   className="journal-entry-card is-primary"
-                  aria-label="用相片 AI 辨識"
+                  iconClassName="journal-entry-icon"
+                  icon={<CameraIcon />}
+                  label="用相片 AI 辨識"
+                  subtitle="先起草，再由你逐項確認"
                   onClick={() => start()}
-                >
-                  <span className="journal-entry-icon"><CameraIcon /></span>
-                  <span>
-                    <strong>用相片 AI 辨識</strong>
-                    <small>先起草，再由你逐項確認</small>
-                  </span>
-                </button>
-                <button
+                />
+                <ActionTile
                   className="journal-entry-card"
-                  aria-label="手動記一餐"
+                  iconClassName="journal-entry-icon"
+                  icon={<JournalIcon />}
+                  label="手動記一餐"
+                  subtitle="最直接 · 唔需要相片"
                   onClick={() => start(true)}
-                >
-                  <span className="journal-entry-icon"><JournalIcon /></span>
-                  <span>
-                    <strong>手動記一餐</strong>
-                    <small>最直接 · 唔需要相片</small>
-                  </span>
-                </button>
+                />
               </div>
             </main>
-          ) : (
-            <>
+          </div>
+        ) : (
+          <main className="journal-editor" id="main-content" tabIndex={-1}>
               <section className="editor-heading">
                 <div>
                   <h1>{draft.version ? "修正餐點" : "新餐點草稿"}</h1>
@@ -2052,6 +2124,7 @@ export function MealJournal({
               <fieldset className="editor-fields" disabled={busy}>
                 <KcalCueApp
                   key={editorKey}
+                  embedded
                   initialProviderMode={initialProviderMode}
                   initialDraft={initialDraft ?? draft}
                   enrichRestoredOnMount={enrichRestoredOnMount}
@@ -2161,6 +2234,9 @@ export function MealJournal({
                     aria-label="餐點備註（選填）"
                     aria-invalid={journalNoteTooLong || undefined}
                     aria-describedby="meal-journal-note-help meal-journal-note-count"
+                    onFocus={(e) => {
+                      e.currentTarget.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+                    }}
                     onChange={(e) =>
                       setDraft((value) =>
                         value ? { ...value, journalNote: e.target.value } : value,
@@ -2252,19 +2328,14 @@ export function MealJournal({
                   </div>
                 )}
                 {photoUploadsEnabled && draft.version > 0 && draft.mode !== "demo" && (
-                  <label className="button button-secondary meal-photo-picker">
-                    <span>{draft.photoRef || draft.photo ? "更換餐點附圖" : "附設餐點縮圖"}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      disabled={busy || preparing}
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        e.target.value = "";
-                        if (file) onPhotoSelected(file, { autoOptIn: true });
-                      }}
-                    />
-                  </label>
+                  <FilePickerButton
+                    className="button button-secondary"
+                    accept="image/*"
+                    disabled={busy || preparing}
+                    onFileSelected={(file) => onPhotoSelected(file, { autoOptIn: true })}
+                  >
+                    {draft.photoRef || draft.photo ? "更換餐點附圖" : "附設餐點縮圖"}
+                  </FilePickerButton>
                 )}
                 {photoFailure === "retryable" && (
                   <button
@@ -2378,7 +2449,7 @@ export function MealJournal({
                   </button>
                 )}
               </section>
-              <div className={draft.items.length ? "save-bar" : "save-bar is-idle"}>
+              <div ref={saveBarRef} className={draft.items.length ? "save-bar" : "save-bar is-idle"}>
                 {draft.mode === "live" ? (
                   <p className="save-review-note" id="save-review-note" role="note">
                     AI 可能認錯或漏掉食物、估錯份量；共用餐點只記自己吃喝的部分，請逐項核對後再儲存。
@@ -2407,11 +2478,10 @@ export function MealJournal({
                   {busy ? "儲存中…" : !online ? "離線儲存餐點" : "儲存餐點"}
                 </button>
               </div>
-            </>
-          )}
-        </div>
+          </main>
+        )
       ) : (
-        <main className={`journal-main journal-main-${tab}`}>
+        <main className={`journal-main journal-main-${tab}`} id="main-content" tabIndex={-1}>
           <section className={`journal-title journal-hero-card ${tab === "history" ? "is-history" : ""}`}>
             <div className="journal-heading-copy">
               <h1>{tab === "today" ? "今日飲食" : "歷史記錄"}</h1>
@@ -2494,16 +2564,16 @@ export function MealJournal({
               </div>
               <div className="journal-entry-actions">
                 <button
+                  type="button"
                   className="button button-primary"
-                  aria-label="用相片 AI 辨識"
                   onClick={() => start()}
                 >
                   <CameraIcon />
                   用相片 AI 辨識
                 </button>
                 <button
+                  type="button"
                   className="button button-secondary"
-                  aria-label="手動記一餐"
                   onClick={() => start(true)}
                 >
                   <JournalIcon />
@@ -2524,7 +2594,7 @@ export function MealJournal({
                 records: meals.filter((record) => record.mealType === mealType),
               }))
               : [{ key: "history", label: null, records: meals }];
-            const MealNameHeading = tab === "today" ? "h4" : "h3";
+            const MealNameHeading = "h3";
             return (
               <section className="journal-day" key={date}>
                 {tab === "history" && (
@@ -2602,7 +2672,7 @@ export function MealJournal({
                 {tab === "today" && entryActions}
                 {groups.map((group) => (
                   <section className="meal-group" key={group.key} aria-label={group.label ?? undefined}>
-                    {group.label && <h3 className="meal-group-title">{group.label}</h3>}
+                    {group.label && <h2 className="meal-group-title">{group.label}</h2>}
                     {group.records.length === 0 && <p className="meal-group-empty">未有記錄</p>}
                     <div className="meal-list">
                       {group.records.map((record) => {

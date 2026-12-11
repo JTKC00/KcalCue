@@ -235,7 +235,7 @@ async function login(page: Page) {
   await expect.poll(() => page.url()).not.toContain("oobCode");
 }
 async function rice(page: Page) {
-  await page.getByRole("button", { name: "手動記一餐", exact: true }).click();
+  await page.getByRole("button", { name: /^手動記一餐/ }).click();
   await page
     .getByRole("combobox", { name: "食物名稱", exact: true })
     .fill("白飯");
@@ -246,7 +246,7 @@ test("車仔麵 asks for a narrower range and a meal note can mark hot milk as p
   await backend.install(context);
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "手動記一餐", exact: true }).click();
+  await page.getByRole("button", { name: /^手動記一餐/ }).click();
   await page.getByRole("combobox", { name: "食物名稱", exact: true }).fill("車仔麵");
   await expect(page.getByRole("status").filter({ hasText: "2.5 倍" })).toBeVisible();
   await expect(page.getByRole("article").getByText("約 45–185 kcal", { exact: true })).toBeVisible();
@@ -264,8 +264,8 @@ test("journal visual refresh keeps mobile and desktop hierarchy usable", async (
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "今日飲食", exact: true })).toBeVisible();
   await expect(page.locator(".journal-hero-card")).toBeVisible();
-  await expect(page.getByRole("button", { name: "＋ 手動記餐", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "AI 相片辨識", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^手動記餐/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^AI 相片辨識/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "新增", exact: true })).toHaveClass(/journal-nav-add/);
   await expect(page.getByText("未記錄", { exact: true })).toBeVisible();
   await expect(page.getByText("未知不代表零", { exact: true })).toBeVisible();
@@ -295,8 +295,8 @@ test("mobile journal-first manual note saves, reloads and stays plain text witho
   await page.goto("/");
   await login(page);
 
-  const manual = page.getByRole("button", { name: "＋ 手動記餐", exact: true });
-  const photo = page.getByRole("button", { name: "AI 相片辨識", exact: true });
+  const manual = page.getByRole("button", { name: /^手動記餐/ });
+  const photo = page.getByRole("button", { name: /^AI 相片辨識/ });
   await expect(manual).toBeVisible();
   await expect(photo).toBeVisible();
   await manual.click();
@@ -392,7 +392,7 @@ test("a second tab's background refresh cannot erase an unsaved draft", async ({
   await expect(other.getByText("tester@example.com", { exact: true })).toBeVisible();
   await other.getByRole("button", { name: "今日", exact: true }).click();
 
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   await page.getByRole("button", { name: "手動加入食物", exact: true }).click();
   await page.getByRole("combobox", { name: "食物名稱", exact: true }).fill("白飯");
   const cached = () => page.evaluate(async (uid) => {
@@ -430,7 +430,7 @@ test("a second tab's background refresh cannot erase an unsaved draft", async ({
   await page.close();
   const reopened = await context.newPage();
   await reopened.goto("/");
-  await reopened.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await reopened.getByRole("button", { name: /^AI 相片辨識/ }).click();
   await expect(reopened.getByRole("combobox", { name: "食物名稱", exact: true })).toHaveValue("白飯");
   expect(backend.saves).toHaveLength(0);
   await reopened.close();
@@ -442,7 +442,7 @@ test("a popup with cloned session storage gets its own draft identity", async ({
   await backend.install(context);
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   await page.getByRole("button", { name: "手動加入食物", exact: true }).click();
   await page.getByRole("combobox", { name: "食物名稱", exact: true }).fill("白飯");
   const originalId = await page.evaluate(() => sessionStorage.getItem("kcalcue-draft-tab"));
@@ -458,7 +458,7 @@ test("a popup with cloned session storage gets its own draft identity", async ({
   expect(popupId).not.toBe(originalId);
 
   await popup.getByRole("button", { name: "今日", exact: true }).click();
-  await popup.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await popup.getByRole("button", { name: /^AI 相片辨識/ }).click();
   await expect(popup.getByRole("combobox", { name: "食物名稱", exact: true })).toHaveValue("白飯");
   await popup.getByRole("combobox", { name: "食物名稱", exact: true }).fill("香蕉");
   await expect(page.getByRole("combobox", { name: "食物名稱", exact: true })).toHaveValue("白飯");
@@ -475,7 +475,7 @@ test("a stale tab cannot replace the latest draft and its fork stays recoverable
   await backend.install(context);
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   await page.getByRole("button", { name: "手動加入食物", exact: true }).click();
   const firstName = page.getByRole("combobox", { name: "食物名稱", exact: true });
   await firstName.fill("白飯");
@@ -502,12 +502,12 @@ test("a stale tab cannot replace the latest draft and its fork stays recoverable
   await stale.getByRole("button", { name: "今日", exact: true }).click();
   await firstName.fill("香蕉");
   await expect.poll(legacyName).toBe("香蕉");
-  await stale.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await stale.getByRole("button", { name: /^AI 相片辨識/ }).click();
   await expect(stale.getByRole("combobox", { name: "食物名稱", exact: true })).toHaveValue("白飯");
   const recovered = await context.newPage();
   await recovered.goto("/");
   await expect(recovered.getByRole("region", { name: "其他未儲存草稿" })).toContainText("白飯");
-  await recovered.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await recovered.getByRole("button", { name: /^AI 相片辨識/ }).click();
   await expect(recovered.getByRole("combobox", { name: "食物名稱", exact: true })).toHaveValue("香蕉");
   await recovered.getByRole("region", { name: "其他未儲存草稿" })
     .getByRole("button", { name: "恢復草稿" }).first().click();
@@ -515,7 +515,7 @@ test("a stale tab cannot replace the latest draft and its fork stays recoverable
   await expect(recovered.getByRole("combobox", { name: "食物名稱", exact: true })).toHaveValue("白飯");
   const afterRecovery = await context.newPage();
   await afterRecovery.goto("/");
-  await afterRecovery.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await afterRecovery.getByRole("button", { name: /^AI 相片辨識/ }).click();
   await expect(afterRecovery.getByRole("combobox", { name: "食物名稱", exact: true })).toHaveValue("白飯");
   expect(backend.saves).toHaveLength(0);
   await afterRecovery.close();
@@ -649,7 +649,7 @@ test("correcting an AI dish to banana survives cloud save, reload and history ed
 
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   const png = await sharp({
     create: { width: 80, height: 60, channels: 3, background: "yellow" },
   }).png().toBuffer();
@@ -1075,7 +1075,7 @@ test("saving a meal never uploads or persists its source image", async ({
     )
       uploads.push(request.url());
   });
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   const png = await sharp({
     create: { width: 80, height: 60, channels: 3, background: "green" },
   })
@@ -1119,7 +1119,7 @@ test("Live analysis rate limiting falls back to client-side Demo without another
   });
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   await page.locator('input[type="file"]').nth(1).setInputFiles(path.join(testInfo.project.testDir, "fixtures/hk-milk-tea.jpg"));
   await page.getByRole("button", { name: "開始分析", exact: true }).click();
   await expect(page.getByRole("button", { name: "改用示範餐", exact: true })).toBeVisible();
@@ -1161,7 +1161,7 @@ test("real photo preview with mocked analysis supports correction, reload, histo
   });
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   await page.locator('input[type="file"]').nth(1).setInputFiles(path.join(testInfo.project.testDir, "fixtures/hk-milk-tea.jpg"));
   await expect(page.getByRole("img", { name: "已選擇的餐點相片預覽" })).toBeVisible();
   // Live HTTP analysis is intercepted; server-side paid analysis is disabled.
@@ -1251,7 +1251,7 @@ test("mobile real-photo flow preserves an unknown serving through save and reloa
   } } }));
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   await page.locator('input[type="file"]').nth(1).setInputFiles(path.join(testInfo.project.testDir, "fixtures/hk-milk-tea.jpg"));
   await page.getByRole("button", { name: "開始分析", exact: true }).click();
   await expect(page.getByRole("heading", { name: "暫未能計算" })).toBeVisible();
@@ -1300,7 +1300,7 @@ test("a slow nutrition lookup keeps the completed AI result editable without ano
   });
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   await page.locator('input[type="file"]').nth(1).setInputFiles(
     path.join(testInfo.project.testDir, "fixtures/hk-milk-tea.jpg"),
   );
@@ -1345,7 +1345,7 @@ test("AI failure keeps the selected photo and a double tap starts one new analys
   });
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   await page.locator('input[type="file"]').nth(1).setInputFiles(
     path.join(testInfo.project.testDir, "fixtures/hk-milk-tea.jpg"),
   );
@@ -1395,7 +1395,7 @@ test("rejecting a replacement cannot restore an earlier photo after its preparat
   });
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   const input = page.locator('input[type="file"]').nth(1);
   await input.setInputFiles(path.join(testInfo.project.testDir, "fixtures/hk-milk-tea.jpg"));
   await expect.poll(() => page.evaluate(() =>
@@ -1465,7 +1465,7 @@ test("refresh during an unfinished analysis restores the durable photo draft", a
   });
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   await page.locator('input[type="file"]').nth(1).setInputFiles(
     path.join(testInfo.project.testDir, "fixtures/hk-milk-tea.jpg"),
   );
@@ -1512,7 +1512,7 @@ test("entitlement denial retains a manual meal locally until an explicit sync re
   });
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   await page.locator('input[type="file"]').nth(1).setInputFiles(
     path.join(testInfo.project.testDir, "fixtures/hk-milk-tea.jpg"),
   );
@@ -1552,7 +1552,7 @@ test("unreadable photo preparation can be retried or removed without blocking a 
   });
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   await page.locator('input[type="file"]').nth(1).setInputFiles({
     name: "unreadable.heic", mimeType: "image/heic", buffer: Buffer.from([1, 2, 3, 4]),
   });
@@ -1595,7 +1595,7 @@ test("analysis timeout leaves the photo available for a later retry", async ({ p
   });
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   await page.locator('input[type="file"]').nth(1).setInputFiles(
     path.join(testInfo.project.testDir, "fixtures/hk-milk-tea.jpg"),
   );
@@ -1678,7 +1678,7 @@ test("a recognised protein salad photo shows a kcal range instead of an empty to
   }));
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   const png = await sharp({
     create: { width: 80, height: 60, channels: 3, background: "green" },
   }).png().toBuffer();
@@ -1740,7 +1740,7 @@ test("a duplicated generic milk carton stays one item until a dairy choice", asy
   }));
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   const png = await sharp({
     create: { width: 80, height: 60, channels: 3, background: "white" },
   }).png().toBuffer();
@@ -1816,7 +1816,7 @@ test("a dish-classified glass of milk always offers a type choice and counts 全
   }));
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   const png = await sharp({
     create: { width: 80, height: 60, channels: 3, background: "white" },
   }).png().toBuffer();
@@ -1894,7 +1894,7 @@ test("an oat carton split into name variants becomes one item with a merge notic
   }));
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   const png = await sharp({
     create: { width: 80, height: 60, channels: 3, background: "beige" },
   }).png().toBuffer();
@@ -1938,7 +1938,7 @@ test("choosing 其他 hides the milk buttons and stays uncomputed", async ({ pag
   }));
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   const png = await sharp({
     create: { width: 80, height: 60, channels: 3, background: "white" },
   }).png().toBuffer();
@@ -1966,7 +1966,7 @@ test("a production glass that might be milk or plant milk still offers 全脂 an
   }));
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   const png = await sharp({
     create: { width: 80, height: 60, channels: 3, background: "white" },
   }).png().toBuffer();
@@ -2045,7 +2045,7 @@ test("choosing 全脂牛奶 counts when the photo could not tell whole milk from
   }));
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   const png = await sharp({
     create: { width: 80, height: 60, channels: 3, background: "white" },
   }).png().toBuffer();
@@ -2157,7 +2157,7 @@ for (const width of [360, 375]) {
       } }));
       await page.goto("/");
       await login(page);
-      await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+      await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
       const png = await sharp({ create: { width: 80, height: 60, channels: 3, background: "white" } }).png().toBuffer();
       await page.locator('input[type="file"]').nth(1).setInputFiles({ name: "milk.png", mimeType: "image/png", buffer: png });
       await page.getByRole("button", { name: "開始分析", exact: true }).click();
@@ -2218,7 +2218,7 @@ test("QA124 server milk notices survive client parsing and render beside the spl
   } }));
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   const png = await sharp({ create: { width: 80, height: 60, channels: 3, background: "white" } }).png().toBuffer();
   await page.locator('input[type="file"]').nth(1).setInputFiles({ name: "carton.png", mimeType: "image/png", buffer: png });
   await page.getByRole("button", { name: "開始分析", exact: true }).click();
@@ -2239,7 +2239,7 @@ test("M7 C3-run1 one oat carton described twice merges and does not double kcal"
   }));
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   const png = await sharp({ create: { width: 80, height: 60, channels: 3, background: "white" } }).png().toBuffer();
   await page.locator('input[type="file"]').nth(1).setInputFiles({ name: "oat.png", mimeType: "image/png", buffer: png });
   await page.getByRole("button", { name: "開始分析", exact: true }).click();
@@ -2262,7 +2262,7 @@ test("M7 C4 two described milk containers stay two rows without a plant-packagin
   }));
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   const png = await sharp({ create: { width: 80, height: 60, channels: 3, background: "white" } }).png().toBuffer();
   await page.locator('input[type="file"]').nth(1).setInputFiles({ name: "oatmilk.png", mimeType: "image/png", buffer: png });
   await page.getByRole("button", { name: "開始分析", exact: true }).click();
@@ -2285,7 +2285,7 @@ async function openSuspectedMilkFixture(page: Page, context: BrowserContext) {
   }));
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   const png = await sharp({ create: { width: 80, height: 60, channels: 3, background: "white" } }).png().toBuffer();
   await page.locator('input[type="file"]').nth(1).setInputFiles({ name: "oat.png", mimeType: "image/png", buffer: png });
   await page.getByRole("button", { name: "開始分析", exact: true }).click();
@@ -2363,7 +2363,7 @@ for (const decision of ["remove", "confirm"] as const) {
     }));
     await page.goto("/");
     await login(page);
-    await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+    await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
     const png = await sharp({
       create: { width: 80, height: 60, channels: 3, background: "white" },
     }).png().toBuffer();
@@ -2434,7 +2434,7 @@ for (const scenario of [
       }));
       await page.goto("/");
       await login(page);
-      await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+      await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
       const png = await sharp({
         create: { width: 80, height: 60, channels: 3, background: "white" },
       }).png().toBuffer();
@@ -2507,7 +2507,7 @@ for (const scenario of [
       }));
       await page.goto("/");
       await login(page);
-      await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+      await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
       const png = await sharp({
         create: { width: 80, height: 60, channels: 3, background: "white" },
       }).png().toBuffer();
@@ -2590,7 +2590,7 @@ for (const scenario of [
       }));
       await page.goto("/");
       await login(page);
-      await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+      await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
       const png = await sharp({
         create: { width: 80, height: 60, channels: 3, background: "white" },
       }).png().toBuffer();
@@ -2657,7 +2657,7 @@ test("P1 two-row differing oat notes stay pending, remove duplicate, save + Hist
   }));
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   const png = await sharp({
     create: { width: 80, height: 60, channels: 3, background: "white" },
   }).png().toBuffer();
@@ -2794,7 +2794,7 @@ async function openSyntheticMilk(
   }));
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   const png = await sharp({
     create: { width: 80, height: 60, channels: 3, background: "white" },
   }).png().toBuffer();
@@ -3263,7 +3263,7 @@ test("v0.1.4 trial improvements: low-fat milk, re-select after 其他, manual mi
   await login(page);
 
   // Meal 1: A1–A4
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   await page.locator('input[type="file"]').nth(1).setInputFiles({
     name: "milk-croissant.png",
     mimeType: "image/png",
@@ -3326,7 +3326,7 @@ test("v0.1.4 trial improvements: low-fat milk, re-select after 其他, manual mi
   expect([...backend.records.values()][0].calorieCorrection).toBeNull();
 
   // Meal 2: B1 (滑蛋牛肉飯), B2 (凍奶茶 unit UX), D (partial daily known calories)
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   await page.locator('input[type="file"]').nth(1).setInputFiles({
     name: "beef-rice-milk-tea.png",
     mimeType: "image/png",
@@ -3457,7 +3457,7 @@ test("unblurred valid portion edit resumes nutrition resolve on immediate draft 
 
   await page.goto("/");
   await login(page);
-  await page.getByRole("button", { name: "AI 相片辨識", exact: true }).click();
+  await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
   await page.locator('input[type="file"]').nth(1).setInputFiles({
     name: "mcnuggets.png",
     mimeType: "image/png",

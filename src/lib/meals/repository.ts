@@ -611,6 +611,7 @@ export class MealRepository {
             !(error instanceof RepositoryError) ||
             error.status >= 500 ||
             error.status === 429 ||
+            error.status === 408 ||
             error.status === 401
           )
             throw error;
