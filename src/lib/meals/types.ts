@@ -13,9 +13,8 @@ import { NutritionService } from "@/lib/nutrition/service";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
 import {
   classifyMealCoverage,
-  displayMealCalories,
-  mealReferenceEligibility,
-  mealShowsTotal,
+  displayFoodCalories,
+  isValidNutrientRange,
   roundRange,
 } from "@/lib/nutrition/calculation";
 import { calorieCorrectionInputSchema, type MealCalorieCorrection } from "./calories";
@@ -65,6 +64,8 @@ export interface MealDraft {
   originalEnrichmentContext?: string | null;
   /** Client-only per-item portion snapshots by unit for lossless unconvertible unit switches. */
   unitPortionMemory?: UnitPortionMemory;
+  /** Client-only item IDs with an in-flight/pending server nutrition lookup to resume on draft restore. */
+  pendingNutritionItemIds?: string[];
   calorieCorrection?: MealCalorieCorrection | null;
   journalNote?: string | null;
   calorieInput?: string;
@@ -78,7 +79,7 @@ export interface MealDraft {
   removePhoto?: boolean;
   pendingMutation?: { id: string; fingerprint: string; uploadId?: string };
 }
-export interface MealRecord extends Omit<MealDraft, "photo" | "savePhoto" | "removePhoto" | "calorieInput" | "originalEnrichmentContext" | "unitPortionMemory"> {
+export interface MealRecord extends Omit<MealDraft, "photo" | "savePhoto" | "removePhoto" | "calorieInput" | "originalEnrichmentContext" | "unitPortionMemory" | "pendingNutritionItemIds"> {
   userId: string;
   updatedAt: string;
   mutationId: string;
@@ -173,29 +174,54 @@ export function dayNutrition(records: MealRecord[]) {
     carbs: { min: 0, max: 0 },
     fat: { min: 0, max: 0 },
   };
+  const macroIncludedCount = {
+    protein: 0,
+    carbs: 0,
+    fat: 0,
+  };
   let includedCount = 0;
+  let completeMacroItemCount = 0;
   let confirmedCount = 0;
   for (const calculated of perMeal) {
-    confirmedCount += calculated.foods.filter(
-      (item) => item.food.suspectedDuplicateMilk !== true,
-    ).length;
-    if (!mealShowsTotal(mealReferenceEligibility(calculated))) {
-      continue;
+    for (const food of calculated.foods) {
+      if (food.food.suspectedDuplicateMilk !== true) {
+        confirmedCount += 1;
+      }
+      if (!food.ranges) continue;
+      const calories = displayFoodCalories(food);
+      const hasCalories = isValidNutrientRange(calories);
+      const hasProtein = isValidNutrientRange(food.ranges.protein);
+      const hasCarbs = isValidNutrientRange(food.ranges.carbs);
+      const hasFat = isValidNutrientRange(food.ranges.fat);
+      if (!hasCalories && !hasProtein && !hasCarbs && !hasFat) continue;
+      if (hasCalories) {
+        includedCount += 1;
+        totals.calories.min += calories.min;
+        totals.calories.max += calories.max;
+      }
+      if (hasProtein && hasCarbs && hasFat) {
+        completeMacroItemCount += 1;
+      }
+      if (hasProtein) {
+        totals.protein.min += food.ranges.protein.min;
+        totals.protein.max += food.ranges.protein.max;
+        macroIncludedCount.protein += 1;
+      }
+      if (hasCarbs) {
+        totals.carbs.min += food.ranges.carbs.min;
+        totals.carbs.max += food.ranges.carbs.max;
+        macroIncludedCount.carbs += 1;
+      }
+      if (hasFat) {
+        totals.fat.min += food.ranges.fat.min;
+        totals.fat.max += food.ranges.fat.max;
+        macroIncludedCount.fat += 1;
+      }
     }
-    includedCount += calculated.includedCount;
-    const calories = displayMealCalories(calculated);
-    const protein = roundRange(calculated.totals.protein, 1);
-    const carbs = roundRange(calculated.totals.carbs, 1);
-    const fat = roundRange(calculated.totals.fat, 1);
-    totals.calories.min += calories.min;
-    totals.calories.max += calories.max;
-    totals.protein.min += protein.min;
-    totals.protein.max += protein.max;
-    totals.carbs.min += carbs.min;
-    totals.carbs.max += carbs.max;
-    totals.fat.min += fat.min;
-    totals.fat.max += fat.max;
   }
+  totals.protein = roundRange(totals.protein, 1);
+  totals.carbs = roundRange(totals.carbs, 1);
+  totals.fat = roundRange(totals.fat, 1);
   const confirmedCoverage = classifyMealCoverage(includedCount, confirmedCount);
   const hasPendingDuplicate = confirmedCount < foods.length;
   return {
@@ -204,6 +230,14 @@ export function dayNutrition(records: MealRecord[]) {
     midpointCalories: (totals.calories.min + totals.calories.max) / 2,
     coverage: hasPendingDuplicate && confirmedCoverage === "complete" ? "partial" : confirmedCoverage,
     includedCount,
+    uncalculatedCount: foods.length - includedCount,
     totalCount: foods.length,
+    macroIncludedCount,
+    macroUncalculatedCount: {
+      protein: foods.length - macroIncludedCount.protein,
+      carbs: foods.length - macroIncludedCount.carbs,
+      fat: foods.length - macroIncludedCount.fat,
+    },
+    completeMacroItemCount,
   };
 }

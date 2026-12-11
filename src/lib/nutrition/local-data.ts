@@ -527,13 +527,43 @@ const baseNutritionProfiles: NutritionProfile[] = [
     canonicalName: "milk",
     category: "dairy",
     preparations: ["raw", "unknown"],
-    aliases: ["whole milk", "fresh milk", "milk", "牛奶", "鮮奶", "全脂奶"],
+    aliases: ["whole milk", "fresh milk", "milk", "牛奶", "鮮奶", "全脂奶", "全脂牛奶"],
     composite: false,
     nutrientsPer100g: pointMacros(61, 3.2, 4.8, 3.3),
     gramsPerUnit: { g: 1, ml: 1.03, cup: 244 },
     source: usdaSource("sr-legacy:milk-whole", "全脂奶"),
     dataNotice: LOCAL_DATA_NOTICE,
     densityBasis: "全脂奶公開單點值。",
+  },
+  {
+    id: "low-fat-milk",
+    displayName: "低脂奶",
+    canonicalName: "low-fat-milk",
+    category: "dairy",
+    preparations: ["raw", "unknown"],
+    aliases: [
+      "low-fat milk",
+      "low fat milk",
+      "reduced-fat milk",
+      "reduced fat milk",
+      "semi-skimmed milk",
+      "semi skimmed milk",
+      "低脂奶",
+      "低脂牛奶",
+      "減脂奶",
+      "減脂牛奶",
+    ],
+    composite: false,
+    // USDA SR Legacy (2018-04, CC0):
+    // - FDC 173441 (Milk, fluid, 1% fat): 42 kcal, 3.37 g protein, 4.99 g carbs, 0.97 g fat / 100 g
+    // - FDC 171267 (Milk, reduced fat, fluid, 2% milkfat): 50 kcal, 3.30 g protein, 4.80 g carbs, 1.98 g fat / 100 g
+    nutrientsPer100g: nutrientBand([42, 50], [3.3, 3.4], [4.8, 5.0], [0.97, 1.98]),
+    // FDC household portion: 1 US cup = 244 g; 1 US cup = 236.5882365 ml (NIST SI Guide, Appendix B.9).
+    gramsPerUnit: { g: 1, ml: 244 / 236.5882365, cup: 244 },
+    source: usdaSource("fdc:173441+171267", "低脂／減脂奶（1%–2% 乳脂範圍）"),
+    dataNotice: LOCAL_DATA_NOTICE,
+    densityBasis:
+      "下限對應 USDA 1% 低脂奶（42 kcal，FDC 173441），上限對應 2% 減脂奶（50 kcal，FDC 171267）；市售低脂奶乳脂比例略有差異，因此使用範圍。",
   },
   {
     id: "unsweetened-soy-milk",

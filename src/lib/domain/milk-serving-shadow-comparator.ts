@@ -47,7 +47,7 @@ import {
   type UserMilkTypeChoice,
 } from "@/lib/nutrition/photo-milk";
 import {
-  explicitLowFatMilk,
+  explicitSkimMilk,
   mealPlantMilkContext,
 } from "@/lib/nutrition/canonical";
 import { PHOTO_MILK_OTHER_REASON } from "@/lib/nutrition/negative-rules";
@@ -116,6 +116,7 @@ export interface PortionMeaning {
 
 export const verifiedMilkCatalogIds = [
   "whole-milk",
+  "low-fat-milk",
   "oat-milk",
   "unsweetened-soy-milk",
 ] as const;
@@ -123,13 +124,14 @@ export type VerifiedMilkCatalogId = (typeof verifiedMilkCatalogIds)[number];
 
 export const catalogReferenceAssumptions = [
   "usda_sr_legacy_whole_milk",
+  "usda_sr_legacy_low_fat_milk_1_to_2_percent_range",
   "usda_fndds_oat_milk_generic_reference",
   "usda_sr_legacy_unsweetened_soy_milk_reference",
 ] as const;
 export type CatalogReferenceAssumption = (typeof catalogReferenceAssumptions)[number];
 
 export interface VerifiedCatalogReference {
-  servingProfileId: "whole" | "oat" | "soy";
+  servingProfileId: ServingProfileId;
   catalogId: VerifiedMilkCatalogId;
   catalogVersion: string;
   sourceId: string;
@@ -364,7 +366,7 @@ export const portionMeaningSchema = z.strictObject({
 );
 
 export const verifiedCatalogReferenceSchema = z.strictObject({
-  servingProfileId: z.enum(["whole", "oat", "soy"]),
+  servingProfileId: z.enum(["whole", "low-fat", "oat", "soy"]),
   catalogId: z.enum(verifiedMilkCatalogIds),
   catalogVersion: z.string().min(1),
   sourceId: z.string().min(1),
@@ -771,13 +773,20 @@ function isSupportedMilkPortionUnit(unit: PortionUnit): boolean {
   return SUPPORTED_MILK_PORTION_UNITS.has(unit);
 }
 
-const VERIFIED_REFERENCES: Readonly<Record<"whole" | "oat" | "soy", VerifiedCatalogReference>> = {
+const VERIFIED_REFERENCES: Readonly<Record<ServingProfileId, VerifiedCatalogReference>> = {
   whole: {
     servingProfileId: "whole",
     catalogId: "whole-milk",
     catalogVersion: SHADOW_CATALOG_VERSION,
     sourceId: "sr-legacy:milk-whole",
     referenceAssumption: "usda_sr_legacy_whole_milk",
+  },
+  "low-fat": {
+    servingProfileId: "low-fat",
+    catalogId: "low-fat-milk",
+    catalogVersion: SHADOW_CATALOG_VERSION,
+    sourceId: "fdc:173441+171267",
+    referenceAssumption: "usda_sr_legacy_low_fat_milk_1_to_2_percent_range",
   },
   oat: {
     servingProfileId: "oat",
@@ -798,9 +807,6 @@ const VERIFIED_REFERENCES: Readonly<Record<"whole" | "oat" | "soy", VerifiedCata
 export function resolveCatalogReferenceByServingProfile(
   profileId: ServingProfileId,
 ): Known<VerifiedCatalogReference> {
-  if (profileId === "low-fat") {
-    return unknownValue("unsupported_reference");
-  }
   const ref = VERIFIED_REFERENCES[profileId];
   const catalogProfile = CATALOG_BY_ID.get(ref.catalogId);
   if (!catalogProfile) {
@@ -813,6 +819,7 @@ export function resolveCatalogReferenceByCatalogId(
   catalogId: string,
 ): Known<VerifiedCatalogReference> {
   if (catalogId === "whole-milk") return known(VERIFIED_REFERENCES.whole);
+  if (catalogId === "low-fat-milk") return known(VERIFIED_REFERENCES["low-fat"]);
   if (catalogId === "oat-milk") return known(VERIFIED_REFERENCES.oat);
   if (catalogId === "unsweetened-soy-milk") return known(VERIFIED_REFERENCES.soy);
   return unknownValue("unsupported_reference");
@@ -1005,7 +1012,8 @@ function hasBlendedMilkIdentity(
   if (/豆漿|豆浆|豆奶|\bsoya?\b|soymilk/u.test(text)) families.add("soy");
   if (/杏仁|\balmond\b/u.test(text)) families.add("almond");
   if (/椰奶|椰子|\bcoconut\b/u.test(text)) families.add("coconut");
-  if (/低脂|脫脂|脱脂|\blow[-\s]?fat\b|\bskim(?:med)?\b|\breduced[-\s]?fat\b/u.test(text)) families.add("low-fat");
+  if (/脫脂|脱脂|\bskim(?:med)?\b|\bnonfat\b|\bfat[-\s]?free\b/u.test(text)) families.add("skim");
+  if (/低脂|減脂|减脂|\blow[-\s]?fat\b|\breduced[-\s]?fat\b|\bsemi[-\s]?skimmed\b/u.test(text)) families.add("low-fat");
   if (/全脂|鮮奶|鲜奶|\bwhole\s*milk\b|\bfull[-\s]?cream\b|\bfresh\s*milk\b/u.test(text)) families.add("whole");
 
   const hasUncertaintyDisjunction = /可能|或者|還是|或是|抑或|\bor\b|\bmaybe\b|\bwhether\b/u.test(text);
@@ -1019,17 +1027,22 @@ function hasBlendedMilkIdentity(
 }
 
 function legacyMilkUnsupportedFamily(food: EditableFoodItem): boolean {
-  if (food.userMilkTypeChoice === "low-fat" || food.userMilkTypeChoice === "other") {
+  if (food.userMilkTypeChoice === "other") {
     return true;
   }
-  if (food.userMilkTypeChoice === "whole" || food.userMilkTypeChoice === "oat" || food.userMilkTypeChoice === "soy") {
+  if (
+    food.userMilkTypeChoice === "whole" ||
+    food.userMilkTypeChoice === "low-fat" ||
+    food.userMilkTypeChoice === "oat" ||
+    food.userMilkTypeChoice === "soy"
+  ) {
     return false;
   }
-  if (hasBlendedMilkIdentity(food) || explicitLowFatMilk(food)) {
+  if (hasBlendedMilkIdentity(food) || explicitSkimMilk(food)) {
     return true;
   }
   const text = `${food.displayName} ${food.normalizedName}`.toLowerCase();
-  return /低脂|脫脂|脱脂|杏仁|椰奶|椰子|朱古力|巧克力|low[-\s]?fat|skim|reduced[-\s]?fat|almond|coconut|chocolate/.test(text);
+  return /脫脂|脱脂|杏仁|椰奶|椰子|朱古力|巧克力|skim|nonfat|fat[-\s]?free|almond|coconut|chocolate/.test(text);
 }
 
 function legacyPortionAndFamilyAgree(left: ObservedFood, right: ObservedFood): boolean {
@@ -1042,7 +1055,8 @@ function legacyPortionAndFamilyAgree(left: ObservedFood, right: ObservedFood): b
     if (/豆漿|豆浆|豆奶|\bsoy(?:a)?\b/.test(text)) return "soy";
     if (/杏仁|\balmond\b/.test(text)) return "almond";
     if (/椰奶|椰子|\bcoconut\b/.test(text)) return "coconut";
-    if (/低脂|脫脂|脱脂|low[-\s]?fat|skim/.test(text)) return "low-fat";
+    if (/脫脂|脱脂|skim|nonfat|fat[-\s]?free/.test(text)) return "skim";
+    if (/低脂|減脂|减脂|low[-\s]?fat|reduced[-\s]?fat|semi[-\s]?skimmed/.test(text)) return "low-fat";
     if (/全脂|鮮奶|鲜奶|whole milk|fresh milk/.test(text)) return "whole";
     return "generic";
   };

@@ -11,7 +11,7 @@ import {
   contradictoryDairyMilkLabel,
   isCompositeIdentity,
   isUnsweetenedLemonTea,
-  photoGenericMilkNeedsConfirmation,
+  milkNeedsTypeConfirmation,
   type MealPlantMilkContext,
 } from "./canonical";
 import { localNutritionProfiles } from "./local-data";
@@ -1107,7 +1107,7 @@ export function resolveFromCatalogIndex(
   if (food.suspectedDuplicateMilk === true) return null;
   if (food.userMilkTypeChoice != null) return null;
   if (contradictoryDairyMilkLabel(food, mealContext)) return null;
-  if (photoGenericMilkNeedsConfirmation(food, mealContext)) return null;
+  if (milkNeedsTypeConfirmation(food, mealContext)) return null;
 
   const identity = canonicalizeFood(food);
 
