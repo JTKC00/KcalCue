@@ -9,7 +9,9 @@ import { copy } from "@/content/zh-HK";
 import { createEditableFoodItems } from "@/lib/domain/editable-meal";
 import { foodAnalysisSchema } from "@/lib/domain/food-analysis";
 import { SUSPECTED_DUPLICATE_MILK_NOTICE } from "@/lib/domain/milk-dedupe";
+import { mealPlantMilkContext } from "@/lib/nutrition/canonical";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
+import { PLANT_MILK_CONTRADICTION_REASON } from "@/lib/nutrition/negative-rules";
 import { ResultView } from "./result-view";
 
 const noop = vi.fn();
@@ -268,5 +270,121 @@ describe("ResultView coverage copy", () => {
     expect(container.querySelector("#main-content")).toBeNull();
     expect(container.querySelectorAll("h1")).toHaveLength(0);
     expect(container.querySelector("h2#result-title")).toBeInTheDocument();
+  });
+
+  it("uses passed plantMilkContext for milk chooser visibility and unit classification", () => {
+    const provider = new LocalNutritionProvider();
+    const milkFood = {
+      ...food("鮮奶", "fresh milk"),
+      unit: "ml" as const,
+      portionMin: 250,
+      portionMax: 250,
+    };
+    const plantMilkContext = mealPlantMilkContext({
+      analysis: null,
+      mealNote: "其實係燕麥奶",
+    });
+    const items = createEditableFoodItems(
+      [milkFood],
+      [provider.resolve(milkFood, plantMilkContext)],
+    );
+
+    render(
+      <ResultView
+        analysis={null}
+        plantMilkContext={plantMilkContext}
+        items={items}
+        mode="manual"
+        previewUrl={null}
+        previewFailed={false}
+        isHeic={false}
+        onNameChange={noop}
+        onPortionChange={noop}
+        onUnitChange={noop}
+        onPreset={noop}
+        onDelete={noop}
+        onMilkChoice={noop}
+        onAdd={noop}
+        onReset={noop}
+      />,
+    );
+
+    expect(screen.getByText(PLANT_MILK_CONTRADICTION_REASON)).toBeInTheDocument();
+    expect(screen.getByText("請選擇這杯飲品的種類")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "燕麥奶" })).toBeInTheDocument();
+
+    const unitSelect = screen.getByLabelText("單位");
+    const autoGroup = unitSelect.querySelector('optgroup[label="可自動換算"]');
+    const manualGroup = unitSelect.querySelector('optgroup[label="需手動填寫份量"]');
+    expect(
+      Array.from(autoGroup?.querySelectorAll("option") ?? []).map((opt) => opt.getAttribute("value")),
+    ).toEqual(["ml"]);
+    expect(
+      Array.from(manualGroup?.querySelectorAll("option") ?? []).map((opt) => opt.getAttribute("value")),
+    ).toEqual(expect.arrayContaining(["g", "cup"]));
+  });
+
+  it("falls back to mealPlantMilkContext({ analysis }) when plantMilkContext is omitted", () => {
+    const provider = new LocalNutritionProvider();
+    const analysis = foodAnalysisSchema.parse({
+      analysisStatus: "success",
+      foods: [
+        {
+          ...food("全脂牛奶", "whole milk"),
+          unit: "ml" as const,
+          portionMin: 250,
+          portionMax: 250,
+        },
+      ],
+      uncertaintyReasons: [],
+      visibleEvidence: ["紙盒包裝印有 Oatly 燕麥奶"],
+      estimatedInformation: [],
+      unknownInformation: [],
+    });
+    const fallbackContext = mealPlantMilkContext({ analysis });
+    const items = createEditableFoodItems(
+      analysis.foods,
+      analysis.foods.map((item) => {
+        if (item.portionMin === null || item.portionMax === null) throw new Error("portion");
+        return provider.resolve(
+          { ...item, portionMin: item.portionMin, portionMax: item.portionMax },
+          fallbackContext,
+        );
+      }),
+    );
+
+    render(
+      <ResultView
+        analysis={analysis}
+        items={items}
+        mode="live"
+        previewUrl={null}
+        previewFailed={false}
+        isHeic={false}
+        onNameChange={noop}
+        onPortionChange={noop}
+        onUnitChange={noop}
+        onPreset={noop}
+        onDelete={noop}
+        onMilkChoice={noop}
+        onAdd={noop}
+        onReset={noop}
+      />,
+    );
+
+    expect(screen.getByText(PLANT_MILK_CONTRADICTION_REASON)).toBeInTheDocument();
+    expect(screen.getByText("請選擇這杯飲品的種類")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "燕麥奶" })).toBeInTheDocument();
+    const unitSelect = screen.getByLabelText("單位");
+    expect(
+      Array.from(unitSelect.querySelectorAll('optgroup[label="可自動換算"] option')).map((opt) =>
+        opt.getAttribute("value"),
+      ),
+    ).toEqual(["ml"]);
+    expect(
+      Array.from(unitSelect.querySelectorAll('optgroup[label="需手動填寫份量"] option')).map((opt) =>
+        opt.getAttribute("value"),
+      ),
+    ).toEqual(expect.arrayContaining(["g", "cup"]));
   });
 });

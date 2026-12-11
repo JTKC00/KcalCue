@@ -1791,3 +1791,120 @@ describe("confirm separate milk server enrichment", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe("plantMilkContext propagation to ResultView", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows the milk chooser and avoids advertising auto-convertible units for a manual 鮮奶 item with a plant-milk meal note", async () => {
+    const user = userEvent.setup();
+    const view = render(<KcalCueApp initialProviderMode="demo" manual mealNote="" />);
+
+    fireEvent.change(screen.getByRole("combobox", { name: "食物名稱" }), {
+      target: { value: "鮮奶" },
+    });
+    await user.selectOptions(screen.getByLabelText("單位"), "ml");
+    const minInput = screen.getByLabelText("最少份量");
+    await user.clear(minInput);
+    await user.type(minInput, "250");
+    await user.tab();
+
+    expect(
+      Array.from(
+        screen.getByLabelText("單位").querySelectorAll('optgroup[label="可自動換算"] option'),
+      ).map((opt) => opt.getAttribute("value")),
+    ).toEqual(expect.arrayContaining(["g", "ml", "cup"]));
+
+    view.rerender(<KcalCueApp initialProviderMode="demo" manual mealNote="其實係燕麥奶" />);
+
+    expect(await screen.findByText(PLANT_MILK_CONTRADICTION_REASON)).toBeInTheDocument();
+    expect(screen.getByText("請選擇這杯飲品的種類")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "燕麥奶" })).toBeInTheDocument();
+
+    const unitSelect = screen.getByLabelText("單位");
+    expect(
+      Array.from(unitSelect.querySelectorAll('optgroup[label="可自動換算"] option')).map((opt) =>
+        opt.getAttribute("value"),
+      ),
+    ).not.toContain("cup");
+    expect(
+      Array.from(unitSelect.querySelectorAll('optgroup[label="需手動填寫份量"] option')).map((opt) =>
+        opt.getAttribute("value"),
+      ),
+    ).toContain("cup");
+
+    await user.click(screen.getByRole("button", { name: "燕麥奶" }));
+
+    expect(screen.queryByText(PLANT_MILK_CONTRADICTION_REASON)).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /約 .*kcal/ })).toBeInTheDocument();
+    expect(
+      Array.from(
+        screen.getByLabelText("單位").querySelectorAll('optgroup[label="可自動換算"] option'),
+      ).map((opt) => opt.getAttribute("value")),
+    ).toEqual(expect.arrayContaining(["g", "ml", "cup"]));
+  });
+
+  it("shows the milk chooser immediately and aligns unit classification for a photo 全脂牛奶 item with a plant-milk meal note", async () => {
+    const user = userEvent.setup();
+    const provider = new LocalNutritionProvider();
+    const milkFood = {
+      displayName: "全脂牛奶",
+      normalizedName: "whole milk",
+      identityLevel: "ingredient" as const,
+      portionMin: 250,
+      portionMax: 250,
+      unit: "ml" as const,
+      recognitionConfidence: 0.9,
+      portionConfidence: 0.85,
+      uncertaintyReasons: [],
+    };
+    const items = createEditableFoodItems([milkFood], [provider.resolve(milkFood)]).map((item) => ({
+      ...item,
+      entrySource: "photo" as const,
+    }));
+    const draft = {
+      ...newDraft(),
+      mode: "demo" as const,
+      analysis: {
+        analysisStatus: "success" as const,
+        foods: [milkFood],
+        uncertaintyReasons: [],
+        visibleEvidence: ["一杯白色飲品"],
+        estimatedInformation: [],
+        unknownInformation: [],
+      },
+      items,
+      originalItems: items,
+    };
+
+    render(<KcalCueApp initialProviderMode="demo" initialDraft={draft} mealNote="actually oat milk" />);
+
+    expect(await screen.findByText(PLANT_MILK_CONTRADICTION_REASON)).toBeInTheDocument();
+    expect(screen.getByText("請選擇這杯飲品的種類")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "燕麥奶" })).toBeInTheDocument();
+
+    const unitSelect = screen.getByLabelText("單位");
+    expect(
+      Array.from(unitSelect.querySelectorAll('optgroup[label="可自動換算"] option')).map((opt) =>
+        opt.getAttribute("value"),
+      ),
+    ).toEqual(["ml"]);
+    expect(
+      Array.from(unitSelect.querySelectorAll('optgroup[label="需手動填寫份量"] option')).map((opt) =>
+        opt.getAttribute("value"),
+      ),
+    ).toEqual(expect.arrayContaining(["g", "cup"]));
+
+    await user.click(screen.getByRole("button", { name: "燕麥奶" }));
+
+    expect(screen.queryByText(PLANT_MILK_CONTRADICTION_REASON)).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /約 .*kcal/ })).toBeInTheDocument();
+    expect(
+      Array.from(
+        screen.getByLabelText("單位").querySelectorAll('optgroup[label="可自動換算"] option'),
+      ).map((opt) => opt.getAttribute("value")),
+    ).toEqual(expect.arrayContaining(["g", "ml", "cup"]));
+  });
+});
