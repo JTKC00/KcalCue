@@ -314,6 +314,9 @@ function parseDisplayDate(raw: string): string | null {
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
+const DATE_REQUIRED_ERROR = "請輸入日期（日/月/年，例如 29/11/2026）";
+const DATE_INVALID_ERROR = "請輸入有效日期（日/月/年，例如 29/11/2026）";
+
 function DateInput({
   id,
   value,
@@ -331,96 +334,117 @@ function DateInput({
 }) {
   const textInputRef = useRef<HTMLInputElement | null>(null);
   const [editing, setEditing] = useState<{ text: string; baseValue: string } | null>(null);
+  const [error, setError] = useState<{ message: string; baseValue: string } | null>(null);
   useEffect(() => {
-    if (!editing || editing.baseValue !== value) {
+    if ((!editing || editing.baseValue !== value) && (!error || error.baseValue !== value)) {
       textInputRef.current?.setCustomValidity("");
     }
-  }, [editing, value]);
+  }, [editing, error, value]);
   const shown = editing && editing.baseValue === value
     ? editing.text
     : value
       ? formatDisplayDate(value)
       : "";
+  const activeError = error && error.baseValue === value ? error.message : "";
+  const errorId = `${id}-error`;
   return (
-    <span className={`date-input-wrap${disabled ? " is-disabled" : ""}${!shown ? " is-empty" : ""}`}>
-      <input
-        ref={textInputRef}
-        id={id}
-        type="text"
-        autoComplete="off"
-        required={required}
-        disabled={disabled}
-        placeholder={placeholder}
-        value={shown}
-        onChange={(e) => {
-          const next = e.currentTarget.value;
-          const trimmed = next.trim();
-          if (!trimmed) {
-            if (required) {
-              setEditing({ text: next, baseValue: value });
-              e.currentTarget.setCustomValidity("請輸入日期（日/月/年，例如 29/11/2026）");
-            } else {
-              setEditing({ text: next, baseValue: "" });
-              e.currentTarget.setCustomValidity("");
-              onChange("");
-            }
-            return;
-          }
-          const iso = parseDisplayDate(next);
-          if (iso) {
-            e.currentTarget.setCustomValidity("");
-            setEditing({ text: next, baseValue: iso });
-            onChange(iso);
-          } else {
-            e.currentTarget.setCustomValidity("請輸入有效日期（日/月/年，例如 29/11/2026）");
-            setEditing({ text: next, baseValue: value });
-          }
-        }}
-        onBlur={(e) => {
-          const trimmed = e.currentTarget.value.trim();
-          if (!trimmed) {
-            if (required) {
-              e.currentTarget.setCustomValidity("請輸入日期（日/月/年，例如 29/11/2026）");
-            } else {
-              e.currentTarget.setCustomValidity("");
-              setEditing(null);
-              onChange("");
-            }
-            return;
-          }
-          const iso = parseDisplayDate(trimmed);
-          if (iso) {
-            e.currentTarget.setCustomValidity("");
-            setEditing(null);
-            onChange(iso);
-          } else {
-            e.currentTarget.setCustomValidity("請輸入有效日期（日/月/年，例如 29/11/2026）");
-          }
-        }}
-      />
-      <span className="date-input-picker-trigger" aria-hidden="true">
-        <CalendarIcon />
+    <span className="date-input-field">
+      <span className={`date-input-wrap${disabled ? " is-disabled" : ""}${!shown ? " is-empty" : ""}`}>
         <input
-          className="date-input-picker"
-          type="date"
-          tabIndex={-1}
-          aria-hidden="true"
+          ref={textInputRef}
+          id={id}
+          type="text"
+          autoComplete="off"
+          required={required}
           disabled={disabled}
-          value={editing && !editing.text.trim() ? "" : value}
-          onClick={(e) => {
-            try {
-              (e.currentTarget as HTMLInputElement & { showPicker?: () => void }).showPicker?.();
-            } catch {
-              // Ignore browsers that block or do not implement showPicker().
+          placeholder={placeholder}
+          value={shown}
+          aria-invalid={activeError ? "true" : undefined}
+          aria-describedby={activeError ? errorId : undefined}
+          onChange={(e) => {
+            const next = e.currentTarget.value;
+            const trimmed = next.trim();
+            if (!trimmed) {
+              if (required) {
+                setEditing({ text: next, baseValue: value });
+                setError({ message: DATE_REQUIRED_ERROR, baseValue: value });
+                e.currentTarget.setCustomValidity(DATE_REQUIRED_ERROR);
+              } else {
+                setEditing({ text: next, baseValue: "" });
+                setError(null);
+                e.currentTarget.setCustomValidity("");
+                onChange("");
+              }
+              return;
+            }
+            const iso = parseDisplayDate(next);
+            if (iso) {
+              e.currentTarget.setCustomValidity("");
+              setError(null);
+              setEditing({ text: next, baseValue: iso });
+              onChange(iso);
+            } else {
+              e.currentTarget.setCustomValidity(DATE_INVALID_ERROR);
+              setError({ message: DATE_INVALID_ERROR, baseValue: value });
+              setEditing({ text: next, baseValue: value });
             }
           }}
-          onChange={(e) => {
-            textInputRef.current?.setCustomValidity("");
-            setEditing(null);
-            onChange(e.target.value);
+          onBlur={(e) => {
+            const trimmed = e.currentTarget.value.trim();
+            if (!trimmed) {
+              if (required) {
+                e.currentTarget.setCustomValidity(DATE_REQUIRED_ERROR);
+                setError({ message: DATE_REQUIRED_ERROR, baseValue: value });
+              } else {
+                e.currentTarget.setCustomValidity("");
+                setError(null);
+                setEditing(null);
+                onChange("");
+              }
+              return;
+            }
+            const iso = parseDisplayDate(trimmed);
+            if (iso) {
+              e.currentTarget.setCustomValidity("");
+              setError(null);
+              setEditing(null);
+              onChange(iso);
+            } else {
+              e.currentTarget.setCustomValidity(DATE_INVALID_ERROR);
+              setError({ message: DATE_INVALID_ERROR, baseValue: value });
+            }
           }}
         />
+        <span className="date-input-picker-trigger" aria-hidden="true">
+          <CalendarIcon />
+          <input
+            className="date-input-picker"
+            type="date"
+            tabIndex={-1}
+            aria-hidden="true"
+            disabled={disabled}
+            value={editing && !editing.text.trim() ? "" : value}
+            onClick={(e) => {
+              try {
+                (e.currentTarget as HTMLInputElement & { showPicker?: () => void }).showPicker?.();
+              } catch {
+                // Ignore browsers that block or do not implement showPicker().
+              }
+            }}
+            onChange={(e) => {
+              textInputRef.current?.setCustomValidity("");
+              setError(null);
+              setEditing(null);
+              onChange(e.target.value);
+            }}
+          />
+        </span>
       </span>
+      {activeError && (
+        <span id={errorId} className="date-input-error" role="alert">
+          {activeError}
+        </span>
+      )}
     </span>
   );
 }
@@ -2233,7 +2257,11 @@ export function MealJournal({
                     value={draft.journalNote ?? ""}
                     aria-label="餐點備註（選填）"
                     aria-invalid={journalNoteTooLong || undefined}
-                    aria-describedby="meal-journal-note-help meal-journal-note-count"
+                    aria-describedby={
+                      journalNoteTooLong
+                        ? "meal-journal-note-help meal-journal-note-count meal-journal-note-error"
+                        : "meal-journal-note-help meal-journal-note-count"
+                    }
                     onFocus={(e) => {
                       e.currentTarget.scrollIntoView?.({ block: "nearest", inline: "nearest" });
                     }}
@@ -2256,7 +2284,7 @@ export function MealJournal({
                     </span>
                   </span>
                   {journalNoteTooLong && (
-                    <span className="journal-note-error" role="alert">
+                    <span id="meal-journal-note-error" className="journal-note-error" role="alert">
                       已超出 {MAX_JOURNAL_NOTE_CODE_POINTS} 個字元，請縮短後再儲存。
                     </span>
                   )}
