@@ -7,6 +7,7 @@ import {
   blocksUsdaLiveLookup,
   contradictoryDairyMilkLabel,
   explicitLowFatMilk,
+  explicitSkimMilk,
   genericMilkLabel,
   isDairyMilkSubjectText,
   mealPlantMilkContext,
@@ -690,5 +691,42 @@ describe("photo generic milk", () => {
     expect(isStaleUnresolvedLowFatMilkMatch(skim, skimMatch)).toBe(false);
     const other = food("牛奶", "milk", { entrySource: "photo", userMilkTypeChoice: "other" });
     expect(isStaleUnresolvedLowFatMilkMatch(other, legacyUnresolved)).toBe(false);
+  });
+
+  it("preserves NFKC normalization semantics in dairy fat quick-cue pre-filters for full-width low-fat and skim inputs", () => {
+    for (const label of ["2％ milk", "１％ milk", "２％ milk", "2% milk", "ＬＯＷ ＦＡＴ ＭＩＬＫ"] as const) {
+      const item = food(label, label);
+      expect(explicitLowFatMilk(item), label).toBe(true);
+      expect(explicitSkimMilk(item), label).toBe(false);
+      const match = provider.resolve(item);
+      expect(match.profile?.id, label).toBe("low-fat-milk");
+      expect(match.includedInTotal, label).toBe(true);
+    }
+
+    for (const label of ["ＳＫＩＭ ＭＩＬＫ", "skim milk"] as const) {
+      const item = food(label, label);
+      expect(explicitSkimMilk(item), label).toBe(true);
+      expect(explicitLowFatMilk(item), label).toBe(false);
+      const match = provider.resolve(item);
+      expect(match.profile, label).toBeNull();
+      expect(match.includedInTotal, label).toBe(false);
+      expect(match.reasons[0], label).toBe(LOW_FAT_MILK_UNCALCULATED_REASON);
+    }
+
+    const whole = food("whole milk", "whole milk");
+    expect(explicitLowFatMilk(whole)).toBe(false);
+    expect(explicitSkimMilk(whole)).toBe(false);
+    expect(provider.resolve(whole).profile?.id).toBe("whole-milk");
+    expect(provider.resolve(whole).includedInTotal).toBe(true);
+
+    // Full-width cues in notes / visibleIngredients / preparationMethod keep identical NFKC semantics.
+    const noteLowFat = food("鮮奶", "fresh milk", { notes: "２％ milk" });
+    expect(explicitLowFatMilk(noteLowFat)).toBe(true);
+    expect(provider.resolve(noteLowFat).profile?.id).toBe("low-fat-milk");
+
+    const noteSkim = food("鮮奶", "fresh milk", { notes: "ＳＫＩＭ ＭＩＬＫ" });
+    expect(explicitSkimMilk(noteSkim)).toBe(true);
+    expect(provider.resolve(noteSkim).profile).toBeNull();
+    expect(provider.resolve(noteSkim).includedInTotal).toBe(false);
   });
 });

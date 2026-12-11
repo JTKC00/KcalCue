@@ -1225,9 +1225,14 @@ export function uncertainDairyFatMilk(
   return fatBucketsInText(definite).size >= 2;
 }
 
+function dairyFatQuickCueText(food: PlantMilkFood): string {
+  return `${food.displayName} ${food.normalizedName} ${food.preparationMethod ?? ""} ${food.notes ?? ""} ${(food.visibleIngredients ?? []).join(" ")} ${(food.uncertaintyReasons ?? []).join(" ")}`
+    .normalize("NFKC")
+    .toLocaleLowerCase("en");
+}
+
 function skimMilkEvidence(food: PlantMilkFood): boolean {
-  const raw = `${food.displayName} ${food.normalizedName} ${food.preparationMethod ?? ""} ${food.notes ?? ""} ${(food.visibleIngredients ?? []).join(" ")} ${(food.uncertaintyReasons ?? []).join(" ")}`.toLowerCase();
-  if (!SKIM_QUICK_CUE_RE.test(raw)) return false;
+  if (!SKIM_QUICK_CUE_RE.test(dairyFatQuickCueText(food))) return false;
   const text = definiteDairyFatText(food);
   if (/脫脂|脱脂/.test(text)) return true;
   return SKIM_MILK_LABELS.some((label) =>
@@ -1243,8 +1248,7 @@ export function explicitSkimMilk(food: PlantMilkFood): boolean {
 
 /** Low-fat / reduced-fat (1%–2%) dairy milk evidence. Excludes uncertain/speculative fat-level clauses. */
 function lowFatMilkEvidence(food: PlantMilkFood): boolean {
-  const raw = `${food.displayName} ${food.normalizedName} ${food.preparationMethod ?? ""} ${food.notes ?? ""} ${(food.visibleIngredients ?? []).join(" ")} ${(food.uncertaintyReasons ?? []).join(" ")}`.toLowerCase();
-  if (!LOW_FAT_QUICK_CUE_RE.test(raw)) return false;
+  if (!LOW_FAT_QUICK_CUE_RE.test(dairyFatQuickCueText(food))) return false;
   const text = definiteDairyFatText(food);
   if (/低脂|減脂|减脂/.test(text)) return true;
   return LOW_FAT_MILK_LABELS.some((label) =>
