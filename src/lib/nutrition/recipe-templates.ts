@@ -53,7 +53,7 @@ interface ComponentInput {
 interface DishInput {
   dishId: string;
   servingGrams: GramRange;
-  portion: Extract<PortionUnit, "bowl" | "piece">;
+  portion: Extract<PortionUnit, "bowl" | "piece"> | null;
   components: ComponentInput[];
   proxyNote: string;
   sanity: PublishedReferenceId;
@@ -220,6 +220,13 @@ const families: readonly FamilyInput[] = [
         part("sauce", "蠔油", "oysterSauce", g(8, 16)),
         part("vegetable", "熟白菜仔", "pakChoi", g(15, 35)),
       ], "牛肉用連脂炆牛肩。", "friedRiceMeatless", "美國中餐館無肉炒飯，只核對以飯為主的碟的數量級。"),
+      dish("scrambled-egg-beef-rice", g(400, 500), null, [
+        part("rice", "熟白米", "rice", g(220, 290)),
+        part("egg", "滑蛋", "scrambledEgg", g(85, 130)),
+        part("beef", "牛肉（瘦炆牛肉到連脂炆牛肩）", "beefLean", g(60, 100), "beefChuck"),
+        part("sauce", "醬汁（豉油到蠔油）", "soySauce", g(8, 18), "oysterSauce"),
+        part("oil", "食油", "oil", g(6, 16)),
+      ], "港式茶餐廳滑蛋牛肉飯以熟白米、炒蛋、瘦到連脂牛肉、豉油／蠔油醃料及鑊油構成；目前未有可靠的公開碗重換算基準，只保留克重 (g) 估算。", "friedRiceMeatless", "美國中餐館無肉炒飯，只核對以飯為主的碟頭飯每 100 g 熱量密度數量級，不作為碗重依據。"),
     ],
   },
   {
@@ -687,7 +694,7 @@ function compileDish(family: FamilyInput, input: DishInput): CompiledDishTemplat
 function profileFor(
   template: CompiledDishTemplate,
   identity: DishIdentity,
-  portion: Extract<PortionUnit, "bowl" | "piece">,
+  portion: Extract<PortionUnit, "bowl" | "piece"> | null,
 ): NutritionProfile {
   const sourceIds = [...new Set(template.components.flatMap((component) => component.sourceIds))];
   const referenceGrams = Math.max(1, Math.round(
@@ -705,15 +712,21 @@ function profileFor(
     aliases: template.aliases,
     composite: true,
     nutrientsPer100g: template.calculation.per100g,
-    nutrientsPerUnit: {
-      [portion]: {
-        calories: template.calculation.servingCalories,
-        protein: template.calculation.servingProtein,
-        carbs: template.calculation.servingCarbs,
-        fat: template.calculation.servingFat,
-      },
-    },
-    gramsPerUnit: { g: 1, [portion]: referenceGrams },
+    ...(portion
+      ? {
+          nutrientsPerUnit: {
+            [portion]: {
+              calories: template.calculation.servingCalories,
+              protein: template.calculation.servingProtein,
+              carbs: template.calculation.servingCarbs,
+              fat: template.calculation.servingFat,
+            },
+          },
+          gramsPerUnit: { g: 1, [portion]: referenceGrams },
+        }
+      : {
+          gramsPerUnit: { g: 1 },
+        }),
     source: {
       provider: "kcalcue-reference",
       sourceId: sourceIds.join("+"),
@@ -723,7 +736,9 @@ function profileFor(
     },
     dataNotice: TEMPLATE_DATA_NOTICE,
     densityBasis: [
-      `港式一份的食譜模板，原料點值來自 ${USDA_SR_LEGACY_DATASET}（${USDA_SR_LEGACY_LICENSE}）。`,
+      portion
+        ? `港式一份的食譜模板，原料點值來自 ${USDA_SR_LEGACY_DATASET}（${USDA_SR_LEGACY_LICENSE}）。`
+        : `港式克重食譜模板（未提供可靠碗重換算，請以克重估算），原料點值來自 ${USDA_SR_LEGACY_DATASET}（${USDA_SR_LEGACY_LICENSE}）。`,
       template.components.map((component) =>
         `${component.label} ${component.grams.min}–${component.grams.max} g（${component.sourceIds.join("、")}）`,
       ).join("；") + "。",
@@ -752,7 +767,7 @@ function nutrientsOf(food: LicensedFood) {
 function dish(
   dishId: string,
   servingGrams: GramRange,
-  portion: Extract<PortionUnit, "bowl" | "piece">,
+  portion: Extract<PortionUnit, "bowl" | "piece"> | null,
   components: ComponentInput[],
   proxyNote: string,
   sanity: PublishedReferenceId,

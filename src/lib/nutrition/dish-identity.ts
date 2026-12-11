@@ -213,6 +213,22 @@ export const DISH_IDENTITIES: readonly DishIdentity[] = [
     english: ["beef rice"],
   }),
   dish({
+    id: "scrambled-egg-beef-rice",
+    familyId: "rice-plate",
+    traditional: ["滑蛋牛肉飯", "滑蛋牛飯"],
+    simplified: ["滑蛋牛肉饭", "滑蛋牛饭"],
+    variant: ["炒蛋牛肉飯", "炒蛋牛肉饭", "牛肉滑蛋飯", "牛肉滑蛋饭"],
+    english: [
+      "scrambled egg beef rice",
+      "scrambled egg with beef rice",
+      "scrambled egg and beef rice",
+      "beef and scrambled egg rice",
+      "beef with scrambled egg rice",
+      "beef scrambled egg rice",
+      "scrambled eggs and beef over rice",
+    ],
+  }),
+  dish({
     id: "oyakodon",
     familyId: "donburi",
     traditional: ["親子丼"],

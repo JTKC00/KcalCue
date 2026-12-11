@@ -24,6 +24,7 @@ import {
   reconcilePortionAnchorWithProfile,
 } from "@/lib/domain/editable-meal";
 import { canReuseNutritionMatchForNameEdit, needsServerCatalogCheck } from "@/lib/nutrition/client";
+import { isStaleUnresolvedLowFatMilkMatch } from "@/lib/nutrition/resolver";
 import { blocksUsdaLiveLookup, isCompositeIdentity, mealPlantMilkContext } from "@/lib/nutrition/canonical";
 import {
   CATALOG_PROFILE_ID_PREFIX,
@@ -224,8 +225,10 @@ export async function POST(request: Request) {
       const old = previousItems.get(item.id);
       const oldIsCatalog = Boolean(old?.nutritionMatch?.profile?.id.startsWith(CATALOG_PROFILE_ID_PREFIX));
       if (noteChanged && oldIsCatalog) return true;
+      const staleLowFatMatch = isStaleUnresolvedLowFatMilkMatch(item, old?.nutritionMatch, mealContext);
       const canReuse =
         old &&
+        !staleLowFatMatch &&
         plantMilkGuardUnchanged(old, item) &&
         !noteChanged &&
         oldSupportsDisplayedUnit(old, item) &&
@@ -263,8 +266,10 @@ export async function POST(request: Request) {
     const initialItems = normalizedInputItems.map((item) => {
       if (!hasKnownPortion(item)) return { ...item, nutritionMatch: null };
       const old = previousItems.get(item.id);
+      const staleLowFatMatch = isStaleUnresolvedLowFatMilkMatch(item, old?.nutritionMatch, mealContext);
       const baseReusable =
         old &&
+        !staleLowFatMatch &&
         plantMilkGuardUnchanged(old, item) &&
         oldSupportsDisplayedUnit(old, item) &&
         (reusePreviousNutrition ||

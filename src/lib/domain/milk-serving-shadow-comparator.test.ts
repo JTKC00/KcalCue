@@ -850,8 +850,8 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
   });
 
   describe("Scenario 10 — Unsupported nutrition profile or unit", () => {
-    it("returns uncomparable_without_user_decision / unsupported_reference for low-fat milk without falling back to whole-milk", () => {
-      const scene = analysis([
+    it("resolves explicit low-fat milk equivalently via low-fat-milk (never whole-milk) and keeps skim milk unsupported_reference", () => {
+      const lowFatScene = analysis([
         milkRow("玻璃杯裝低脂牛奶", 250, {
           displayName: "低脂牛奶",
           normalizedName: "low fat milk",
@@ -859,25 +859,52 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
         }),
       ]);
 
-      const result = compareMilkServingShadow({
-        sceneId: "unsupported-low-fat-milk",
-        analysis: scene,
+      const lowFatResult = compareMilkServingShadow({
+        sceneId: "supported-low-fat-milk",
+        analysis: lowFatScene,
       });
 
-      expect(result.outcome.kind).toBe("uncomparable_without_user_decision");
-      if (result.outcome.kind === "uncomparable_without_user_decision") {
-        expect(result.outcome.reason).toBe("unsupported_reference");
-        expect(result.outcome.uncomparableReasons).toContain(
+      expect(lowFatResult.outcome).toEqual({ kind: "semantically_equivalent" });
+      expect(lowFatResult.shadow?.units[0]?.profile).toEqual(
+        known({
+          servingProfileId: "low-fat",
+          catalogId: "low-fat-milk",
+          catalogVersion: "kcalcue-local-catalog-1",
+          sourceId: "fdc:173441+171267",
+          referenceAssumption: "usda_sr_legacy_low_fat_milk_1_to_2_percent_range",
+        }),
+      );
+      expect(lowFatResult.legacy?.units[0]?.profile).toEqual(
+        lowFatResult.shadow?.units[0]?.profile,
+      );
+
+      const skimScene = analysis([
+        milkRow("玻璃杯裝脫脂牛奶", 250, {
+          displayName: "脫脂牛奶",
+          normalizedName: "skim milk",
+          preparationMethod: "玻璃杯",
+        }),
+      ]);
+
+      const skimResult = compareMilkServingShadow({
+        sceneId: "unsupported-skim-milk",
+        analysis: skimScene,
+      });
+
+      expect(skimResult.outcome.kind).toBe("uncomparable_without_user_decision");
+      if (skimResult.outcome.kind === "uncomparable_without_user_decision") {
+        expect(skimResult.outcome.reason).toBe("unsupported_reference");
+        expect(skimResult.outcome.uncomparableReasons).toContain(
           "unsupported_reference"
         );
       }
-      expect(result.shadow?.units[0]?.profile).toEqual(
+      expect(skimResult.shadow?.units[0]?.profile).toEqual(
         unknownValue("unsupported_reference")
       );
-      expect(result.shadow?.units[0]?.nutrients).toEqual(
+      expect(skimResult.shadow?.units[0]?.nutrients).toEqual(
         unknownValue("unsupported_reference")
       );
-      expect(result.shadow?.fullMilkNutrition).toEqual(
+      expect(skimResult.shadow?.fullMilkNutrition).toEqual(
         unknownValue("unsupported_reference")
       );
     });
@@ -943,15 +970,21 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
       );
     });
 
-    it("explicitly maps only whole, oat, and soy to VerifiedCatalogReference and marks low-fat as unsupported_reference", () => {
+    it("maps whole, low-fat, oat, and soy to VerifiedCatalogReference", () => {
       expect(resolveCatalogReferenceByServingProfile("whole").state).toBe(
         "known"
       );
+      expect(resolveCatalogReferenceByServingProfile("low-fat")).toEqual(
+        known({
+          servingProfileId: "low-fat",
+          catalogId: "low-fat-milk",
+          catalogVersion: "kcalcue-local-catalog-1",
+          sourceId: "fdc:173441+171267",
+          referenceAssumption: "usda_sr_legacy_low_fat_milk_1_to_2_percent_range",
+        })
+      );
       expect(resolveCatalogReferenceByServingProfile("oat").state).toBe("known");
       expect(resolveCatalogReferenceByServingProfile("soy").state).toBe("known");
-      expect(resolveCatalogReferenceByServingProfile("low-fat")).toEqual(
-        unknownValue("unsupported_reference")
-      );
     });
   });
 
@@ -2555,7 +2588,7 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
       ).toThrow(/rejectedDecisions do not match/);
     });
 
-    it("ADV-1.7 — rejects unsupported reference substitution (low-fat milk or user_type_other cannot be substituted with whole milk)", () => {
+    it("ADV-1.7 — resolves low-fat milk via low-fat-milk (never whole milk) and rejects unsupported reference substitution (skim milk or user_type_other)", () => {
       const sceneId = "adv-unsupported-substitution";
       const genericScene = analysis([milkRow("玻璃杯裝牛奶", 250)]);
       const base = reconcileMilkServingScene({
@@ -2575,15 +2608,43 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
           [base.rows[0]!.rowId]: "low-fat",
         },
       });
-      expect(lowFatResult.outcome).toEqual({
+      expect(lowFatResult.outcome).toEqual({ kind: "semantically_equivalent" });
+      expect(lowFatResult.legacy?.units[0]?.profile).toEqual(
+        known({
+          servingProfileId: "low-fat",
+          catalogId: "low-fat-milk",
+          catalogVersion: "kcalcue-local-catalog-1",
+          sourceId: "fdc:173441+171267",
+          referenceAssumption: "usda_sr_legacy_low_fat_milk_1_to_2_percent_range",
+        }),
+      );
+      expect(lowFatResult.shadow?.fullMilkNutrition.state).toBe("known");
+      if (lowFatResult.shadow?.fullMilkNutrition.state === "known") {
+        expect(lowFatResult.shadow.fullMilkNutrition.value.kcal.max).toBeLessThan(
+          REFERENCE_250ML.whole!.kcal,
+        );
+      }
+
+      const skimScene = analysis([
+        milkRow("玻璃杯裝脫脂牛奶", 250, {
+          displayName: "脫脂牛奶",
+          normalizedName: "skim milk",
+          preparationMethod: "玻璃杯",
+        }),
+      ]);
+      const skimResult = compareMilkServingShadow({
+        sceneId: "adv-unsupported-skim",
+        analysis: skimScene,
+      });
+      expect(skimResult.outcome).toEqual({
         kind: "uncomparable_without_user_decision",
         reason: "unsupported_reference",
         uncomparableReasons: ["pending_state", "unsupported_reference"],
       });
-      expect(lowFatResult.legacy?.fullMilkNutrition).toEqual(
+      expect(skimResult.legacy?.fullMilkNutrition).toEqual(
         unknownValue("unsupported_reference"),
       );
-      expect(lowFatResult.shadow?.fullMilkNutrition).toEqual(
+      expect(skimResult.shadow?.fullMilkNutrition).toEqual(
         unknownValue("unsupported_reference"),
       );
 

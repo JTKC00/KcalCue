@@ -23,7 +23,12 @@ import { getNutritionApiKey } from "@/lib/server/env";
 import { reserveHourlyUsdaCall } from "@/lib/server/durable-nutrition-quota";
 import { claimMealLookupAttempt, releaseMealLookupAttempt } from "@/lib/server/meal-lookup-attempt";
 import { copy } from "@/content/zh-HK";
-import { PHOTO_GENERIC_MILK_CONFIRMATION_REASON, PLANT_MILK_CONTRADICTION_REASON } from "@/lib/nutrition/negative-rules";
+import {
+  LOW_FAT_MILK_UNCALCULATED_REASON,
+  PHOTO_GENERIC_MILK_CONFIRMATION_REASON,
+  PLANT_MILK_CONTRADICTION_REASON,
+} from "@/lib/nutrition/negative-rules";
+import { dayCalories, mealCalories } from "@/lib/meals/calories";
 import { oatMilkCartonPhotoAnalysis } from "@/lib/nutrition/oat-milk-photo.fixture";
 import {
   oatPackagingWholeMilkChoiceAnalysis,
@@ -34,7 +39,6 @@ import { clearUsdaCache } from "@/lib/nutrition/usda";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
 import type { NutritionMatch } from "@/lib/nutrition/types";
 import { CURRENT_MEAL_SCHEMA_VERSION, type MealRecord } from "@/lib/meals/types";
-import { mealCalories } from "@/lib/meals/calories";
 import { HttpError } from "@/lib/server/auth";
 import { GET, POST } from "./route";
 
@@ -369,7 +373,7 @@ describe("POST /api/meals bounded input", () => {
       schemaVersion: CURRENT_MEAL_SCHEMA_VERSION,
       createdAt: "2026-10-07T00:00:00.000Z",
       photoRef: null,
-      journalNote: null,
+      journalNote: "舊備註",
       analysisProvenance: null,
       originalItems: [pendingMilk, unknownItem],
       items: [
@@ -972,5 +976,157 @@ describe("POST /api/meals bounded input", () => {
     expect(await response.json()).toEqual({ error: { code: "login_required" } });
     expect(getReader).not.toHaveBeenCalled();
     expect(commitMeal).not.toHaveBeenCalled();
+  });
+
+  it("refreshes a legacy v0.1.4 unresolved low-fat milk record on re-save while preserving valid manual calories and unrelated cached items", async () => {
+    clearUsdaCache();
+    vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const lowFatItem = {
+      ...meal.items[0],
+      id: "legacy-low-fat",
+      displayName: "低脂牛奶",
+      normalizedName: "low-fat milk",
+      identityLevel: "ingredient" as const,
+      portionMin: 250,
+      portionMax: 250,
+      originalPortionMin: 250,
+      originalPortionMax: 250,
+      unit: "ml" as const,
+      entrySource: "photo" as const,
+      userMilkTypeChoice: "low-fat" as const,
+    };
+    const otherUnresolvedItem = {
+      ...meal.items[0],
+      id: "legacy-mystery",
+      displayName: "mystery food",
+      normalizedName: "mystery food",
+      identityLevel: "ingredient" as const,
+      unit: "g" as const,
+    };
+    const legacyLowFatUnresolved: NutritionMatch = {
+      profile: null,
+      confidence: "low",
+      matchType: "unresolved",
+      reasons: [LOW_FAT_MILK_UNCALCULATED_REASON],
+      identity: new LocalNutritionProvider().resolve(lowFatItem).identity,
+      includedInTotal: false,
+      coverageReason: "INSUFFICIENT_COVERAGE",
+    };
+    const legacyMysteryUnresolved: NutritionMatch = {
+      profile: null,
+      confidence: "low",
+      matchType: "unresolved",
+      reasons: ["cached mystery unresolved"],
+      identity: new LocalNutritionProvider().resolve(otherUnresolvedItem).identity,
+      includedInTotal: false,
+      coverageReason: "INSUFFICIENT_COVERAGE",
+    };
+
+    const previous: MealRecord = {
+      ...(meal as unknown as MealRecord),
+      mode: "live",
+      version: 1,
+      mutationId: "33333333-3333-4333-8333-333333333333",
+      userId: "qa-user",
+      updatedAt: "2026-12-09T00:00:00.000Z",
+      schemaVersion: CURRENT_MEAL_SCHEMA_VERSION,
+      createdAt: "2026-12-09T00:00:00.000Z",
+      photoRef: null,
+      journalNote: "舊備註",
+      analysisProvenance: null,
+      calorieCorrection: { kcal: 400, source: "user" },
+      originalItems: [lowFatItem, otherUnresolvedItem],
+      items: [
+        { ...lowFatItem, nutritionMatch: legacyLowFatUnresolved },
+        { ...otherUnresolvedItem, nutritionMatch: legacyMysteryUnresolved },
+      ],
+    };
+    vi.mocked(previousMeal).mockResolvedValue({
+      deleted: false,
+      version: 1,
+      mutationId: previous.mutationId,
+      record: previous,
+    });
+
+    // Save 1: journalNote present with unchanged calorieBasis (reusePreviousNutrition === true) + valid manual 400 kcal ->
+    // refreshes legacy unresolved low-fat milk without dropping manual correction or re-calling USDA for mystery food.
+    const withManual = await POST(jsonRequest(JSON.stringify({
+      ...meal,
+      mode: "live",
+      version: 1,
+      mutationId: "44444444-4444-4444-8444-444444444444",
+      journalNote: "舊備註",
+      calorieCorrection: { kcal: 400 },
+      items: [lowFatItem, otherUnresolvedItem],
+    })));
+    const withManualBody = await withManual.json();
+    expect(withManual.status).toBe(200);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(reserveHourlyUsdaCall).not.toHaveBeenCalled();
+    expect(withManualBody.record.items[0].nutritionMatch.includedInTotal).toBe(true);
+    expect(withManualBody.record.items[0].nutritionMatch.profile.id).toBe("low-fat-milk");
+    expect(withManualBody.record.items[1].nutritionMatch).toEqual(legacyMysteryUnresolved);
+    expect(withManualBody.record.calorieCorrection).toEqual({ kcal: 400, source: "user" });
+
+    // Save 2: legacy single low-fat milk meal with no manual override updates mealCalories & dayCalories on save/read-back.
+    vi.mocked(previousMeal).mockResolvedValue({
+      deleted: false,
+      version: 1,
+      mutationId: "55555555-5555-4555-8555-555555555555",
+      record: {
+        ...previous,
+        mutationId: "55555555-5555-4555-8555-555555555555",
+        calorieCorrection: null,
+        originalItems: [lowFatItem],
+        items: [{ ...lowFatItem, nutritionMatch: legacyLowFatUnresolved }],
+      },
+    });
+    const withoutManual = await POST(jsonRequest(JSON.stringify({
+      ...meal,
+      mode: "live",
+      version: 1,
+      mutationId: "66666666-6666-4666-8666-666666666666",
+      calorieCorrection: null,
+      items: [lowFatItem],
+    })));
+    const saved = (await withoutManual.json()).record as MealRecord;
+    expect(withoutManual.status).toBe(200);
+    expect(saved.items[0].nutritionMatch?.profile?.id).toBe("low-fat-milk");
+    expect(saved.items[0].nutritionMatch?.includedInTotal).toBe(true);
+    expect(mealCalories(saved)).toMatchObject({ source: "reference", coverage: "complete", range: { min: 105, max: 130 } });
+    expect(dayCalories([saved])).toMatchObject({ range: { min: 105, max: 130 }, isPartial: false });
+  });
+
+  it("blocks unconfirmed uncertain dairy fat milk from USDA live lookup on meal save", async () => {
+    clearUsdaCache();
+    vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
+    const fetchMock = vi.fn(async () => Response.json({ foods: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await POST(jsonRequest(JSON.stringify({
+      ...meal,
+      mode: "live",
+      items: [{
+        ...meal.items[0],
+        id: "uncertain-fat-milk",
+        displayName: "全脂牛奶",
+        normalizedName: "whole milk",
+        identityLevel: "ingredient",
+        unit: "g",
+        entrySource: "photo",
+        notes: "可能是全脂或低脂牛奶",
+      }],
+    })));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(reserveHourlyUsdaCall).not.toHaveBeenCalled();
+    expect(body.record.items[0].nutritionMatch.profile).toBeNull();
+    expect(body.record.items[0].nutritionMatch.includedInTotal).toBe(false);
+    expect(body.record.items[0].nutritionMatch.reasons[0]).toBe(PHOTO_GENERIC_MILK_CONFIRMATION_REASON);
   });
 });

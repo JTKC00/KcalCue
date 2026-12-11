@@ -8,6 +8,7 @@ import {
 } from "./confidence";
 import {
   applyPortionPreset,
+  classifyPortionUnits,
   convertPortionUnit,
   convertPortionUnitWithMemory,
   createEditableFoodItems,
@@ -534,5 +535,81 @@ describe("structured food analysis validation", () => {
         foods: [makeFood({ identityLevel: "dish" })],
       }).foods[0]?.identityLevel,
     ).toBe("dish");
+  });
+
+  it("classifies auto-convertible vs manual units and remembers lastKnownUnit across multi-hop unconvertible switches", () => {
+    const milkTeaProfile = {
+      id: "iced-milk-tea",
+      displayName: "凍奶茶",
+      canonicalName: "hk-milk-tea",
+      category: "dairy" as const,
+      preparations: ["unknown" as const],
+      aliases: ["凍奶茶"],
+      composite: true,
+      nutrientsPer100g: {
+        calories: { min: 50, max: 140 },
+        protein: { min: 1, max: 3 },
+        carbs: { min: 5, max: 18 },
+        fat: { min: 2, max: 6 },
+      },
+      gramsPerUnit: { g: 1, ml: 1.03, cup: 300 },
+      source: { provider: "kcalcue-reference" as const, sourceId: "test", sourceName: "test", attribution: "test" },
+      dataNotice: "test",
+      densityBasis: "test",
+    };
+    const [tea] = createEditableFoodItems([
+      makeFood({
+        displayName: "凍奶茶",
+        normalizedName: "iced hong kong milk tea",
+        identityLevel: "dish",
+        portionMin: 300,
+        portionMax: 350,
+        unit: "ml",
+      }),
+    ]);
+
+    const initialClass = classifyPortionUnits(tea, milkTeaProfile);
+    expect(initialClass).toEqual({
+      autoConvertible: ["g", "ml", "cup"],
+      manualEntry: ["piece", "bowl"],
+      restoreUnit: null,
+      isUnconvertibleSwitch: false,
+    });
+
+    const toBowl = convertPortionUnitWithMemory(tea, "bowl", milkTeaProfile);
+    expect(toBowl.item.portionMin).toBeNull();
+    expect(toBowl.memory?.unknownReason).toBe("unconvertible_switch");
+    expect(toBowl.memory?.lastKnownUnit).toBe("ml");
+
+    const bowlClass = classifyPortionUnits(toBowl.item, milkTeaProfile, { memory: toBowl.memory });
+    expect(bowlClass).toEqual({
+      autoConvertible: ["g", "ml", "cup"],
+      manualEntry: ["piece", "bowl"],
+      restoreUnit: "ml",
+      isUnconvertibleSwitch: true,
+    });
+
+    // Multi-hop unconvertible switch ml -> bowl -> piece preserves restoreUnit = ml.
+    const toPiece = convertPortionUnitWithMemory(toBowl.item, "piece", milkTeaProfile, { memory: toBowl.memory });
+    expect(toPiece.memory?.lastKnownUnit).toBe("ml");
+    expect(classifyPortionUnits(toPiece.item, milkTeaProfile, { memory: toPiece.memory }).restoreUnit).toBe("ml");
+
+    // Restoring back to ml brings exact original bounds back.
+    const restored = convertPortionUnitWithMemory(toPiece.item, "ml", milkTeaProfile, { memory: toPiece.memory });
+    expect(restored.item.portionMin).toBe(300);
+    expect(restored.item.portionMax).toBe(350);
+    expect(restored.memory?.unknownReason).toBeUndefined();
+
+    // Unmatched item without profile keeps all units manual-only while still offering restoreUnit after unconvertible switch.
+    const [unmatched] = createEditableFoodItems([
+      makeFood({ displayName: "未知菜式", normalizedName: "unknown", portionMin: 200, portionMax: 300, unit: "g" }),
+    ]);
+    const unmatchedBowl = convertPortionUnitWithMemory(unmatched, "bowl", null);
+    expect(classifyPortionUnits(unmatchedBowl.item, null, { memory: unmatchedBowl.memory })).toEqual({
+      autoConvertible: ["g"],
+      manualEntry: ["ml", "piece", "bowl", "cup"],
+      restoreUnit: "g",
+      isUnconvertibleSwitch: true,
+    });
   });
 });

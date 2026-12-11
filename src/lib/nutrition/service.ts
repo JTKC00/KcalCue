@@ -5,11 +5,16 @@ import {
   calculateMealNutrition,
   type CalculatedMeal,
 } from "./calculation";
+import type { UserMilkTypeChoice } from "./photo-milk";
+import { isStaleUnresolvedLowFatMilkMatch } from "./resolver";
 import type { NutritionMatch, NutritionProvider } from "./types";
 
 export interface ResolvableFood extends ObservedFood {
   portionAnchor?: PortionAnchor | null;
   nutritionMatch?: NutritionMatch | null;
+  entrySource?: "photo" | "manual";
+  userMilkTypeChoice?: UserMilkTypeChoice;
+  otherMilkNotice?: string;
 }
 
 export class NutritionService {
@@ -17,7 +22,9 @@ export class NutritionService {
 
   resolveFood(food: ResolvableFood): NutritionMatch | null {
     if (!hasKnownPortion(food)) return null;
-    if (food.nutritionMatch) return food.nutritionMatch;
+    if (food.nutritionMatch && !isStaleUnresolvedLowFatMilkMatch(food, food.nutritionMatch)) {
+      return food.nutritionMatch;
+    }
     return this.provider.resolve(food);
   }
 

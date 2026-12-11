@@ -214,18 +214,22 @@ describe("B2 one row can describe a pour without counting the stock carton", () 
   });
 });
 
-describe("B3 model plant-milk and low-fat names require the existing type gate", () => {
-  it("oat, soy and low-fat are not evidence-admitted from the model name", () => {
+describe("B3 model plant-milk and skim names require the existing type gate while explicit low-fat uses its dedicated profile", () => {
+  it("oat and soy require type confirmation, skim stays unavailable, and explicit low-fat uses low-fat profile", () => {
     const oat = scene("b3-oat", [oatRow("燕麥奶紙盒", 250)]);
     const soy = scene("b3-soy", [milkRow("豆漿玻璃杯", 250, { displayName: "豆漿", normalizedName: "soy milk", preparationMethod: "玻璃杯" })]);
+    const skim = scene("b3-skim", [milkRow("脫脂牛奶玻璃杯", 250, { displayName: "脫脂牛奶", normalizedName: "skim milk", preparationMethod: "玻璃杯" })]);
     const low = scene("b3-low", [milkRow("低脂牛奶玻璃杯", 250, { displayName: "低脂牛奶", normalizedName: "low-fat milk", preparationMethod: "玻璃杯" })]);
     const whole = scene("b3-whole", [wholeRow("玻璃杯裝全脂牛奶", 250)]);
     expect(oat.confirmed).toHaveLength(0);
     expect(slotsFor(oat, "燕麥奶紙盒")[0].pendingReasons).toContain("type_confirmation_required");
     expect(soy.confirmed).toHaveLength(0);
     expect(slotsFor(soy, "豆漿玻璃杯")[0].pendingReasons).toContain("type_confirmation_required");
-    expect(low.confirmed).toHaveLength(0);
-    expect(slotsFor(low, "低脂牛奶玻璃杯")[0].pendingReasons).toContain("profile_unavailable");
+    expect(skim.confirmed).toHaveLength(0);
+    expect(slotsFor(skim, "脫脂牛奶玻璃杯")[0].pendingReasons).toContain("profile_unavailable");
+    expect(confirmedPortionPlan(low)).toEqual([
+      { profileId: "low-fat", min: 250, max: 250, unit: "ml", purpose: "personal", multiplicity: 1 },
+    ]);
     expect(confirmedPortionPlan(whole)).toEqual([
       { profileId: "whole", min: 250, max: 250, unit: "ml", purpose: "personal", multiplicity: 1 },
     ]);
@@ -250,8 +254,8 @@ describe("B3 model plant-milk and low-fat names require the existing type gate",
     expect(chosen.summary.supportedServingCount).toBe(1);
   });
 
-  it("low-fat remains unavailable after an explicit user choice", () => {
-    const row = milkRow("低脂牛奶", 250, { displayName: "低脂牛奶", normalizedName: "low-fat milk", preparationMethod: "玻璃杯" });
+  it("low-fat confirms with the low-fat profile after an explicit user choice without substituting whole milk", () => {
+    const row = milkRow("牛奶玻璃杯", 250, { displayName: "牛奶", normalizedName: "milk", preparationMethod: "玻璃杯" });
     const base = scene("b3-low-user", [row]);
     const result = reconcileMilkServingScene({
       sceneId: "b3-low-user",
@@ -259,8 +263,9 @@ describe("B3 model plant-milk and low-fat names require the existing type gate",
       decisions: decisions(base, [{ kind: "set_type", targetId: slotsFor(base, row.notes!)[0].slotId, choice: "low-fat" }]),
     });
     expect(result.rejectedDecisions).toEqual([]);
-    expect(result.confirmed).toHaveLength(0);
-    expect(slotsFor(result, row.notes!)[0].pendingReasons).toContain("profile_unavailable");
+    expect(confirmedPortionPlan(result)).toEqual([
+      { profileId: "low-fat", min: 250, max: 250, unit: "ml", purpose: "personal", multiplicity: 1 },
+    ]);
   });
 });
 

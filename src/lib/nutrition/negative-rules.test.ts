@@ -161,13 +161,20 @@ describe("negative match rules", () => {
 
     const lowFat = food("低脂奶", "低脂奶", "ingredient");
     expect(contradictoryDairyMilkLabel(lowFat)).toBe(false);
-    expect(provider.resolve(lowFat).profile?.id).not.toBe("whole-milk");
-    expect(reachesUsdaLive(lowFat)).toBe(true);
+    expect(provider.resolve(lowFat).profile?.id).toBe("low-fat-milk");
+    expect(provider.resolve(lowFat).includedInTotal).toBe(true);
+    expect(reachesUsdaLive(lowFat)).toBe(false);
 
     const freshButLowFat = { ...food("鮮奶", "fresh milk", "ingredient"), notes: "低脂" };
     expect(contradictoryDairyMilkLabel(freshButLowFat)).toBe(false);
-    expect(provider.resolve(freshButLowFat).profile?.id).not.toBe("whole-milk");
-    expect(reachesUsdaLive(freshButLowFat)).toBe(true);
+    expect(provider.resolve(freshButLowFat).profile?.id).toBe("low-fat-milk");
+    expect(provider.resolve(freshButLowFat).includedInTotal).toBe(true);
+    expect(reachesUsdaLive(freshButLowFat)).toBe(false);
+
+    const skim = food("脫脂奶", "skim milk", "ingredient");
+    expect(contradictoryDairyMilkLabel(skim)).toBe(false);
+    expect(provider.resolve(skim).profile).toBeNull();
+    expect(reachesUsdaLive(skim)).toBe(true);
 
     const guarded = [
       food("鮮奶", "fresh milk", "ingredient"),
@@ -334,5 +341,20 @@ describe("negative match rules", () => {
     expect(match.profile?.composite).toBe(true);
     expect(match.profile?.id).not.toBe("white-rice-cooked");
     expect(match.profile?.id).not.toBe("pork-cooked");
+  });
+
+  it("keeps composite milk drinks, desserts, milk tea, and skim milk off low-fat and whole milk profiles", () => {
+    for (const [displayName, normalizedName, identityLevel] of [
+      ["低脂鮮奶咖啡", "low-fat milk coffee", "dish"],
+      ["低脂牛奶拿鐵", "low-fat latte", "dish"],
+      ["低脂牛奶甜品", "low-fat milk dessert", "dish"],
+      ["低脂奶茶", "low-fat milk tea", "dish"],
+      ["脫脂奶", "skim milk", "ingredient"],
+    ] as const) {
+      const match = provider.resolve(food(displayName, normalizedName, identityLevel));
+      expect(match.profile?.id, displayName).not.toBe("low-fat-milk");
+      expect(match.profile?.id, displayName).not.toBe("whole-milk");
+    }
+    expect(provider.resolve(food("低脂奶茶", "low-fat milk tea", "dish")).profile?.id).toBe("milk-tea");
   });
 });
