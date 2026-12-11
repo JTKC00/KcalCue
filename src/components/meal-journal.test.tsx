@@ -759,3 +759,150 @@ it("keeps Today calories complete when only macros are missing and shows per-mac
   expect(summary).toHaveTextContent("營養素部分估算：蛋白質 1／2 項、碳水 1／2 項、脂肪 1／2 項（未計入項目不代表零營養）。");
   expect(summary).not.toHaveTextContent("只計入 1／2 項食物");
 });
+
+it("shows inline error state for invalid History filter dates and clears it on reset, valid input, or picker selection", async () => {
+  fixture.list.mockResolvedValue([]);
+  fixture.syncedAt.a = "2026-10-07T00:00:00.000Z";
+  render(<MealJournal initialProviderMode="live" />);
+  await act(async () => fixture.callback!({ uid: "a", email: "a@example.com" }));
+
+  fireEvent.click(screen.getByRole("button", { name: "歷史" }));
+
+  const getFilterInput = () => screen.getByLabelText("按日期查看") as HTMLInputElement;
+  let filterInput = getFilterInput();
+  const initialErrorId = `${filterInput.id}-error`;
+
+  expect(filterInput).not.toHaveAttribute("aria-invalid");
+  expect(filterInput).not.toHaveAttribute("aria-describedby");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+  // Typing an invalid date activates aria-invalid, aria-describedby, and inline alert
+  fireEvent.change(filterInput, { target: { value: "32/13/2026" } });
+  expect(filterInput).toHaveAttribute("aria-invalid", "true");
+  expect(filterInput).toHaveAttribute("aria-describedby", initialErrorId);
+  const errorAlert = screen.getByRole("alert");
+  expect(errorAlert).toHaveAttribute("id", initialErrorId);
+  expect(errorAlert).toHaveClass("date-input-error");
+  expect(errorAlert).toHaveTextContent("請輸入有效日期（日/月/年，例如 29/11/2026）");
+
+  // Clicking 全部日期 resets the filter and clears error state
+  fireEvent.click(screen.getByRole("button", { name: "全部日期" }));
+  filterInput = getFilterInput();
+  expect(filterInput).toHaveValue("");
+  expect(filterInput).not.toHaveAttribute("aria-invalid");
+  expect(filterInput).not.toHaveAttribute("aria-describedby");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+  // Typing an invalid date then recovering with a valid date clears error state
+  fireEvent.change(filterInput, { target: { value: "99/99/2026" } });
+  expect(filterInput).toHaveAttribute("aria-invalid", "true");
+  expect(screen.getByRole("alert")).toHaveTextContent("請輸入有效日期");
+
+  fireEvent.change(filterInput, { target: { value: "29/11/2026" } });
+  expect(filterInput).not.toHaveAttribute("aria-invalid");
+  expect(filterInput).not.toHaveAttribute("aria-describedby");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+  // Typing an invalid date then selecting from the native calendar picker clears error state
+  fireEvent.change(filterInput, { target: { value: "32/13/2026" } });
+  expect(filterInput).toHaveAttribute("aria-invalid", "true");
+  const picker = filterInput.closest(".date-input-wrap")?.querySelector("input.date-input-picker") as HTMLInputElement;
+  expect(picker).not.toBeNull();
+  fireEvent.change(picker, { target: { value: "2026-10-07" } });
+  expect(filterInput).toHaveValue("07/10/2026");
+  expect(filterInput).not.toHaveAttribute("aria-invalid");
+  expect(filterInput).not.toHaveAttribute("aria-describedby");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("shows persistent inline error state for required and invalid Meal Editor dates and preserves native validity", async () => {
+  fixture.list.mockResolvedValue([]);
+  fixture.cachedDraft = {
+    ...newDraft(),
+    date: "2026-10-07",
+    userId: "a",
+    updatedAt: "2026-10-07T00:00:00.000Z",
+    mutationId: crypto.randomUUID(),
+    items: createEditableFoodItems(demoFoodAnalysis.foods),
+  } as MealRecord;
+  render(<MealJournal initialProviderMode="live" />);
+  await act(async () => fixture.callback!({ uid: "a", email: "a@example.com" }));
+  fireEvent.click(await screen.findByRole("button", { name: "繼續草稿" }));
+
+  const dateInput = screen.getByLabelText("日期") as HTMLInputElement;
+  const errorId = `${dateInput.id}-error`;
+
+  expect(dateInput).not.toHaveAttribute("aria-invalid");
+  expect(dateInput).not.toHaveAttribute("aria-describedby");
+
+  // Clearing the required date shows required error and keeps native validity invalid
+  fireEvent.change(dateInput, { target: { value: "" } });
+  expect(dateInput).toHaveAttribute("aria-invalid", "true");
+  expect(dateInput).toHaveAttribute("aria-describedby", errorId);
+  expect(dateInput.validity.valid).toBe(false);
+  expect(screen.getByRole("alert")).toHaveAttribute("id", errorId);
+  expect(screen.getByRole("alert")).toHaveTextContent("請輸入日期（日/月/年，例如 29/11/2026）");
+
+  // Blurring preserves the inline error
+  fireEvent.blur(dateInput);
+  expect(dateInput).toHaveAttribute("aria-invalid", "true");
+  expect(dateInput).toHaveAttribute("aria-describedby", errorId);
+  expect(screen.getByRole("alert")).toHaveTextContent("請輸入日期（日/月/年，例如 29/11/2026）");
+
+  // Typing an invalid date updates the inline error and keeps native validity invalid
+  fireEvent.change(dateInput, { target: { value: "32/13/2026" } });
+  expect(dateInput).toHaveAttribute("aria-invalid", "true");
+  expect(dateInput).toHaveAttribute("aria-describedby", errorId);
+  expect(dateInput.validity.valid).toBe(false);
+  expect(screen.getByRole("alert")).toHaveTextContent("請輸入有效日期（日/月/年，例如 29/11/2026）");
+
+  // Selecting a valid date via the calendar picker clears error and restores validity
+  const picker = dateInput.closest(".date-input-wrap")?.querySelector("input.date-input-picker") as HTMLInputElement;
+  expect(picker).not.toBeNull();
+  await act(async () => {
+    fireEvent.change(picker, { target: { value: "2026-11-29" } });
+  });
+  expect(dateInput).toHaveValue("29/11/2026");
+  expect(dateInput).not.toHaveAttribute("aria-invalid");
+  expect(dateInput).not.toHaveAttribute("aria-describedby");
+  expect(dateInput.validity.valid).toBe(true);
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("links #meal-journal-note-error in #meal-journal-note aria-describedby only when exceeding 500 code points", async () => {
+  fixture.list.mockResolvedValue([]);
+  fixture.cachedDraft = {
+    ...newDraft(),
+    userId: "a",
+    updatedAt: "2026-10-07T00:00:00.000Z",
+    mutationId: crypto.randomUUID(),
+    items: createEditableFoodItems(demoFoodAnalysis.foods),
+  } as MealRecord;
+  render(<MealJournal initialProviderMode="live" />);
+  await act(async () => fixture.callback!({ uid: "a", email: "a@example.com" }));
+  fireEvent.click(await screen.findByRole("button", { name: "繼續草稿" }));
+
+  const note = screen.getByLabelText("餐點備註（選填）");
+  expect(note).toHaveAttribute("aria-describedby", "meal-journal-note-help meal-journal-note-count");
+  expect(note).not.toHaveAttribute("aria-invalid");
+  expect(document.getElementById("meal-journal-note-error")).toBeNull();
+
+  await act(async () => {
+    fireEvent.change(note, { target: { value: "a".repeat(501) } });
+  });
+  expect(note).toHaveAttribute("aria-invalid", "true");
+  expect(note).toHaveAttribute(
+    "aria-describedby",
+    "meal-journal-note-help meal-journal-note-count meal-journal-note-error",
+  );
+  const noteError = document.getElementById("meal-journal-note-error");
+  expect(noteError).not.toBeNull();
+  expect(noteError).toHaveAttribute("role", "alert");
+
+  await act(async () => {
+    fireEvent.change(note, { target: { value: "a".repeat(500) } });
+  });
+  expect(note).not.toHaveAttribute("aria-invalid");
+  expect(note).toHaveAttribute("aria-describedby", "meal-journal-note-help meal-journal-note-count");
+  expect(document.getElementById("meal-journal-note-error")).toBeNull();
+});
