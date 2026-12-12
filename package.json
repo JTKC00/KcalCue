@@ -26,7 +26,8 @@
     "catalog:sync:cfs-hk": "node scripts/sync-nutrition-catalog.mjs --source cfs-hk-frl",
     "catalog:sync:tfnd": "node scripts/sync-nutrition-catalog.mjs --source tfnd-tw",
     "catalog:sync:usda": "node scripts/sync-nutrition-catalog.mjs --source usda-fdc",
-    "catalog:sync:off-hktw": "node scripts/sync-nutrition-catalog.mjs --source openfoodfacts-hktw"
+    "catalog:sync:off-hktw": "node scripts/sync-nutrition-catalog.mjs --source openfoodfacts-hktw",
+    "prepare": "node -e \"const fs=require('node:fs'),cp=require('node:child_process');const ci=(process.env.CI||'').toLowerCase();if((ci&&ci!=='false'&&ci!=='0')||!fs.existsSync('.git'))process.exit(0);const bin=process.platform==='win32'?'node_modules/.bin/lefthook.cmd':'node_modules/.bin/lefthook';if(!fs.existsSync(bin))process.exit(0);const r=cp.spawnSync(bin,['install'],{stdio:'inherit',shell:process.platform==='win32'});process.exit(r.status??1)\""
   },
   "dependencies": {
     "@google/genai": "2.24.0",
@@ -52,6 +53,7 @@
     "eslint-config-next": "^16.4.6",
     "fake-indexeddb": "6.2.5",
     "jsdom": "^30.0.1",
+    "lefthook": "^2.3.2",
     "node-addon-api": "8.9.2",
     "node-gyp": "13.0.2",
     "typescript": "^6.0.3",
