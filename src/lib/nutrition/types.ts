@@ -148,7 +148,7 @@ export function nutrientBand(
   calories: readonly [number, number],
   protein: readonly [number, number],
   carbs: readonly [number, number],
-  fat: readonly [number, number],
+  fat: readonly [number, number]
 ): NutrientRangePer100g {
   return {
     calories: { min: calories[0], max: calories[1] },

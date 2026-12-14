@@ -1,4 +1,9 @@
-import { foodAnalysisSchema, foodEstimateSchema, type FoodAnalysis, type FoodEstimate } from "@/lib/domain/food-analysis";
+import {
+  foodAnalysisSchema,
+  foodEstimateSchema,
+  type FoodAnalysis,
+  type FoodEstimate,
+} from "@/lib/domain/food-analysis";
 import { FOOD_VISION_ANALYSIS_VERSION } from "@/lib/domain/analysis-provenance";
 import type {
   FoodImageInput,
@@ -74,7 +79,9 @@ const parsedDemoFoodAnalysis = foodAnalysisSchema.parse({
 // narrower type for numeric nutrition fixtures and callers.
 export const demoFoodAnalysis: FoodAnalysis & { foods: FoodEstimate[] } = {
   ...parsedDemoFoodAnalysis,
-  foods: parsedDemoFoodAnalysis.foods.map(food => foodEstimateSchema.parse(food)),
+  foods: parsedDemoFoodAnalysis.foods.map((food) =>
+    foodEstimateSchema.parse(food)
+  ),
 };
 
 export class DemoFoodVisionProvider implements FoodVisionProvider {
@@ -83,11 +90,13 @@ export class DemoFoodVisionProvider implements FoodVisionProvider {
 
   async analyzeImage(
     image: FoodImageInput,
-    options?: FoodVisionAnalyzeOptions,
+    options?: FoodVisionAnalyzeOptions
   ): Promise<FoodAnalysis> {
     void image;
     options?.signal?.throwIfAborted();
-    const analysis = foodAnalysisSchema.parse(structuredClone(demoFoodAnalysis));
+    const analysis = foodAnalysisSchema.parse(
+      structuredClone(demoFoodAnalysis)
+    );
     options?.onMetadata?.({
       provider: "demo",
       requestedModel: null,

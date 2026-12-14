@@ -34,11 +34,11 @@ function isoBmffBrands(bytes: Uint8Array): string[] {
   const declaredBoxSize = new DataView(
     bytes.buffer,
     bytes.byteOffset,
-    bytes.byteLength,
+    bytes.byteLength
   ).getUint32(0, false);
   const boxEnd = Math.min(
     bytes.length,
-    declaredBoxSize >= 16 ? declaredBoxSize : bytes.length,
+    declaredBoxSize >= 16 ? declaredBoxSize : bytes.length
   );
   const brands: string[] = [ascii(bytes, 8, 4)];
   for (let offset = 16; offset + 4 <= boxEnd; offset += 4) {
@@ -50,7 +50,7 @@ function isoBmffBrands(bytes: Uint8Array): string[] {
 /** Resolve an empty or generic browser MIME type via the selected filename. */
 export function inferSupportedImageMimeType(
   fileName: string,
-  reportedMimeType = "",
+  reportedMimeType = ""
 ): SupportedImageMimeType | null {
   const reported = reportedMimeType.split(";", 1)[0]?.trim().toLowerCase();
   if (reported === "image/jpg") return "image/jpeg";
@@ -58,13 +58,16 @@ export function inferSupportedImageMimeType(
     return reported as SupportedImageMimeType;
   }
 
-  const extension = fileName.trim().toLowerCase().match(/\.[^.]+$/)?.[0];
-  return extension ? extensionMimeTypes[extension] ?? null : null;
+  const extension = fileName
+    .trim()
+    .toLowerCase()
+    .match(/\.[^.]+$/)?.[0];
+  return extension ? (extensionMimeTypes[extension] ?? null) : null;
 }
 
 /** Detect the actual supported container instead of trusting a client MIME. */
 export function detectSupportedImageMimeType(
-  bytes: Uint8Array,
+  bytes: Uint8Array
 ): SupportedImageMimeType | null {
   if (
     bytes.length >= 3 &&
@@ -127,6 +130,6 @@ export interface FoodVisionProvider {
   readonly mode: "live" | "demo";
   analyzeImage(
     image: FoodImageInput,
-    options?: FoodVisionAnalyzeOptions,
+    options?: FoodVisionAnalyzeOptions
   ): Promise<FoodAnalysis>;
 }

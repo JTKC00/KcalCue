@@ -35,7 +35,8 @@ export const ALL_SOURCE_KEYS = Object.keys(SOURCE_LOADERS);
 
 function minEntriesForSource(sourceKey) {
   if (sourceKey === "openfoodfacts-hktw") {
-    const customPages = process.env.OFF_HK_MAX_PAGES || process.env.OFF_TW_MAX_PAGES;
+    const customPages =
+      process.env.OFF_HK_MAX_PAGES || process.env.OFF_TW_MAX_PAGES;
     if (customPages) return 1;
   }
   return SOURCE_MIN_ENTRIES[sourceKey] ?? 1;
@@ -43,10 +44,15 @@ function minEntriesForSource(sourceKey) {
 
 export function parseRequestedSources(raw) {
   if (!raw || raw === "all") return ALL_SOURCE_KEYS;
-  const requested = raw.split(",").map((s) => s.trim()).filter(Boolean);
+  const requested = raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
   for (const key of requested) {
     if (!(key in SOURCE_LOADERS)) {
-      throw new Error(`Unknown source "${key}". Valid sources: all, ${ALL_SOURCE_KEYS.join(", ")}`);
+      throw new Error(
+        `Unknown source "${key}". Valid sources: all, ${ALL_SOURCE_KEYS.join(", ")}`
+      );
     }
   }
   return [...new Set(requested)];
@@ -55,7 +61,7 @@ export function parseRequestedSources(raw) {
 export async function buildShardsForSources(
   sourceKeys,
   syncedAt = new Date().toISOString(),
-  options = {},
+  options = {}
 ) {
   const retrievedAt = syncedAt.slice(0, 10);
   const force = Boolean(options.force);
@@ -67,11 +73,19 @@ export async function buildShardsForSources(
     const minEntries = minEntriesForSource(sourceKey);
     if (!force && loaded.entries.length < minEntries) {
       throw new Error(
-        `Source "${sourceKey}" produced only ${loaded.entries.length} entries (expected >= ${minEntries}). Aborting to protect catalog integrity; pass --force to override.`,
+        `Source "${sourceKey}" produced only ${loaded.entries.length} entries (expected >= ${minEntries}). Aborting to protect catalog integrity; pass --force to override.`
       );
     }
-    const shards = packSourceShards(sourceKey, loaded.defaults, loaded.entries, syncedAt);
-    const totalBytes = shards.reduce((sum, shard) => sum + shardByteSize(shard), 0);
+    const shards = packSourceShards(
+      sourceKey,
+      loaded.defaults,
+      loaded.entries,
+      syncedAt
+    );
+    const totalBytes = shards.reduce(
+      (sum, shard) => sum + shardByteSize(shard),
+      0
+    );
     results.push({
       sourceKey,
       entryCount: loaded.entries.length,
@@ -118,23 +132,32 @@ Respects FIRESTORE_EMULATOR_HOST when set. Optional OFF_HK_MAX_PAGES / OFF_TW_MA
   const summary = {
     mode: apply ? "apply" : "dry-run",
     collection: SHARDS_COLLECTION,
-    ...(projectTarget ? { targetProject: projectTarget.projectId, projectSource: projectTarget.source } : {}),
+    ...(projectTarget
+      ? {
+          targetProject: projectTarget.projectId,
+          projectSource: projectTarget.source,
+        }
+      : {}),
     totalEntries: built.reduce((sum, item) => sum + item.entryCount, 0),
     totalShards: built.reduce((sum, item) => sum + item.shardCount, 0),
     totalBytes: built.reduce((sum, item) => sum + item.totalBytes, 0),
-    sources: built.map(({ sourceKey, entryCount, shardCount, totalBytes, meta }) => ({
-      sourceKey,
-      entryCount,
-      shardCount,
-      totalKB: Math.round(totalBytes / 1024),
-      meta,
-    })),
+    sources: built.map(
+      ({ sourceKey, entryCount, shardCount, totalBytes, meta }) => ({
+        sourceKey,
+        entryCount,
+        shardCount,
+        totalKB: Math.round(totalBytes / 1024),
+        meta,
+      })
+    ),
   };
 
   console.log(JSON.stringify(summary, null, 2));
 
   if (!apply) {
-    console.log("\nDry run complete. Pass --apply to write shards to Firestore.");
+    console.log(
+      "\nDry run complete. Pass --apply to write shards to Firestore."
+    );
     return;
   }
 
@@ -145,12 +168,24 @@ Respects FIRESTORE_EMULATOR_HOST when set. Optional OFF_HK_MAX_PAGES / OFF_TW_MA
 
   const writeResults = {};
   for (const item of built) {
-    writeResults[item.sourceKey] = await applySourceShards(db, item.sourceKey, item.shards, syncedAt, { force });
+    writeResults[item.sourceKey] = await applySourceShards(
+      db,
+      item.sourceKey,
+      item.shards,
+      syncedAt,
+      { force }
+    );
   }
-  console.log(`Synced to Firestore ${target}:`, JSON.stringify(writeResults, null, 2));
+  console.log(
+    `Synced to Firestore ${target}:`,
+    JSON.stringify(writeResults, null, 2)
+  );
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
+) {
   runCatalogSync().catch((error) => {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;

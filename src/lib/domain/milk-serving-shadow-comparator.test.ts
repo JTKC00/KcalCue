@@ -71,12 +71,12 @@ function deepFreeze<T>(value: T): T {
 
 function projectWithoutTrustedAnalysis(
   reconciliation: ServingReconciliation,
-  options?: ReconciledShadowProjectionOptions,
+  options?: ReconciledShadowProjectionOptions
 ) {
   return projectReconciledMilkShadow(
     reconciliation,
     undefined as unknown as FoodAnalysis,
-    options,
+    options
   );
 }
 
@@ -871,11 +871,12 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
           catalogId: "low-fat-milk",
           catalogVersion: "kcalcue-local-catalog-1",
           sourceId: "fdc:173441+171267",
-          referenceAssumption: "usda_sr_legacy_low_fat_milk_1_to_2_percent_range",
-        }),
+          referenceAssumption:
+            "usda_sr_legacy_low_fat_milk_1_to_2_percent_range",
+        })
       );
       expect(lowFatResult.legacy?.units[0]?.profile).toEqual(
-        lowFatResult.shadow?.units[0]?.profile,
+        lowFatResult.shadow?.units[0]?.profile
       );
 
       const skimScene = analysis([
@@ -891,7 +892,9 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
         analysis: skimScene,
       });
 
-      expect(skimResult.outcome.kind).toBe("uncomparable_without_user_decision");
+      expect(skimResult.outcome.kind).toBe(
+        "uncomparable_without_user_decision"
+      );
       if (skimResult.outcome.kind === "uncomparable_without_user_decision") {
         expect(skimResult.outcome.reason).toBe("unsupported_reference");
         expect(skimResult.outcome.uncomparableReasons).toContain(
@@ -980,11 +983,16 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
           catalogId: "low-fat-milk",
           catalogVersion: "kcalcue-local-catalog-1",
           sourceId: "fdc:173441+171267",
-          referenceAssumption: "usda_sr_legacy_low_fat_milk_1_to_2_percent_range",
+          referenceAssumption:
+            "usda_sr_legacy_low_fat_milk_1_to_2_percent_range",
         })
       );
-      expect(resolveCatalogReferenceByServingProfile("oat").state).toBe("known");
-      expect(resolveCatalogReferenceByServingProfile("soy").state).toBe("known");
+      expect(resolveCatalogReferenceByServingProfile("oat").state).toBe(
+        "known"
+      );
+      expect(resolveCatalogReferenceByServingProfile("soy").state).toBe(
+        "known"
+      );
     });
   });
 
@@ -2159,33 +2167,39 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
       });
 
       const frozen = deepFreeze(structuredClone(reconciliation));
-      expect(() => projectWithoutTrustedAnalysis(frozen)).toThrow(ServingContractError);
+      expect(() => projectWithoutTrustedAnalysis(frozen)).toThrow(
+        ServingContractError
+      );
     });
 
     it("T-02 — trusted rawAnalysis without caller decisions rejects a reconciliation that accepted set_type", () => {
-      const { scene, reconciliation } = wholeDecisionAttack("p1-t02-analysis-only");
+      const { scene, reconciliation } = wholeDecisionAttack(
+        "p1-t02-analysis-only"
+      );
       expect(() => projectReconciledMilkShadow(reconciliation, scene)).toThrow(
-        ServingContractError,
+        ServingContractError
       );
     });
 
     it("T-03 — matching caller decisions without rawAnalysis cannot bind source evidence", () => {
       const { reconciliation, wholeDecisions } = wholeDecisionAttack(
-        "p1-t03-decisions-without-source",
+        "p1-t03-decisions-without-source"
       );
       expect(() =>
-        projectWithoutTrustedAnalysis(reconciliation, { decisions: wholeDecisions }),
+        projectWithoutTrustedAnalysis(reconciliation, {
+          decisions: wholeDecisions,
+        })
       ).toThrow(ServingContractError);
       expect(() =>
         projectWithoutTrustedAnalysis(reconciliation, {
           decisions: reconciliation.acceptedDecisions,
-        }),
+        })
       ).toThrow(ServingContractError);
     });
 
     it("T-04 — trusted rawAnalysis plus the same authorized decisions accepts whole-milk projection", () => {
       const { scene, reconciliation, wholeDecisions } = wholeDecisionAttack(
-        "p1-t04-authorized-whole",
+        "p1-t04-authorized-whole"
       );
       const projected = projectReconciledMilkShadow(reconciliation, scene, {
         decisions: structuredClone(wholeDecisions),
@@ -2197,8 +2211,14 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
       if (projected.units[0]?.profile.state === "known") {
         expect(projected.units[0].profile.value.servingProfileId).toBe("whole");
       }
-      expectKnownNutrientsCloseTo(projected.confirmedSubtotal, REFERENCE_250ML.whole!);
-      expectKnownNutrientsCloseTo(projected.fullMilkNutrition, REFERENCE_250ML.whole!);
+      expectKnownNutrientsCloseTo(
+        projected.confirmedSubtotal,
+        REFERENCE_250ML.whole!
+      );
+      expectKnownNutrientsCloseTo(
+        projected.fullMilkNutrition,
+        REFERENCE_250ML.whole!
+      );
       expect(confirmedPortionPlan(reconciliation)).toEqual([
         {
           profileId: "whole",
@@ -2212,20 +2232,24 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
     });
 
     it("T-05 — an explicit empty decision list does not authorize acceptedDecisions from the payload", () => {
-      const { scene, reconciliation } = wholeDecisionAttack("p1-t05-empty-decisions");
+      const { scene, reconciliation } = wholeDecisionAttack(
+        "p1-t05-empty-decisions"
+      );
       expect(reconciliation.acceptedDecisions).toHaveLength(1);
       expect(() =>
-        projectReconciledMilkShadow(reconciliation, scene, { decisions: [] }),
+        projectReconciledMilkShadow(reconciliation, scene, { decisions: [] })
       ).toThrow(ServingContractError);
     });
 
     it("T-06 — caller authorization for soy milk rejects a reconciliation that confirmed whole milk", () => {
       const { scene, reconciliation, soyDecisions } = wholeDecisionAttack(
-        "p1-t06-soy-versus-whole",
+        "p1-t06-soy-versus-whole"
       );
       expect(reconciliation.confirmed[0]?.profileId).toBe("whole");
       expect(() =>
-        projectReconciledMilkShadow(reconciliation, scene, { decisions: soyDecisions }),
+        projectReconciledMilkShadow(reconciliation, scene, {
+          decisions: soyDecisions,
+        })
       ).toThrow(ServingContractError);
     });
 
@@ -2245,8 +2269,14 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
       expect(empty).toEqual(omitted);
       expect(omitted.confirmedUnitCount).toBe(1);
       expect(omitted.confirmedSubtotal.state).toBe("known");
-      expectKnownNutrientsCloseTo(omitted.confirmedSubtotal, REFERENCE_250ML.whole!);
-      expectKnownNutrientsCloseTo(omitted.fullMilkNutrition, REFERENCE_250ML.whole!);
+      expectKnownNutrientsCloseTo(
+        omitted.confirmedSubtotal,
+        REFERENCE_250ML.whole!
+      );
+      expectKnownNutrientsCloseTo(
+        omitted.fullMilkNutrition,
+        REFERENCE_250ML.whole!
+      );
     });
 
     it("T-08 — changing visibleEvidence while preserving row identity and sceneId rejects the previous reconciliation", () => {
@@ -2266,12 +2296,12 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
       expect(reconciliation.sceneId).toBe(sceneId);
       expect(recomputed.sceneId).toBe(sceneId);
       expect(recomputed.rows.map((row) => row.rowId)).toEqual(
-        reconciliation.rows.map((row) => row.rowId),
+        reconciliation.rows.map((row) => row.rowId)
       );
       expect(recomputed.sourceDigest).not.toBe(reconciliation.sourceDigest);
-      expect(() => projectReconciledMilkShadow(reconciliation, tampered)).toThrow(
-        ServingContractError,
-      );
+      expect(() =>
+        projectReconciledMilkShadow(reconciliation, tampered)
+      ).toThrow(ServingContractError);
     });
 
     it("T-09 — tampered sourceDigest, semantic content, or acceptedDecisions are rejected", () => {
@@ -2286,7 +2316,7 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
         sourceDigest: "sha256:00000000000000000000000000000000",
       };
       expect(() => projectReconciledMilkShadow(forgedDigest, scene)).toThrow(
-        ServingContractError,
+        ServingContractError
       );
 
       const forgedSemanticView: ServingReconciliation = {
@@ -2299,20 +2329,24 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
           },
         })),
       };
-      expect(() => projectReconciledMilkShadow(forgedSemanticView, scene)).toThrow(
-        ServingContractError,
-      );
+      expect(() =>
+        projectReconciledMilkShadow(forgedSemanticView, scene)
+      ).toThrow(ServingContractError);
 
-      const { scene: genericScene, reconciliation, wholeDecisions } =
-        wholeDecisionAttack("p1-t09-decision-tamper");
+      const {
+        scene: genericScene,
+        reconciliation,
+        wholeDecisions,
+      } = wholeDecisionAttack("p1-t09-decision-tamper");
       const forgedDecisions = structuredClone(reconciliation);
       const accepted = forgedDecisions.acceptedDecisions[0];
       expect(accepted?.command.kind).toBe("set_type");
-      if (accepted?.command.kind === "set_type") accepted.command.choice = "soy";
+      if (accepted?.command.kind === "set_type")
+        accepted.command.choice = "soy";
       expect(() =>
         projectReconciledMilkShadow(forgedDecisions, genericScene, {
           decisions: wholeDecisions,
-        }),
+        })
       ).toThrow(ServingContractError);
     });
 
@@ -2349,12 +2383,19 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
 
       expect(forged.acceptedDecisions).toHaveLength(1);
       expect(canonicalJson(replay)).toBe(canonicalJson(forged));
-      expect(() => projectWithoutTrustedAnalysis(forged)).toThrow(ServingContractError);
+      expect(() => projectWithoutTrustedAnalysis(forged)).toThrow(
+        ServingContractError
+      );
       expect(() =>
-        projectWithoutTrustedAnalysis(forged, { decisions: forged.acceptedDecisions }),
+        projectWithoutTrustedAnalysis(forged, {
+          decisions: forged.acceptedDecisions,
+        })
       ).toThrow(ServingContractError);
       expect(() =>
-        projectReconciledMilkShadow(forged, analysis([soyRow("豆漿玻璃杯", 250)])),
+        projectReconciledMilkShadow(
+          forged,
+          analysis([soyRow("豆漿玻璃杯", 250)])
+        )
       ).toThrow(ServingContractError);
 
       const unrelatedWhole = reconcileMilkServingScene({
@@ -2365,13 +2406,15 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
       expect(() =>
         projectReconciledMilkShadow(
           unrelatedWhole,
-          analysis([wholeRow("玻璃杯裝全脂牛奶", 250)]),
-        ),
+          analysis([wholeRow("玻璃杯裝全脂牛奶", 250)])
+        )
       ).toThrow(ServingContractError);
     });
 
     it("T-11 — compareMilkServingShadow maps an unauthorized supplied reconciliation to invalid_contract at output", () => {
-      const { scene, reconciliation } = wholeDecisionAttack("p1-t11-compare-output");
+      const { scene, reconciliation } = wholeDecisionAttack(
+        "p1-t11-compare-output"
+      );
       const result = compareMilkServingShadow({
         sceneId: "p1-t11-compare-output",
         analysis: scene,
@@ -2400,9 +2443,10 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
 
     it("T-12 — authorized decisions still project the confirmed whole-milk portion and nutrients", () => {
       const sceneId = "p1-t12-authorized-portion";
-      const { scene, reconciliation, wholeDecisions } = wholeDecisionAttack(sceneId);
+      const { scene, reconciliation, wholeDecisions } =
+        wholeDecisionAttack(sceneId);
       const legacyUserMilkTypeChoices = Object.fromEntries(
-        reconciliation.rows.map((row) => [row.rowId, "whole" as const]),
+        reconciliation.rows.map((row) => [row.rowId, "whole" as const])
       );
       const projected = projectReconciledMilkShadow(reconciliation, scene, {
         decisions: wholeDecisions,
@@ -2429,15 +2473,21 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
           multiplicity: 1,
         },
       ]);
-      expectKnownNutrientsCloseTo(projected.confirmedSubtotal, REFERENCE_250ML.whole!);
-      expectKnownNutrientsCloseTo(projected.fullMilkNutrition, REFERENCE_250ML.whole!);
+      expectKnownNutrientsCloseTo(
+        projected.confirmedSubtotal,
+        REFERENCE_250ML.whole!
+      );
+      expectKnownNutrientsCloseTo(
+        projected.fullMilkNutrition,
+        REFERENCE_250ML.whole!
+      );
       expectKnownNutrientsCloseTo(
         compared.shadow!.fullMilkNutrition,
-        REFERENCE_250ML.whole!,
+        REFERENCE_250ML.whole!
       );
       expectKnownNutrientsCloseTo(
         compared.legacy!.fullMilkNutrition,
-        REFERENCE_250ML.whole!,
+        REFERENCE_250ML.whole!
       );
     });
   });
@@ -2453,7 +2503,7 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
       expect(() =>
         projectReconciledMilkShadow(reconciliationA, scene, {
           sceneId: "adv-scene-beta",
-        }),
+        })
       ).toThrow(ServingContractError);
 
       const compared = compareMilkServingShadow({
@@ -2482,16 +2532,19 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
       // Changed visibleEvidence with identical food rows and sceneId
       const changedEvidenceScene = analysis(
         [wholeRow("左邊全脂牛奶紙盒", 250)],
-        ["兩盒全脂牛奶"],
+        ["兩盒全脂牛奶"]
       );
       expect(() =>
-        projectReconciledMilkShadow(baseReconciliation, changedEvidenceScene),
+        projectReconciledMilkShadow(baseReconciliation, changedEvidenceScene)
       ).toThrow(ServingContractError);
 
       // Changed food contents with identical sceneId
-      const changedFoodScene = analysis([wholeRow("左邊全脂牛奶紙盒", 300)], []);
+      const changedFoodScene = analysis(
+        [wholeRow("左邊全脂牛奶紙盒", 300)],
+        []
+      );
       expect(() =>
-        projectReconciledMilkShadow(baseReconciliation, changedFoodScene),
+        projectReconciledMilkShadow(baseReconciliation, changedFoodScene)
       ).toThrow(ServingContractError);
 
       const comparedChangedFood = compareMilkServingShadow({
@@ -2544,7 +2597,7 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
       expect(() =>
         projectReconciledMilkShadow(wipedRejected, genericScene, {
           decisions: staleDecision,
-        }),
+        })
       ).toThrow(/rejectedDecisions do not match/);
 
       // 2) Tamper the rejection reason inside rejectedDecisions while keeping decisionId intact
@@ -2554,13 +2607,13 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
           (entry) => ({
             ...entry,
             reason: "tampered_rejection_reason",
-          }),
+          })
         ),
       };
       expect(() =>
         projectReconciledMilkShadow(mutatedRejectedReason, genericScene, {
           decisions: staleDecision,
-        }),
+        })
       ).toThrow(/rejectedDecisions do not match/);
 
       const comparedTamperedRejected = compareMilkServingShadow({
@@ -2584,7 +2637,7 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
         rejectedDecisions: reconciliationWithRejected.rejectedDecisions,
       };
       expect(() =>
-        projectReconciledMilkShadow(injectedRejected, genericScene),
+        projectReconciledMilkShadow(injectedRejected, genericScene)
       ).toThrow(/rejectedDecisions do not match/);
     });
 
@@ -2615,14 +2668,15 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
           catalogId: "low-fat-milk",
           catalogVersion: "kcalcue-local-catalog-1",
           sourceId: "fdc:173441+171267",
-          referenceAssumption: "usda_sr_legacy_low_fat_milk_1_to_2_percent_range",
-        }),
+          referenceAssumption:
+            "usda_sr_legacy_low_fat_milk_1_to_2_percent_range",
+        })
       );
       expect(lowFatResult.shadow?.fullMilkNutrition.state).toBe("known");
       if (lowFatResult.shadow?.fullMilkNutrition.state === "known") {
-        expect(lowFatResult.shadow.fullMilkNutrition.value.kcal.max).toBeLessThan(
-          REFERENCE_250ML.whole!.kcal,
-        );
+        expect(
+          lowFatResult.shadow.fullMilkNutrition.value.kcal.max
+        ).toBeLessThan(REFERENCE_250ML.whole!.kcal);
       }
 
       const skimScene = analysis([
@@ -2642,10 +2696,10 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
         uncomparableReasons: ["pending_state", "unsupported_reference"],
       });
       expect(skimResult.legacy?.fullMilkNutrition).toEqual(
-        unknownValue("unsupported_reference"),
+        unknownValue("unsupported_reference")
       );
       expect(skimResult.shadow?.fullMilkNutrition).toEqual(
-        unknownValue("unsupported_reference"),
+        unknownValue("unsupported_reference")
       );
 
       const otherDecision = decisions(base, [
@@ -2665,10 +2719,10 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
         uncomparableReasons: ["pending_state", "unsupported_reference"],
       });
       expect(otherResult.legacy?.fullMilkNutrition).toEqual(
-        unknownValue("unsupported_reference"),
+        unknownValue("unsupported_reference")
       );
       expect(otherResult.shadow?.fullMilkNutrition).toEqual(
-        unknownValue("unsupported_reference"),
+        unknownValue("unsupported_reference")
       );
     });
 
@@ -2704,10 +2758,10 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
             "protein_mismatch",
             "carbs_mismatch",
             "fat_mismatch",
-          ]),
+          ])
         );
         expect(result.outcome.differences).not.toContain(
-          "portion_amount_mismatch",
+          "portion_amount_mismatch"
         );
       }
     });
@@ -2718,7 +2772,7 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
           wholeRow("左邊全脂牛奶紙盒", 250, { preparationMethod: "紙盒" }),
           wholeRow("右邊全脂牛奶玻璃杯", 250, { preparationMethod: "玻璃杯" }),
         ]),
-        { sceneId: "adv-overlapping-bindings" },
+        { sceneId: "adv-overlapping-bindings" }
       );
       expect(base.units).toHaveLength(2);
       const u0 = base.units[0]!;
@@ -2807,7 +2861,7 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
       expect(result.shadow?.unresolved).toBe(true);
       expect(result.shadow?.coverage).toEqual(known("partial"));
       expect(result.shadow?.fullMilkNutrition).toEqual(
-        unknownValue("not_observed"),
+        unknownValue("not_observed")
       );
       expectKnownNutrientsCloseTo(result.shadow!.confirmedSubtotal, {
         kcal: (REFERENCE_250ML.whole!.kcal * 550) / 250,
@@ -2876,27 +2930,27 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
 
       // Direct projectLegacyMilkShadow with null/invalid analysis or invalid options throws ServingContractError
       expect(() =>
-        projectLegacyMilkShadow(null as unknown as FoodAnalysis),
+        projectLegacyMilkShadow(null as unknown as FoodAnalysis)
       ).toThrow(ServingContractError);
       expect(() =>
         projectLegacyMilkShadow(scene, {
           userMilkTypeChoices: { "row-01": "almond" as unknown as "whole" },
-        }),
+        })
       ).toThrow(ServingContractError);
-      expect(() =>
-        projectLegacyMilkShadow(scene, { sceneId: "   " }),
-      ).toThrow(ServingContractError);
+      expect(() => projectLegacyMilkShadow(scene, { sceneId: "   " })).toThrow(
+        ServingContractError
+      );
 
       // Direct projectReconciledMilkShadow with non-array or malformed decisions throws ServingContractError
       expect(() =>
         projectReconciledMilkShadow(reconciliation, scene, {
           decisions: { invalid: true } as unknown as readonly never[],
-        }),
+        })
       ).toThrow(ServingContractError);
       expect(() =>
         projectReconciledMilkShadow(reconciliation, scene, {
           decisions: [{ bad: true }] as unknown as readonly never[],
-        }),
+        })
       ).toThrow(ServingContractError);
 
       // Empty vs omitted decisions produce identical projections when no decisions were accepted
@@ -2915,8 +2969,8 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
     it("ADV-1.14 — rejects oversized observation arrays (> 12 rows) across direct projection and comparator entrypoints", () => {
       const oversizedScene = analysis(
         Array.from({ length: 13 }, (_, i) =>
-          wholeRow(`第${i + 1}杯全脂牛奶`, 250),
-        ),
+          wholeRow(`第${i + 1}杯全脂牛奶`, 250)
+        )
       );
       const validScene = analysis([wholeRow("玻璃杯裝全脂牛奶", 250)]);
       const validReconciliation = reconcileMilkServingScene({
@@ -2925,10 +2979,10 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
       });
 
       expect(() => projectLegacyMilkShadow(oversizedScene)).toThrow(
-        ServingContractError,
+        ServingContractError
       );
       expect(() =>
-        projectReconciledMilkShadow(validReconciliation, oversizedScene),
+        projectReconciledMilkShadow(validReconciliation, oversizedScene)
       ).toThrow(ServingContractError);
 
       const compared = compareMilkServingShadow({
@@ -2949,7 +3003,7 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
     it("ADV-1.15 & ADV-1.16 (ADV-02) — prevents unknown bindings from being classified or validated as semantically_equivalent and rejects malformed diagnostic serialization", () => {
       const base = projectLegacyMilkShadow(
         analysis([wholeRow("玻璃杯裝全脂牛奶", 250)]),
-        { sceneId: "adv-unknown-binding-guard" },
+        { sceneId: "adv-unknown-binding-guard" }
       );
       const unboundSide: ShadowSideProjection = {
         ...base,
@@ -2975,10 +3029,10 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
         outcome: { kind: "semantically_equivalent" as const },
       };
       expect(() =>
-        validateShadowComparisonResult(forgedEquivalentWithUnbound),
+        validateShadowComparisonResult(forgedEquivalentWithUnbound)
       ).toThrow();
       expect(() =>
-        toPublicShadowComparisonDiagnostic(forgedEquivalentWithUnbound),
+        toPublicShadowComparisonDiagnostic(forgedEquivalentWithUnbound)
       ).toThrow();
 
       // Forging a stage-input failure that leaks a non-null legacy projection is rejected
@@ -2995,10 +3049,10 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
         shadow: null,
       };
       expect(() =>
-        validateShadowComparisonResult(forgedInputFailureWithLeak),
+        validateShadowComparisonResult(forgedInputFailureWithLeak)
       ).toThrow();
       expect(() =>
-        toPublicShadowComparisonDiagnostic(forgedInputFailureWithLeak),
+        toPublicShadowComparisonDiagnostic(forgedInputFailureWithLeak)
       ).toThrow();
 
       // Forging whitespace-only sceneId is rejected
@@ -3006,7 +3060,7 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
         validateShadowComparisonResult({
           ...comparison,
           sceneId: "   ",
-        }),
+        })
       ).toThrow();
     });
 
@@ -3019,7 +3073,7 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
       });
       const genericMilk = milkRow("玻璃杯裝牛奶", 250);
       const frozenScene = deepFreeze(
-        analysis([knownRice, genericMilk], ["餐桌上有白飯與牛奶"]),
+        analysis([knownRice, genericMilk], ["餐桌上有白飯與牛奶"])
       );
       const baseReconciliation = reconcileMilkServingScene({
         sceneId: "adv-immutability-and-coverage",
@@ -3032,14 +3086,14 @@ describe("Phase 2B1 offline synthetic Shadow comparator", () => {
             targetId: baseReconciliation.supportedSlots[0]!.slotId,
             choice: "whole",
           },
-        ]),
+        ])
       );
       const frozenReconciliation = deepFreeze(
         reconcileMilkServingScene({
           sceneId: "adv-immutability-and-coverage",
           analysis: frozenScene,
           decisions: frozenDecisions,
-        }),
+        })
       );
       const frozenLegacyChoices = deepFreeze({
         [baseReconciliation.rows.find((r) => r.subject.milkCandidate)!.rowId]:

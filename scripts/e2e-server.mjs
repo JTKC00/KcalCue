@@ -56,8 +56,8 @@ try {
         "test",
         ...process.argv.slice(2),
       ],
-      { env, stdio: "inherit" },
-    ),
+      { env, stdio: "inherit" }
+    )
   );
 } finally {
   server.kill();

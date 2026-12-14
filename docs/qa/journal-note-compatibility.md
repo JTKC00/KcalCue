@@ -42,6 +42,7 @@ The journal note is not sent to the vision provider, an AI prompt, a nutrition l
 J1a is compatibility infrastructure only.
 
 It does not add:
+
 - a note textarea or other note UI;
 - History search;
 - statistics / Insights;

@@ -22,7 +22,10 @@ export class NutritionService {
 
   resolveFood(food: ResolvableFood): NutritionMatch | null {
     if (!hasKnownPortion(food)) return null;
-    if (food.nutritionMatch && !isStaleUnresolvedLowFatMilkMatch(food, food.nutritionMatch)) {
+    if (
+      food.nutritionMatch &&
+      !isStaleUnresolvedLowFatMilkMatch(food, food.nutritionMatch)
+    ) {
       return food.nutritionMatch;
     }
     return this.provider.resolve(food);
@@ -30,7 +33,7 @@ export class NutritionService {
 
   calculateMeal(foods: ResolvableFood[]): CalculatedMeal {
     const calculatedFoods = foods.map((food) =>
-      calculateFoodNutrition(food, this.resolveFood(food)),
+      calculateFoodNutrition(food, this.resolveFood(food))
     );
     return calculateMealNutrition(calculatedFoods);
   }

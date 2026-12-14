@@ -49,12 +49,12 @@ Framework-specific code只處理 routing及 UI；domain、provider contract、nu
 
 ### Automated validation — final clean run
 
-| Command | Result | Evidence |
-|---|---|---|
-| `npm run lint` | PASS | ESLint 9 + Next core-web-vitals/typescript config，exit 0，0 errors/warnings |
-| `npm run typecheck` | PASS | TypeScript 6.0.3 `tsc --noEmit`，exit 0 |
-| `npm test -- --reporter=verbose` | PASS | Vitest：4 test files，45 tests passed，0 failed |
-| `npm run build` | PASS | Next.js 16.3.0 production build compiled、TypeScript checked、4 pages generated；`/`、`/api/analyze`、`/manifest.webmanifest` 產出成功 |
+| Command                          | Result | Evidence                                                                                                                               |
+| -------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run lint`                   | PASS   | ESLint 9 + Next core-web-vitals/typescript config，exit 0，0 errors/warnings                                                           |
+| `npm run typecheck`              | PASS   | TypeScript 6.0.3 `tsc --noEmit`，exit 0                                                                                                |
+| `npm test -- --reporter=verbose` | PASS   | Vitest：4 test files，45 tests passed，0 failed                                                                                        |
+| `npm run build`                  | PASS   | Next.js 16.3.0 production build compiled、TypeScript checked、4 pages generated；`/`、`/api/analyze`、`/manifest.webmanifest` 產出成功 |
 
 Test coverage includes：
 
@@ -120,40 +120,40 @@ QA screenshots 保留於 ignored local `output/playwright/`：mobile homepage/pr
 
 ## Definition of Done
 
-| Requirement | Status | Evidence |
-|---|---|---|
-| Application 可以在本機正常啟動 | PASS | Production server Ready + real browser QA |
-| 首頁完整 | PASS | Mobile/desktop screenshots及 accessibility snapshot |
-| 支援圖片選擇／拍照入口 | PASS | camera capture input + library picker，browser exercised picker |
-| 有清晰圖片 preview flow | PASS | preview/replace/remove，mobile exercised |
-| Gemini image-analysis provider architecture 已建立 | PASS | provider interface + Gemini/Demo implementations + factory；addendum取代原 OpenAI要求 |
-| API secret 只存在 server-side | PASS | env read及Gemini SDK只在 server provider/API route dependency graph |
-| 沒有 API key 時有完整 Demo Mode | PASS | no-key production runtime + API/UI flow exercised |
-| Demo Mode 不會假裝真正分析使用者照片 | PASS | persistent banner/result note；Demo request不包含 image |
-| Food analysis 使用 structured validated data | PASS | JSON Schema + Zod second validation + tests |
-| Nutrition layer 與 AI layer 分離 | PASS | independent interfaces/services/modules |
-| Calculation engine 為 deterministic code | PASS | pure TypeScript functions + unit/integration tests |
-| kcal 使用 range 表達 | PASS | primary result及food rows均顯示 min–max |
-| Protein / Carbs / Fat 使用合理 range | PASS | calculated macro cards + tests |
-| 有 High / Medium / Low confidence | PASS | threshold mapping及HK copy |
-| 顯示 uncertainty reasons | PASS | meal/food reason list + explainability details |
-| 使用者可以修改食物 | PASS | editable labelled name fields + local lookup |
-| 使用者可以修改份量 | PASS | presets、min/max及unit controls；browser exercised |
-| 使用者可以新增／刪除 food items | PASS | browser exercised 4→5→4 items |
-| 修改後結果會即時重新計算 | PASS | browser exercised 565–765→615–895 + integration test |
-| 無法辨認食物時不會硬估 | PASS | schema invariant + unable UI/manual/replace/retry flow |
-| 有 loading / empty / error / retry states | PASS | implemented states；loading/invalid-file browser exercised |
-| UI responsive | PASS | 375/768/1440 visual QA，scrollWidth matches viewport |
-| 基本 accessibility 完成 | PASS | semantic snapshots、labels、focus、ARIA、contrast/reduced motion |
-| 圖片不會被不必要持久保存 | PASS | no storage/database/write path；object URL lifecycle |
-| 沒有 secret 被寫入 repo | PASS | secret/env scan |
-| automated tests 通過 | PASS | 45/45 |
-| typecheck 通過 | PASS | final `tsc --noEmit` exit 0 |
-| lint 通過 | PASS | final ESLint exit 0 |
-| production build 成功 | PASS | final Next production build exit 0 |
-| README.md 完成 | PASS | setup、stack、Demo、Gemini、env、testing、architecture、privacy、limitations |
-| DECISIONS.md 完成 | PASS | 11 major autonomous decisions |
-| GOAL_REPORT.md 完成 | PASS | 本報告 |
+| Requirement                                        | Status | Evidence                                                                              |
+| -------------------------------------------------- | ------ | ------------------------------------------------------------------------------------- |
+| Application 可以在本機正常啟動                     | PASS   | Production server Ready + real browser QA                                             |
+| 首頁完整                                           | PASS   | Mobile/desktop screenshots及 accessibility snapshot                                   |
+| 支援圖片選擇／拍照入口                             | PASS   | camera capture input + library picker，browser exercised picker                       |
+| 有清晰圖片 preview flow                            | PASS   | preview/replace/remove，mobile exercised                                              |
+| Gemini image-analysis provider architecture 已建立 | PASS   | provider interface + Gemini/Demo implementations + factory；addendum取代原 OpenAI要求 |
+| API secret 只存在 server-side                      | PASS   | env read及Gemini SDK只在 server provider/API route dependency graph                   |
+| 沒有 API key 時有完整 Demo Mode                    | PASS   | no-key production runtime + API/UI flow exercised                                     |
+| Demo Mode 不會假裝真正分析使用者照片               | PASS   | persistent banner/result note；Demo request不包含 image                               |
+| Food analysis 使用 structured validated data       | PASS   | JSON Schema + Zod second validation + tests                                           |
+| Nutrition layer 與 AI layer 分離                   | PASS   | independent interfaces/services/modules                                               |
+| Calculation engine 為 deterministic code           | PASS   | pure TypeScript functions + unit/integration tests                                    |
+| kcal 使用 range 表達                               | PASS   | primary result及food rows均顯示 min–max                                               |
+| Protein / Carbs / Fat 使用合理 range               | PASS   | calculated macro cards + tests                                                        |
+| 有 High / Medium / Low confidence                  | PASS   | threshold mapping及HK copy                                                            |
+| 顯示 uncertainty reasons                           | PASS   | meal/food reason list + explainability details                                        |
+| 使用者可以修改食物                                 | PASS   | editable labelled name fields + local lookup                                          |
+| 使用者可以修改份量                                 | PASS   | presets、min/max及unit controls；browser exercised                                    |
+| 使用者可以新增／刪除 food items                    | PASS   | browser exercised 4→5→4 items                                                         |
+| 修改後結果會即時重新計算                           | PASS   | browser exercised 565–765→615–895 + integration test                                  |
+| 無法辨認食物時不會硬估                             | PASS   | schema invariant + unable UI/manual/replace/retry flow                                |
+| 有 loading / empty / error / retry states          | PASS   | implemented states；loading/invalid-file browser exercised                            |
+| UI responsive                                      | PASS   | 375/768/1440 visual QA，scrollWidth matches viewport                                  |
+| 基本 accessibility 完成                            | PASS   | semantic snapshots、labels、focus、ARIA、contrast/reduced motion                      |
+| 圖片不會被不必要持久保存                           | PASS   | no storage/database/write path；object URL lifecycle                                  |
+| 沒有 secret 被寫入 repo                            | PASS   | secret/env scan                                                                       |
+| automated tests 通過                               | PASS   | 45/45                                                                                 |
+| typecheck 通過                                     | PASS   | final `tsc --noEmit` exit 0                                                           |
+| lint 通過                                          | PASS   | final ESLint exit 0                                                                   |
+| production build 成功                              | PASS   | final Next production build exit 0                                                    |
+| README.md 完成                                     | PASS   | setup、stack、Demo、Gemini、env、testing、architecture、privacy、limitations          |
+| DECISIONS.md 完成                                  | PASS   | 11 major autonomous decisions                                                         |
+| GOAL_REPORT.md 完成                                | PASS   | 本報告                                                                                |
 
 結論：Definition of Done 全部 PASS。
 

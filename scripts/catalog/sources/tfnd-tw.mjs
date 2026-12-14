@@ -18,18 +18,34 @@ const ATTRIBUTION =
 // Common Taiwan -> Hong Kong vocabulary equivalents scoped by category so cross-food
 // regional nicknames (e.g. 小黃魚's nickname "小黃瓜") never pollute unrelated food categories.
 const TW_TO_HK_TERMS = [
-  { tw: "馬鈴薯", hk: "薯仔", categories: ["澱粉類", "蔬菜類", "加工調理食品及其他類", "糕餅點心類"] },
+  {
+    tw: "馬鈴薯",
+    hk: "薯仔",
+    categories: ["澱粉類", "蔬菜類", "加工調理食品及其他類", "糕餅點心類"],
+  },
   { tw: "高麗菜", hk: "椰菜", categories: ["蔬菜類", "加工調理食品及其他類"] },
   { tw: "甘藍", hk: "椰菜", categories: ["蔬菜類"] },
-  { tw: "地瓜", hk: "蕃薯", categories: ["澱粉類", "蔬菜類", "糕餅點心類", "加工調理食品及其他類"] },
-  { tw: "番薯", hk: "蕃薯", categories: ["澱粉類", "蔬菜類", "糕餅點心類", "加工調理食品及其他類"] },
+  {
+    tw: "地瓜",
+    hk: "蕃薯",
+    categories: ["澱粉類", "蔬菜類", "糕餅點心類", "加工調理食品及其他類"],
+  },
+  {
+    tw: "番薯",
+    hk: "蕃薯",
+    categories: ["澱粉類", "蔬菜類", "糕餅點心類", "加工調理食品及其他類"],
+  },
   { tw: "起司", hk: "芝士" },
   { tw: "乳酪絲", hk: "芝士絲", categories: ["乳品類"] },
   { tw: "綠花椰菜", hk: "西蘭花", categories: ["蔬菜類"] },
   { tw: "青花菜", hk: "西蘭花", categories: ["蔬菜類"] },
   { tw: "白花椰菜", hk: "椰菜花", categories: ["蔬菜類"] },
   { tw: "花椰菜", hk: "椰菜花", categories: ["蔬菜類"] },
-  { tw: "鳳梨", hk: "菠蘿", categories: ["水果類", "飲料類", "糕餅點心類", "加工調理食品及其他類"] },
+  {
+    tw: "鳳梨",
+    hk: "菠蘿",
+    categories: ["水果類", "飲料類", "糕餅點心類", "加工調理食品及其他類"],
+  },
   { tw: "酪梨", hk: "牛油果", categories: ["水果類", "油脂類", "飲料類"] },
   { tw: "小黃瓜", hk: "青瓜", categories: ["蔬菜類"] },
   { tw: "花胡瓜", hk: "青瓜", categories: ["蔬菜類"] },
@@ -52,8 +68,24 @@ const TW_TO_HK_TERMS = [
 
 // Overly broad TFND common names that often appear on flavored or specific samples (e.g. 低脂調味乳(木瓜) -> 牛奶).
 const OVERBROAD_COMMON_NAMES = new Set([
-  "牛乳", "牛奶", "鮮奶", "鮮乳", "奶", "大豆", "黃豆",
-  "雞蛋", "蛋", "豬肉", "牛肉", "雞肉", "魚", "米", "麵", "麵包", "茶", "果汁",
+  "牛乳",
+  "牛奶",
+  "鮮奶",
+  "鮮乳",
+  "奶",
+  "大豆",
+  "黃豆",
+  "雞蛋",
+  "蛋",
+  "豬肉",
+  "牛肉",
+  "雞肉",
+  "魚",
+  "米",
+  "麵",
+  "麵包",
+  "茶",
+  "果汁",
 ]);
 
 // Cross-category homonym common names (e.g. 小黃魚 has regional nickname 小黃瓜 in TFND).
@@ -89,10 +121,14 @@ function parseTfndNumber(raw) {
 }
 
 function parseUnitWeight(raw) {
-  const match = String(raw ?? "").trim().match(/^(\d+(?:\.\d+)?)\s*(?:克|g)?$/i);
+  const match = String(raw ?? "")
+    .trim()
+    .match(/^(\d+(?:\.\d+)?)\s*(?:克|g)?$/i);
   if (!match) return null;
   const weight = Number(match[1]);
-  return Number.isFinite(weight) && weight >= 5 && weight <= 600 ? Math.round(weight) : null;
+  return Number.isFinite(weight) && weight >= 5 && weight <= 600
+    ? Math.round(weight)
+    : null;
 }
 
 const DRY_OR_CONCENTRATE_RE =
@@ -110,57 +146,143 @@ function inferTfndMeta(categoryName, sampleName, desc, kcal) {
   if (/煮|川燙|水煮|滷|燉/.test(combined)) preparations.push("boiled");
   if (/熟|調理|即食|罐頭/.test(combined)) preparations.push("cooked");
   if (preparations.length === 0) {
-    if (categoryName === "水果類" || categoryName === "乳品類" || categoryName === "飲料類") {
+    if (
+      categoryName === "水果類" ||
+      categoryName === "乳品類" ||
+      categoryName === "飲料類"
+    ) {
       preparations.push("raw", "unknown");
-    } else if (categoryName === "糕餅點心類" || categoryName === "加工調理食品及其他類") {
+    } else if (
+      categoryName === "糕餅點心類" ||
+      categoryName === "加工調理食品及其他類"
+    ) {
       preparations.push("cooked", "unknown");
     } else {
       preparations.push("raw", "cooked", "unknown");
     }
   }
 
-  const countable = categoryName === "水果類" || categoryName === "蛋類" || categoryName === "糕餅點心類";
-  const isDryOrConcentrate = DRY_OR_CONCENTRATE_RE.test(sampleName) || kcal > 150;
+  const countable =
+    categoryName === "水果類" ||
+    categoryName === "蛋類" ||
+    categoryName === "糕餅點心類";
+  const isDryOrConcentrate =
+    DRY_OR_CONCENTRATE_RE.test(sampleName) || kcal > 150;
   const liquid =
     !isDryOrConcentrate &&
-    (categoryName === "飲料類" || (categoryName === "乳品類" && /奶|乳|飲|優酪乳/.test(sampleName)));
+    (categoryName === "飲料類" ||
+      (categoryName === "乳品類" && /奶|乳|飲|優酪乳/.test(sampleName)));
 
   switch (categoryName) {
     case "穀物類":
     case "澱粉類":
-      return { category: /麵|粉/.test(sampleName) ? "noodles" : /飯|米/.test(sampleName) ? "rice" : "bread", preparations, composite: false, countable, liquid };
+      return {
+        category: /麵|粉/.test(sampleName)
+          ? "noodles"
+          : /飯|米/.test(sampleName)
+            ? "rice"
+            : "bread",
+        preparations,
+        composite: false,
+        countable,
+        liquid,
+      };
     case "蔬菜類":
     case "菇類":
     case "藻類":
-      return { category: "vegetable", preparations, composite: false, countable, liquid };
+      return {
+        category: "vegetable",
+        preparations,
+        composite: false,
+        countable,
+        liquid,
+      };
     case "水果類":
-      return { category: "fruit", preparations, composite: false, countable, liquid };
+      return {
+        category: "fruit",
+        preparations,
+        composite: false,
+        countable,
+        liquid,
+      };
     case "魚貝類":
-      return { category: "seafood", preparations, composite: false, countable, liquid };
+      return {
+        category: "seafood",
+        preparations,
+        composite: false,
+        countable,
+        liquid,
+      };
     case "肉類":
       return {
-        category: /牛/.test(sampleName) ? "beef" : /雞|鴨|鵝|火雞/.test(sampleName) ? "poultry" : "pork",
+        category: /牛/.test(sampleName)
+          ? "beef"
+          : /雞|鴨|鵝|火雞/.test(sampleName)
+            ? "poultry"
+            : "pork",
         preparations,
         composite: false,
         countable,
         liquid,
       };
     case "蛋類":
-      return { category: "egg", preparations, composite: false, countable, liquid };
+      return {
+        category: "egg",
+        preparations,
+        composite: false,
+        countable,
+        liquid,
+      };
     case "豆類":
-      return { category: "tofu", preparations, composite: false, countable, liquid };
+      return {
+        category: "tofu",
+        preparations,
+        composite: false,
+        countable,
+        liquid,
+      };
     case "乳品類":
-      return { category: "dairy", preparations, composite: false, countable, liquid };
+      return {
+        category: "dairy",
+        preparations,
+        composite: false,
+        countable,
+        liquid,
+      };
     case "油脂類":
     case "調味料及香辛料類":
-      return { category: "sauce", preparations: ["sauced", "raw", "unknown"], composite: false, countable: false, liquid: false };
+      return {
+        category: "sauce",
+        preparations: ["sauced", "raw", "unknown"],
+        composite: false,
+        countable: false,
+        liquid: false,
+      };
     case "糕餅點心類":
     case "加工調理食品及其他類":
-      return { category: "mixed", preparations, composite: true, countable, liquid };
+      return {
+        category: "mixed",
+        preparations,
+        composite: true,
+        countable,
+        liquid,
+      };
     case "飲料類":
-      return { category: "mixed", preparations, composite: true, countable: false, liquid };
+      return {
+        category: "mixed",
+        preparations,
+        composite: true,
+        countable: false,
+        liquid,
+      };
     default:
-      return { category: "unknown", preparations, composite: false, countable, liquid };
+      return {
+        category: "unknown",
+        preparations,
+        composite: false,
+        countable,
+        liquid,
+      };
   }
 }
 
@@ -179,7 +301,12 @@ export async function fetchTfndTwSource(retrievedAt) {
   const jsonFile = [...zip.keys()].find((name) => name.endsWith(".json"));
   if (!jsonFile) throw new Error("TFND ZIP missing JSON file");
 
-  const rawRows = JSON.parse(zip.get(jsonFile).toString("utf8").replace(/^\uFEFF/, ""));
+  const rawRows = JSON.parse(
+    zip
+      .get(jsonFile)
+      .toString("utf8")
+      .replace(/^\uFEFF/, "")
+  );
   const grouped = new Map();
 
   for (const raw of rawRows) {
@@ -233,27 +360,30 @@ export async function fetchTfndTwSource(retrievedAt) {
       continue;
     }
 
-    const { category, preparations, composite, countable, liquid } = inferTfndMeta(
-      item.categoryName,
-      item.sampleName,
-      item.description,
-      kcal,
-    );
+    const { category, preparations, composite, countable, liquid } =
+      inferTfndMeta(item.categoryName, item.sampleName, item.description, kcal);
 
-    const cleanedSampleName = stripSamplingTag(item.sampleName) || item.sampleName;
+    const cleanedSampleName =
+      stripSamplingTag(item.sampleName) || item.sampleName;
     const commonParts = item.commonNames
       ? item.commonNames
-        .split(/[,，、;；]/)
-        .map((s) => s.trim())
-        .filter((s) => {
-          if (s.length < 2 || s.length > 40 || OVERBROAD_COMMON_NAMES.has(s)) return false;
-          const allowedCats = CATEGORY_RESTRICTED_COMMON_NAMES.get(s);
-          if (allowedCats && !allowedCats.has(item.categoryName)) return false;
-          return true;
-        })
+          .split(/[,，、;；]/)
+          .map((s) => s.trim())
+          .filter((s) => {
+            if (s.length < 2 || s.length > 40 || OVERBROAD_COMMON_NAMES.has(s))
+              return false;
+            const allowedCats = CATEGORY_RESTRICTED_COMMON_NAMES.get(s);
+            if (allowedCats && !allowedCats.has(item.categoryName))
+              return false;
+            return true;
+          })
       : [];
     const englishParts = item.englishNames
-      ? item.englishNames.split(/[;；]/).map((s) => s.trim()).filter((s) => s.length >= 3 && s.length <= 60).slice(0, 3)
+      ? item.englishNames
+          .split(/[;；]/)
+          .map((s) => s.trim())
+          .filter((s) => s.length >= 3 && s.length <= 60)
+          .slice(0, 3)
       : [];
 
     const hkExpanded = [
@@ -262,13 +392,16 @@ export async function fetchTfndTwSource(retrievedAt) {
       ...commonParts.flatMap((part) => expandHkTerms(part, item.categoryName)),
     ];
 
-    const aliases = uniqueStrings([
-      item.sampleName,
-      cleanedSampleName,
-      ...hkExpanded,
-      ...commonParts.slice(0, 6),
-      ...englishParts,
-    ], 14);
+    const aliases = uniqueStrings(
+      [
+        item.sampleName,
+        cleanedSampleName,
+        ...hkExpanded,
+        ...commonParts.slice(0, 6),
+        ...englishParts,
+      ],
+      14
+    );
 
     const id = `${SOURCE_KEY}-${item.id}`;
     const gramsPerUnit = liquid ? { g: 1, ml: 1 } : { g: 1 };

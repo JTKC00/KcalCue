@@ -24,24 +24,30 @@ let imagePreparationTail: Promise<void> = Promise.resolve();
 
 async function waitForPreparationTurn(
   previous: Promise<void>,
-  signal?: AbortSignal,
+  signal?: AbortSignal
 ): Promise<void> {
-  if (signal?.aborted) throw new DOMException("Image preparation cancelled.", "AbortError");
+  if (signal?.aborted)
+    throw new DOMException("Image preparation cancelled.", "AbortError");
 
   let timer: ReturnType<typeof setTimeout> | null = null;
-  const onAbort = () => rejectWait(new DOMException("Image preparation cancelled.", "AbortError"));
+  const onAbort = () =>
+    rejectWait(new DOMException("Image preparation cancelled.", "AbortError"));
   let rejectWait!: (error: DOMException) => void;
   const interrupted = new Promise<never>((_, reject) => {
     rejectWait = reject;
     timer = setTimeout(
-      () => reject(new DOMException("Image preparation queue timed out.", "TimeoutError")),
-      PREPARE_QUEUE_WAIT_MS,
+      () =>
+        reject(
+          new DOMException("Image preparation queue timed out.", "TimeoutError")
+        ),
+      PREPARE_QUEUE_WAIT_MS
     );
     signal?.addEventListener("abort", onAbort, { once: true });
   });
   try {
     await Promise.race([previous, interrupted]);
-    if (signal?.aborted) throw new DOMException("Image preparation cancelled.", "AbortError");
+    if (signal?.aborted)
+      throw new DOMException("Image preparation cancelled.", "AbortError");
   } finally {
     if (timer !== null) clearTimeout(timer);
     signal?.removeEventListener("abort", onAbort);
@@ -50,11 +56,13 @@ async function waitForPreparationTurn(
 
 export async function prepareImageOneAtATime(
   image: FoodImageInput,
-  signal?: AbortSignal,
+  signal?: AbortSignal
 ): Promise<OpenAIImageInput> {
   const previous = imagePreparationTail;
   let release!: () => void;
-  imagePreparationTail = new Promise<void>((resolve) => { release = resolve; });
+  imagePreparationTail = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   try {
     await waitForPreparationTurn(previous, signal);
     signal?.throwIfAborted();
@@ -66,22 +74,30 @@ export async function prepareImageOneAtATime(
   }
 }
 
-async function prepareFoodVisionImage(image: FoodImageInput): Promise<OpenAIImageInput> {
+async function prepareFoodVisionImage(
+  image: FoodImageInput
+): Promise<OpenAIImageInput> {
   const mimeType = image.mimeType;
   try {
     const input = sharp(Buffer.from(image.data, "base64"), {
-      limitInputPixels: mimeType === "image/heic" || mimeType === "image/heif"
-        ? MAX_HEIC_INPUT_PIXELS
-        : MAX_RASTER_INPUT_PIXELS,
+      limitInputPixels:
+        mimeType === "image/heic" || mimeType === "image/heif"
+          ? MAX_HEIC_INPUT_PIXELS
+          : MAX_RASTER_INPUT_PIXELS,
     }).timeout({ seconds: PREPARE_TIMEOUT_SECONDS });
     if (mimeType !== "image/heic" && mimeType !== "image/heif") {
       const metadata = await input.metadata();
-      const expectedFormat = mimeType === "image/jpeg" ? "jpeg" : mimeType.slice(6);
+      const expectedFormat =
+        mimeType === "image/jpeg" ? "jpeg" : mimeType.slice(6);
       if (metadata.format !== expectedFormat) {
         throw new Error("Image format does not match its MIME type");
       }
-      if (!metadata.width || !metadata.height ||
-        metadata.width > MAX_RASTER_EDGE || metadata.height > MAX_RASTER_EDGE) {
+      if (
+        !metadata.width ||
+        !metadata.height ||
+        metadata.width > MAX_RASTER_EDGE ||
+        metadata.height > MAX_RASTER_EDGE
+      ) {
         throw new Error("Image dimensions exceed the supported limit");
       }
       const pixels = metadata.width * metadata.height;
@@ -107,17 +123,13 @@ async function prepareFoodVisionImage(image: FoodImageInput): Promise<OpenAIImag
       return { data: jpeg.toString("base64"), mimeType: "image/jpeg" };
     }
 
-    const jpeg = await input
-      .rotate()
-      .jpeg()
-      .toBuffer();
+    const jpeg = await input.rotate().jpeg().toBuffer();
     return { data: jpeg.toString("base64"), mimeType: "image/jpeg" };
   } catch (error) {
     throw new FoodVisionError(
       "image_rejected",
       "The image could not be decoded.",
-      { cause: error },
+      { cause: error }
     );
   }
 }
-

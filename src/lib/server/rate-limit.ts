@@ -58,7 +58,9 @@ function resolveTrustedProxyHops(options?: ClientIpTrustOptions): number {
     return 0;
   }
   const hops = options.trustedProxyHops;
-  return Number.isSafeInteger(hops) && hops >= 1 && hops <= MAX_TRUSTED_PROXY_HOPS
+  return Number.isSafeInteger(hops) &&
+    hops >= 1 &&
+    hops <= MAX_TRUSTED_PROXY_HOPS
     ? hops
     : 0;
 }
@@ -102,7 +104,7 @@ function normalizeIpAddress(raw: string): string | null {
 
 export function clientIpFromHeaders(
   headers: Headers,
-  options?: ClientIpTrustOptions,
+  options?: ClientIpTrustOptions
 ): string {
   const trustedProxyHops = resolveTrustedProxyHops(options);
   if (trustedProxyHops < 1) return "unknown";
@@ -134,17 +136,19 @@ export function clientIpFromHeaders(
 
 export function consumeRateLimit(
   key: string,
-  config: RateLimitConfig,
+  config: RateLimitConfig
 ): { allowed: boolean; remaining: number } {
   const now = Date.now();
   prune(now);
 
   const refillPerMs = config.limit / config.windowMs;
   const existing = store.get(key);
-  const elapsed = existing ? Math.max(0, now - existing.updatedAt) : config.windowMs;
+  const elapsed = existing
+    ? Math.max(0, now - existing.updatedAt)
+    : config.windowMs;
   const tokens = Math.min(
     config.limit,
-    (existing?.tokens ?? config.limit) + elapsed * refillPerMs,
+    (existing?.tokens ?? config.limit) + elapsed * refillPerMs
   );
 
   if (tokens < 1) {

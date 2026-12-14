@@ -2,12 +2,17 @@
 
 import { useMemo } from "react";
 import { confidenceCopy, copy } from "@/content/zh-HK";
+import { collectActiveUncertaintyReasons } from "@/lib/domain/confidence";
 import {
-  collectActiveUncertaintyReasons,
-} from "@/lib/domain/confidence";
-import { mealReferenceEligibility, mealShowsTotal } from "@/lib/nutrition/calculation";
+  mealReferenceEligibility,
+  mealShowsTotal,
+} from "@/lib/nutrition/calculation";
 import type { NutritionConfidence } from "@/lib/nutrition/types";
-import type { FoodAnalysis, ObservedFood, PortionUnit } from "@/lib/domain/food-analysis";
+import type {
+  FoodAnalysis,
+  ObservedFood,
+  PortionUnit,
+} from "@/lib/domain/food-analysis";
 import {
   classifyPortionUnits,
   createEditableFoodItems,
@@ -16,7 +21,10 @@ import {
   type PortionPreset,
   type UnitPortionMemory,
 } from "@/lib/domain/editable-meal";
-import { mealPlantMilkContext, normalizeFoodName } from "@/lib/nutrition/canonical";
+import {
+  mealPlantMilkContext,
+  normalizeFoodName,
+} from "@/lib/nutrition/canonical";
 import {
   displayMealCalories,
   roundRange,
@@ -25,8 +33,18 @@ import {
 import { RANGE_RATIO_FOLLOW_UP } from "@/lib/nutrition/recipe-calculator";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
 import { NutritionService } from "@/lib/nutrition/service";
-import { AlertIcon, CheckIcon, PlusIcon, RefreshIcon, ShieldIcon } from "./icons";
-import { FoodEditor, type PortionPreviewUpdate, type RecognitionBadge } from "./food-editor";
+import {
+  AlertIcon,
+  CheckIcon,
+  PlusIcon,
+  RefreshIcon,
+  ShieldIcon,
+} from "./icons";
+import {
+  FoodEditor,
+  type PortionPreviewUpdate,
+  type RecognitionBadge,
+} from "./food-editor";
 import type { PhotoMilkChoiceId } from "@/lib/nutrition/photo-milk";
 import { ImagePreviewFallback } from "./image-preview-fallback";
 import { RangeRail } from "./range-rail";
@@ -48,13 +66,13 @@ interface ResultViewProps {
     id: string,
     field: "portionMin" | "portionMax",
     preview: PortionPreviewUpdate | null,
-    peerAnchor?: number | null,
+    peerAnchor?: number | null
   ) => void;
   onPortionChange: (
     id: string,
     field: "portionMin" | "portionMax",
     value: number | null,
-    peerAnchor?: number | null,
+    peerAnchor?: number | null
   ) => void;
   onUnitChange: (id: string, unit: PortionUnit) => void;
   onPreset: (id: string, preset: PortionPreset) => void;
@@ -72,15 +90,18 @@ interface FoodRecognition extends RecognitionBadge {
 function foodRecognition(
   item: EditableFoodItem,
   originalFood: ObservedFood | undefined,
-  mode: ResultViewProps["mode"],
+  mode: ResultViewProps["mode"]
 ): FoodRecognition {
-  if (mode === "manual" || item.id.startsWith("manual-")) return { label: "手動輸入" };
+  if (mode === "manual" || item.id.startsWith("manual-"))
+    return { label: "手動輸入" };
   if (mode === "demo") return { label: "示範資料" };
   if (!originalFood) return { label: "未有 AI 辨認資料" };
   if (
-    normalizeFoodName(item.displayName) !== normalizeFoodName(originalFood.displayName) ||
+    normalizeFoodName(item.displayName) !==
+      normalizeFoodName(originalFood.displayName) ||
     item.identityLevel !== originalFood.identityLevel
-  ) return { label: "已手動修正" };
+  )
+    return { label: "已手動修正" };
 
   // The model's self-reported score has not been calibrated against real photos.
   // Keep it in the original analysis, but do not present it as accuracy proof.
@@ -93,7 +114,7 @@ function displayRange(range: NutrientRange, increment = 1): string {
 }
 
 function weakestNutritionConfidence(
-  meal: ReturnType<NutritionService["calculateMeal"]>,
+  meal: ReturnType<NutritionService["calculateMeal"]>
 ): NutritionConfidence | "none" {
   const included = meal.foods
     .map((item) => item.match)
@@ -105,22 +126,26 @@ function weakestNutritionConfidence(
 }
 
 function nutritionSources(
-  meal: ReturnType<NutritionService["calculateMeal"]>,
+  meal: ReturnType<NutritionService["calculateMeal"]>
 ): { name: string; sourceName: string }[] {
   return meal.foods.flatMap((item) => {
-    if (!item.match?.includedInTotal || !item.profile?.source.sourceName) return [];
+    if (!item.match?.includedInTotal || !item.profile?.source.sourceName)
+      return [];
     const name = item.food.displayName.trim() || copy.emptyName;
     return [{ name, sourceName: item.profile.source.sourceName }];
   });
 }
 
 function excludedNutritionReasons(
-  meal: ReturnType<NutritionService["calculateMeal"]>,
+  meal: ReturnType<NutritionService["calculateMeal"]>
 ): { name: string; reason: string }[] {
   return meal.foods.flatMap((item) => {
     if (item.includedInTotal) return [];
     const name = item.food.displayName.trim() || copy.emptyName;
-    const reason = (item.unavailableReason ?? "暫未計入總數。").replace(/[。.]$/, "");
+    const reason = (item.unavailableReason ?? "暫未計入總數。").replace(
+      /[。.]$/,
+      ""
+    );
     return [{ name, reason }];
   });
 }
@@ -149,25 +174,45 @@ export function ResultView({
 }: ResultViewProps) {
   const provider = useMemo(() => new LocalNutritionProvider(), []);
   const service = useMemo(() => new NutritionService(provider), [provider]);
-  const mealContext = useMemo(() => mealPlantMilkContext({ analysis }), [analysis]);
+  const mealContext = useMemo(
+    () => mealPlantMilkContext({ analysis }),
+    [analysis]
+  );
   const meal = useMemo(() => service.calculateMeal(items), [items, service]);
   const originalFoods = useMemo(
-    () => new Map(createEditableFoodItems(analysis?.foods ?? []).map(food => [food.id, food])),
-    [analysis],
+    () =>
+      new Map(
+        createEditableFoodItems(analysis?.foods ?? []).map((food) => [
+          food.id,
+          food,
+        ])
+      ),
+    [analysis]
   );
-  const recognitionSources = items.map(item => foodRecognition(item, originalFoods.get(item.id), mode));
-  const aiFoods = recognitionSources.flatMap(source => source.originalFood ? [source.originalFood] : []);
-  const recognitionLabel = aiFoods.length === 0 ? "食物來源" : copy.recognitionLabel;
-  const recognitionSummary = aiFoods.length > 0
-    ? `請逐項核對${aiFoods.length < items.length ? `（${aiFoods.length} / ${items.length} 項為 AI 建議）` : ""}`
-    : [...new Set(recognitionSources.map(source => source.label))].join("／") || "未有 AI 辨認資料";
+  const recognitionSources = items.map((item) =>
+    foodRecognition(item, originalFoods.get(item.id), mode)
+  );
+  const aiFoods = recognitionSources.flatMap((source) =>
+    source.originalFood ? [source.originalFood] : []
+  );
+  const recognitionLabel =
+    aiFoods.length === 0 ? "食物來源" : copy.recognitionLabel;
+  const recognitionSummary =
+    aiFoods.length > 0
+      ? `請逐項核對${aiFoods.length < items.length ? `（${aiFoods.length} / ${items.length} 項為 AI 建議）` : ""}`
+      : [...new Set(recognitionSources.map((source) => source.label))].join(
+          "／"
+        ) || "未有 AI 辨認資料";
   const nutritionConfidence = weakestNutritionConfidence(meal);
-  const pendingDuplicateCount = items.filter(item => item.suspectedDuplicateMilk === true).length;
+  const pendingDuplicateCount = items.filter(
+    (item) => item.suspectedDuplicateMilk === true
+  ).length;
   const showTotal = mealShowsTotal(mealReferenceEligibility(meal));
   const calories = displayMealCalories(meal);
   const finalCalories = mealCalories({ items, mode, calorieCorrection });
-  const manualCalories = finalCalories.source === "user" ? finalCalories.range : null;
-  const midpoint = Math.round(((calories.min + calories.max) / 2) / 5) * 5;
+  const manualCalories =
+    finalCalories.source === "user" ? finalCalories.range : null;
+  const midpoint = Math.round((calories.min + calories.max) / 2 / 5) * 5;
   const matchedSources = nutritionSources(meal);
   const excludedReasons = excludedNutritionReasons(meal);
   const wideMealRange =
@@ -190,13 +235,20 @@ export function ResultView({
     >
       <section className="result-hero" aria-labelledby="result-title">
         <div className="result-hero-copy">
-          <p className="board-label">{manualCalories ? "本餐卡路里" : copy.resultEyebrow}</p>
+          <p className="board-label">
+            {manualCalories ? "本餐卡路里" : copy.resultEyebrow}
+          </p>
           {manualCalories ? (
-            <TitleHeading id="result-title">手動記錄：<span>{manualCalories.min}</span> kcal</TitleHeading>
+            <TitleHeading id="result-title">
+              手動記錄：<span>{manualCalories.min}</span> kcal
+            </TitleHeading>
           ) : showTotal && !finalCalories.invalidCorrection ? (
             <TitleHeading id="result-title">
               {pendingDuplicateCount > 0 ? "已確認項目合計：約 " : "約 "}
-              <span>{calories.min}–{calories.max}</span> kcal
+              <span>
+                {calories.min}–{calories.max}
+              </span>{" "}
+              kcal
             </TitleHeading>
           ) : (
             <TitleHeading id="result-title" className="no-total">
@@ -204,22 +256,41 @@ export function ResultView({
             </TitleHeading>
           )}
           <RangeRail
-            range={manualCalories ?? (showTotal && !finalCalories.invalidCorrection ? calories : null)}
+            range={
+              manualCalories ??
+              (showTotal && !finalCalories.invalidCorrection ? calories : null)
+            }
           />
           {manualCalories ? (
-            <p className="midpoint">{showTotal ? `參考估算：約 ${calories.min}–${calories.max} kcal` : "營養參考不足；手動卡路里不代表營養素已確認。"}</p>
+            <p className="midpoint">
+              {showTotal
+                ? `參考估算：約 ${calories.min}–${calories.max} kcal`
+                : "營養參考不足；手動卡路里不代表營養素已確認。"}
+            </p>
           ) : finalCalories.invalidCorrection ? (
-            <p className="midpoint" role="alert">已存的手動卡路里無效，請重新填寫或恢復參考估算。</p>
+            <p className="midpoint" role="alert">
+              已存的手動卡路里無效，請重新填寫或恢復參考估算。
+            </p>
           ) : showTotal ? (
             wideMealRange ? (
-              <p className="midpoint">估算範圍較闊（上限超過下限 2.5 倍），建議先修正份量或配料，不另列中間值。</p>
+              <p className="midpoint">
+                估算範圍較闊（上限超過下限 2.5
+                倍），建議先修正份量或配料，不另列中間值。
+              </p>
             ) : (
-              <p className="midpoint">{pendingDuplicateCount > 0 ? "已確認部分中間估算" : "中間估算"}：約 {midpoint} kcal</p>
+              <p className="midpoint">
+                {pendingDuplicateCount > 0 ? "已確認部分中間估算" : "中間估算"}
+                ：約 {midpoint} kcal
+              </p>
             )
           ) : null}
         </div>
         {showTotal ? (
-          <section className="macro-grid" aria-label="主要營養素估算範圍" aria-live="polite">
+          <section
+            className="macro-grid"
+            aria-label="主要營養素估算範圍"
+            aria-live="polite"
+          >
             <div className="macro-card macro-protein">
               <span>Protein</span>
               <strong>{displayRange(meal.totals.protein)}g</strong>
@@ -250,8 +321,9 @@ export function ResultView({
         <div className="result-main-column">
           {pendingDuplicateCount > 0 ? (
             <p className="coverage-notice" role="status">
-              <AlertIcon />
-              有 {pendingDuplicateCount} 項飲品可能重複，尚待你確認。現時 kcal 及營養素只計已確認項目，並非整餐完整總量。
+              <AlertIcon />有 {pendingDuplicateCount}{" "}
+              項飲品可能重複，尚待你確認。現時 kcal
+              及營養素只計已確認項目，並非整餐完整總量。
             </p>
           ) : null}
           {nutritionPending ? (
@@ -288,13 +360,15 @@ export function ResultView({
           {meal.coverage === "partial" ? (
             <p className="coverage-notice" role="status">
               <AlertIcon />
-              {copy.partialNutrition} 營養參考只包括 {meal.includedCount} / {meal.totalCount} 項有可靠營養資料的食物。
+              {copy.partialNutrition} 營養參考只包括 {meal.includedCount} /{" "}
+              {meal.totalCount} 項有可靠營養資料的食物。
             </p>
           ) : null}
           {meal.coverage === "insufficient" ? (
             <p className="coverage-notice" role="status">
               <AlertIcon />
-              {copy.insufficientNutrition} 目前有 {meal.includedCount} / {meal.totalCount} 項可配對。
+              {copy.insufficientNutrition} 目前有 {meal.includedCount} /{" "}
+              {meal.totalCount} 項可配對。
             </p>
           ) : null}
           {meal.coverage === "none" ? (
@@ -304,7 +378,10 @@ export function ResultView({
             </p>
           ) : null}
 
-          <section className="breakdown-section" aria-labelledby="breakdown-title">
+          <section
+            className="breakdown-section"
+            aria-labelledby="breakdown-title"
+          >
             <div className="section-heading-row">
               <div>
                 <h2 id="breakdown-title">{copy.foodBreakdown}</h2>
@@ -324,16 +401,24 @@ export function ResultView({
               {items.map((item, index) => {
                 const unitMemory = unitPortionMemory?.[item.id];
                 const originalItem = originalFoods.get(item.id) ?? null;
-                const { profile: unitProfile } = resolveTrustedUnitProfile(item, {
-                  provider,
-                  mealContext,
-                  memory: unitMemory,
-                  existingMatch: meal.foods[index]?.match ?? item.nutritionMatch,
-                });
-                const unitClassification = classifyPortionUnits(item, unitProfile, {
-                  memory: unitMemory,
-                  originalItem,
-                });
+                const { profile: unitProfile } = resolveTrustedUnitProfile(
+                  item,
+                  {
+                    provider,
+                    mealContext,
+                    memory: unitMemory,
+                    existingMatch:
+                      meal.foods[index]?.match ?? item.nutritionMatch,
+                  }
+                );
+                const unitClassification = classifyPortionUnits(
+                  item,
+                  unitProfile,
+                  {
+                    memory: unitMemory,
+                    originalItem,
+                  }
+                );
                 return (
                   <FoodEditor
                     key={item.id}
@@ -348,7 +433,12 @@ export function ResultView({
                     onPortionPreview={
                       onPortionPreview
                         ? (field, preview, peerAnchor) =>
-                            onPortionPreview(item.id, field, preview, peerAnchor)
+                            onPortionPreview(
+                              item.id,
+                              field,
+                              preview,
+                              peerAnchor
+                            )
                         : undefined
                     }
                     onPortionChange={(field, value, peerAnchor) =>
@@ -358,19 +448,28 @@ export function ResultView({
                     onPreset={(preset) => onPreset(item.id, preset)}
                     onDelete={() => onDelete(item.id)}
                     onMilkChoice={(choice) => onMilkChoice?.(item.id, choice)}
-                    onConfirmSeparateMilk={() => onConfirmSeparateMilk?.(item.id)}
+                    onConfirmSeparateMilk={() =>
+                      onConfirmSeparateMilk?.(item.id)
+                    }
                   />
                 );
               })}
             </div>
 
-            <button className="button add-food-button" type="button" onClick={onAdd}>
+            <button
+              className="button add-food-button"
+              type="button"
+              onClick={onAdd}
+            >
               <PlusIcon />
               {copy.addFood}
             </button>
           </section>
 
-          <section className="uncertainty-section" aria-labelledby="uncertainty-title">
+          <section
+            className="uncertainty-section"
+            aria-labelledby="uncertainty-title"
+          >
             <div className="section-heading-row compact">
               <div>
                 <h2 id="uncertainty-title">{copy.uncertaintyTitle}</h2>
@@ -390,13 +489,19 @@ export function ResultView({
             (analysis.visibleEvidence.length > 0 ||
               analysis.estimatedInformation.length > 0) ? (
               <details className="explain-details evidence-details">
-                <summary>{mode === "demo" ? "示範資料說明" : copy.evidenceTitle}</summary>
-                <p>{mode === "demo"
-                  ? "以下是示範資料，並非所選相片的 AI 分析。"
-                  : "以下是原始 AI 分析，可能與你修正後的食物或份量不同。"}</p>
+                <summary>
+                  {mode === "demo" ? "示範資料說明" : copy.evidenceTitle}
+                </summary>
+                <p>
+                  {mode === "demo"
+                    ? "以下是示範資料，並非所選相片的 AI 分析。"
+                    : "以下是原始 AI 分析，可能與你修正後的食物或份量不同。"}
+                </p>
                 {analysis.visibleEvidence.length > 0 ? (
                   <div>
-                    <strong>{mode === "demo" ? "示範內容" : "AI 原判為相片可見"}</strong>
+                    <strong>
+                      {mode === "demo" ? "示範內容" : "AI 原判為相片可見"}
+                    </strong>
                     <ul>
                       {analysis.visibleEvidence.map((item) => (
                         <li key={item}>{item}</li>
@@ -406,7 +511,9 @@ export function ResultView({
                 ) : null}
                 {analysis.estimatedInformation.length > 0 ? (
                   <div>
-                    <strong>{mode === "demo" ? "示範估算" : "AI 原始估算"}</strong>
+                    <strong>
+                      {mode === "demo" ? "示範估算" : "AI 原始估算"}
+                    </strong>
                     <ul>
                       {analysis.estimatedInformation.map((item) => (
                         <li key={item}>{item}</li>
@@ -423,7 +530,11 @@ export function ResultView({
           {previewFailed ? (
             <div className="sidebar-photo-card">
               <ImagePreviewFallback isHeic={isHeic} compact />
-              <button className="button button-secondary" type="button" onClick={onReset}>
+              <button
+                className="button button-secondary"
+                type="button"
+                onClick={onReset}
+              >
                 <RefreshIcon />
                 {copy.newMeal}
               </button>
@@ -433,13 +544,21 @@ export function ResultView({
               {/* A local object URL is the appropriate preview source here. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={previewUrl} alt="今次分析的餐點相片" />
-              <button className="button button-secondary" type="button" onClick={onReset}>
+              <button
+                className="button button-secondary"
+                type="button"
+                onClick={onReset}
+              >
                 <RefreshIcon />
                 {copy.newMeal}
               </button>
             </div>
           ) : (
-            <button className="button button-secondary" type="button" onClick={onReset}>
+            <button
+              className="button button-secondary"
+              type="button"
+              onClick={onReset}
+            >
               <RefreshIcon />
               {copy.newMeal}
             </button>
@@ -477,7 +596,9 @@ export function ResultView({
             <p>
               {matchedSources.length === 0
                 ? copy.localNutritionNotice
-                : meal.foods.length === 1 && matchedSources.length === 1 && excludedReasons.length === 0
+                : meal.foods.length === 1 &&
+                    matchedSources.length === 1 &&
+                    excludedReasons.length === 0
                   ? matchedSources[0]!.sourceName
                   : `${matchedSources.map((entry) => `${entry.name}：${entry.sourceName}`).join("；")}${
                       excludedReasons.length > 0

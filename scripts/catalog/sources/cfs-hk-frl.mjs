@@ -9,7 +9,8 @@ import {
 } from "../shared.mjs";
 
 export const SOURCE_KEY = "cfs-hk-frl";
-const CFS_FRL_XLSX_URL = "https://www.cfs.gov.hk/resources/Nutrient%20profiles_FRL.xlsx";
+const CFS_FRL_XLSX_URL =
+  "https://www.cfs.gov.hk/resources/Nutrient%20profiles_FRL.xlsx";
 
 const DATA_NOTICE =
   "KcalCue 參考營養資料；數值來自香港食物安全中心食物研究化驗所（CFS FRL）公開化驗參考，並非此餐的化驗結果。";
@@ -29,50 +30,147 @@ function parseCfsNumber(raw) {
 function classifyCfsGroup(zhGroup, zhName) {
   switch (zhGroup) {
     case "即食食物":
-      return { category: "mixed", preparations: ["cooked", "steamed", "stir_fried", "deep_fried", "boiled", "unknown"], composite: true, liquid: false };
+      return {
+        category: "mixed",
+        preparations: [
+          "cooked",
+          "steamed",
+          "stir_fried",
+          "deep_fried",
+          "boiled",
+          "unknown",
+        ],
+        composite: true,
+        liquid: false,
+      };
     case "湯類":
-      return { category: "mixed", preparations: ["boiled", "cooked", "unknown"], composite: true, liquid: !/粉|沖劑|濃湯寶|湯塊/.test(zhName) };
+      return {
+        category: "mixed",
+        preparations: ["boiled", "cooked", "unknown"],
+        composite: true,
+        liquid: !/粉|沖劑|濃湯寶|湯塊/.test(zhName),
+      };
     case "不含酒精飲料":
-      return { category: "mixed", preparations: ["raw", "unknown"], composite: true, liquid: !/粉|沖劑|茶包|茶葉|乾/.test(zhName) };
+      return {
+        category: "mixed",
+        preparations: ["raw", "unknown"],
+        composite: true,
+        liquid: !/粉|沖劑|茶包|茶葉|乾/.test(zhName),
+      };
     case "酒精飲料":
-      return { category: "mixed", preparations: ["raw", "unknown"], composite: false, liquid: true };
+      return {
+        category: "mixed",
+        preparations: ["raw", "unknown"],
+        composite: false,
+        liquid: true,
+      };
     case "穀類及其製品": {
-      const isBakedOrDish = /包|多士|三文治|批|餅|蛋糕|酥|撻|腸粉|麵|粉|飯/.test(zhName);
-      return { category: isBakedOrDish ? "mixed" : "bread", preparations: ["cooked", "unknown"], composite: isBakedOrDish, liquid: false };
+      const isBakedOrDish =
+        /包|多士|三文治|批|餅|蛋糕|酥|撻|腸粉|麵|粉|飯/.test(zhName);
+      return {
+        category: isBakedOrDish ? "mixed" : "bread",
+        preparations: ["cooked", "unknown"],
+        composite: isBakedOrDish,
+        liquid: false,
+      };
     }
     case "小食":
     case "冰凍甜點":
-      return { category: "mixed", preparations: ["cooked", "deep_fried", "raw", "unknown"], composite: true, liquid: false };
+      return {
+        category: "mixed",
+        preparations: ["cooked", "deep_fried", "raw", "unknown"],
+        composite: true,
+        liquid: false,
+      };
     case "水果類及其製品":
-      return { category: "fruit", preparations: ["raw", "unknown"], composite: false, liquid: false };
+      return {
+        category: "fruit",
+        preparations: ["raw", "unknown"],
+        composite: false,
+        liquid: false,
+      };
     case "蔬菜類及其製品": {
       const cooked = /蒸|炒|煎|烚|煮|焗|炸|灼/.test(zhName);
-      return { category: "vegetable", preparations: cooked ? ["cooked", "stir_fried", "steamed", "boiled"] : ["raw", "cooked", "unknown"], composite: false, liquid: false };
+      return {
+        category: "vegetable",
+        preparations: cooked
+          ? ["cooked", "stir_fried", "steamed", "boiled"]
+          : ["raw", "cooked", "unknown"],
+        composite: false,
+        liquid: false,
+      };
     }
     case "禽肉類及其製品": {
       const dish = /炸|豉油|鹽酥|韓式|咖喱|燒/.test(zhName);
-      return { category: "poultry", preparations: ["cooked", "deep_fried", "grilled", "unknown"], composite: dish, liquid: false };
+      return {
+        category: "poultry",
+        preparations: ["cooked", "deep_fried", "grilled", "unknown"],
+        composite: dish,
+        liquid: false,
+      };
     }
     case "畜肉類及其製品": {
       const dish = /牛雜|咖喱|滷|燒|煎|炸/.test(zhName);
-      return { category: /牛/.test(zhName) ? "beef" : "pork", preparations: ["cooked", "pan_fried", "boiled", "unknown"], composite: dish, liquid: false };
+      return {
+        category: /牛/.test(zhName) ? "beef" : "pork",
+        preparations: ["cooked", "pan_fried", "boiled", "unknown"],
+        composite: dish,
+        liquid: false,
+      };
     }
     case "奶類及其製品": {
-      const isLiquidDairy = /奶|奶昔/.test(zhName) && !/粉|煉奶|練奶|淡奶|忌廉|奶油|芝士|乳酪|布甸|雪糕/.test(zhName);
-      return { category: "dairy", preparations: ["raw", "unknown"], composite: /奶昔/.test(zhName), liquid: isLiquidDairy };
+      const isLiquidDairy =
+        /奶|奶昔/.test(zhName) &&
+        !/粉|煉奶|練奶|淡奶|忌廉|奶油|芝士|乳酪|布甸|雪糕/.test(zhName);
+      return {
+        category: "dairy",
+        preparations: ["raw", "unknown"],
+        composite: /奶昔/.test(zhName),
+        liquid: isLiquidDairy,
+      };
     }
     case "蛋類及其製品":
-      return { category: "egg", preparations: ["pan_fried", "boiled", "cooked", "unknown"], composite: false, liquid: false };
+      return {
+        category: "egg",
+        preparations: ["pan_fried", "boiled", "cooked", "unknown"],
+        composite: false,
+        liquid: false,
+      };
     case "豆類及其製品":
-      return { category: "tofu", preparations: ["cooked", "raw", "unknown"], composite: false, liquid: false };
+      return {
+        category: "tofu",
+        preparations: ["cooked", "raw", "unknown"],
+        composite: false,
+        liquid: false,
+      };
     case "佐料及醬料":
-      return { category: "sauce", preparations: ["sauced", "unknown"], composite: false, liquid: false };
+      return {
+        category: "sauce",
+        preparations: ["sauced", "unknown"],
+        composite: false,
+        liquid: false,
+      };
     case "油脂類":
-      return { category: "sauce", preparations: ["raw", "unknown"], composite: false, liquid: false };
+      return {
+        category: "sauce",
+        preparations: ["raw", "unknown"],
+        composite: false,
+        liquid: false,
+      };
     case "糖及糖類製品":
-      return { category: "mixed", preparations: ["cooked", "raw", "unknown"], composite: true, liquid: false };
+      return {
+        category: "mixed",
+        preparations: ["cooked", "raw", "unknown"],
+        composite: true,
+        liquid: false,
+      };
     default:
-      return { category: "unknown", preparations: ["cooked", "unknown"], composite: false, liquid: false };
+      return {
+        category: "unknown",
+        preparations: ["cooked", "unknown"],
+        composite: false,
+        liquid: false,
+      };
   }
 }
 
@@ -89,7 +187,7 @@ export async function fetchCfsHkFrlSource(retrievedAt) {
 
   if (enRows.length !== zhRows.length || scRows.length !== zhRows.length) {
     throw new Error(
-      `CFS FRL workbook sheet row mismatch (Eng=${enRows.length}, 繁=${zhRows.length}, 简=${scRows.length})`,
+      `CFS FRL workbook sheet row mismatch (Eng=${enRows.length}, 繁=${zhRows.length}, 简=${scRows.length})`
     );
   }
   const rowLimit = zhRows.length;
@@ -107,7 +205,12 @@ export async function fetchCfsHkFrlSource(retrievedAt) {
     const proteinVal = parseCfsNumber(zh.F);
     const carbsVal = parseCfsNumber(zh.G);
     const fatVal = parseCfsNumber(zh.H);
-    if (kcalVal === null || proteinVal === null || carbsVal === null || fatVal === null) {
+    if (
+      kcalVal === null ||
+      proteinVal === null ||
+      carbsVal === null ||
+      fatVal === null
+    ) {
       skipped += 1;
       continue;
     }
@@ -116,25 +219,31 @@ export async function fetchCfsHkFrlSource(retrievedAt) {
     const scKcal = parseCfsNumber(sc.E);
     if (enKcal !== kcalVal || scKcal !== kcalVal) {
       throw new Error(
-        `CFS FRL sheet misalignment at row ${i + 1}: zh="${zhName}" (${kcalVal}), en="${cleanName(en.C)}" (${enKcal}), sc="${cleanName(sc.C)}" (${scKcal})`,
+        `CFS FRL sheet misalignment at row ${i + 1}: zh="${zhName}" (${kcalVal}), en="${cleanName(en.C)}" (${enKcal}), sc="${cleanName(sc.C)}" (${scKcal})`
       );
     }
 
     const zhGroup = cleanName(zh.A);
     const enName = cleanName(en.C);
     const scName = cleanName(sc.C);
-    const { category, preparations, composite, liquid } = classifyCfsGroup(zhGroup, zhName);
+    const { category, preparations, composite, liquid } = classifyCfsGroup(
+      zhGroup,
+      zhName
+    );
     const safeLiquid = liquid && kcalVal <= 150;
 
     const displayName = stripTrailingYear(zhName) || zhName;
-    const aliases = uniqueStrings([
-      zhName,
-      displayName,
-      scName,
-      stripTrailingYear(scName),
-      enName,
-      stripTrailingYear(enName),
-    ], 12);
+    const aliases = uniqueStrings(
+      [
+        zhName,
+        displayName,
+        scName,
+        stripTrailingYear(scName),
+        enName,
+        stripTrailingYear(enName),
+      ],
+      12
+    );
 
     const id = `${SOURCE_KEY}-${i + 1}`;
     const gramsPerUnit = safeLiquid ? { g: 1, ml: 1 } : { g: 1 };

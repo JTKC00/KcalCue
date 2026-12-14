@@ -15,10 +15,12 @@ export const copy = {
   demoBody: "未有實際 AI 圖片分析。你可完整體驗結果、修正同重新計算。",
   demoPrivacy: "示範模式下，相片只留喺你部裝置作預覽。",
   liveTitle: "AI Live Mode",
-  liveBody: "相片只傳送至 AI 分析服務；雲端只保存餐點及營養分析結果，不保存圖片。",
+  liveBody:
+    "相片只傳送至 AI 分析服務；雲端只保存餐點及營養分析結果，不保存圖片。",
   manualTitle: "手動輸入",
   manualBody: "結果只根據你輸入嘅食物同份量計算，並非 AI 圖片分析。",
-  privacyShort: "圖片只用於分析，不保存到雲端。未儲存草稿可暫存本機壓縮圖，儲存或放棄草稿後清除；雲端只保存餐點及營養結果。",
+  privacyShort:
+    "圖片只用於分析，不保存到雲端。未儲存草稿可暫存本機壓縮圖，儲存或放棄草稿後清除；雲端只保存餐點及營養結果。",
   selectedTitle: "相片準備好喇",
   selectedBody: "檢查相片清楚見到整餐，再開始分析。",
   loadingTitle: "分析緊你嘅餐點…",
@@ -28,7 +30,8 @@ export const copy = {
   whyRangeBody:
     "KcalCue 根據相片估算食物同份量，但相片無法準確知道所有材料、重量、油份同烹調方法，所以用合理範圍會更誠實。呢個結果只供一般參考，並非醫療建議。",
   unableTitle: "無法可靠辨認",
-  unableBody: "呢張相未能提供足夠線索。你可以換一張較光、由上而下、完整見到餐碟嘅相，或者手動加入食物。",
+  unableBody:
+    "呢張相未能提供足夠線索。你可以換一張較光、由上而下、完整見到餐碟嘅相，或者手動加入食物。",
   retry: "再試一次",
   manualInput: "手動加入食物",
   useDemo: "改用示範餐",
@@ -40,15 +43,19 @@ export const copy = {
   localNutritionNotice: "營養數值來自有來源的參考資料，不是 AI 自行估算。",
   nutritionSourceTitle: "營養資料來源",
   partialNutrition: "此總數只包括有可靠營養資料的食物。",
-  insufficientNutrition: "可靠營養資料不足，顯示完整總數會誤導，所以暫不計算整餐。",
-  noNutrition: "未有足夠可靠營養資料計算總數。你可以改名稱、手動選擇食物，或只參考逐項說明。",
+  insufficientNutrition:
+    "可靠營養資料不足，顯示完整總數會誤導，所以暫不計算整餐。",
+  noNutrition:
+    "未有足夠可靠營養資料計算總數。你可以改名稱、手動選擇食物，或只參考逐項說明。",
   coarseEstimate: "辨認或份量可信程度較低，只應視為粗略估算。",
   recognitionLabel: "AI 辨認",
   nutritionLabel: "營養資料",
   nutritionIncomplete: "未完整",
   nutritionUnavailable: "未有足夠資料",
-  nutritionLookupFailed: "補充營養資料暫時未能取得，這項食物仍未計入總數。你可以手動選擇有資料的食物。",
-  nutritionRangeFollowUp: "熱量上限超過下限 2.5 倍。請補充配料或實際份量；未補充前仍用這個較寬範圍計算。",
+  nutritionLookupFailed:
+    "補充營養資料暫時未能取得，這項食物仍未計入總數。你可以手動選擇有資料的食物。",
+  nutritionRangeFollowUp:
+    "熱量上限超過下限 2.5 倍。請補充配料或實際份量；未補充前仍用這個較寬範圍計算。",
   addFood: "新增食物",
   emptyName: "未命名食物",
   deleteFood: "刪除",
@@ -69,11 +76,26 @@ export const unitCopy = {
 } as const;
 
 export const errorCopy: Record<string, { title: string; body: string }> = {
-  analysis_paused: { title: "AI 分析暫停中", body: "目前暫停新的圖片分析。你仍可手動記餐、修正及同步已有記錄。" },
-  login_required: { title: "請先登入", body: "到帳戶使用 Email 登入連結或 Google 登入後，再試一次。相片仍保留於目前頁面。" },
-  trial_access_required: { title: "尚未開通試用權限", body: "請聯絡管理員為這個 Email 開通試用權限，再試一次。" },
-  email_unverified: { title: "請驗證 Email", body: "請使用 Email 登入連結或已驗證的 Google 帳戶重新登入。" },
-  cloud_unavailable: { title: "雲端尚未設定", body: "目前可使用示範及手動草稿；設定 Firebase 後即可登入和同步。" },
+  analysis_paused: {
+    title: "AI 分析暫停中",
+    body: "目前暫停新的圖片分析。你仍可手動記餐、修正及同步已有記錄。",
+  },
+  login_required: {
+    title: "請先登入",
+    body: "到帳戶使用 Email 登入連結或 Google 登入後，再試一次。相片仍保留於目前頁面。",
+  },
+  trial_access_required: {
+    title: "尚未開通試用權限",
+    body: "請聯絡管理員為這個 Email 開通試用權限，再試一次。",
+  },
+  email_unverified: {
+    title: "請驗證 Email",
+    body: "請使用 Email 登入連結或已驗證的 Google 帳戶重新登入。",
+  },
+  cloud_unavailable: {
+    title: "雲端尚未設定",
+    body: "目前可使用示範及手動草稿；設定 Firebase 後即可登入和同步。",
+  },
   missing_image: {
     title: "請先選擇相片",
     body: "影低或者選擇一張餐點相片，再開始分析。",

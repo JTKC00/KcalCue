@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { FoodEstimate } from "@/lib/domain/food-analysis";
-import { dedupeIdenticalContainerMilk, MERGED_DUPLICATE_MILK_NOTICE } from "@/lib/domain/milk-dedupe";
+import {
+  dedupeIdenticalContainerMilk,
+  MERGED_DUPLICATE_MILK_NOTICE,
+} from "@/lib/domain/milk-dedupe";
 import { calculateFoodNutrition, roundRange } from "./calculation";
 import {
   blocksUsdaLiveLookup,
@@ -47,13 +50,16 @@ import {
   type ResolvableFood,
 } from "./resolver";
 import { NutritionService } from "./service";
-import { createEditableFoodItems, renameFoodItem } from "@/lib/domain/editable-meal";
+import {
+  createEditableFoodItems,
+  renameFoodItem,
+} from "@/lib/domain/editable-meal";
 import { mealInputSchema } from "@/lib/meals/types";
 
 function food(
   displayName: string,
   normalizedName: string,
-  extra: Partial<ResolvableFood> = {},
+  extra: Partial<ResolvableFood> = {}
 ): ResolvableFood {
   return {
     displayName,
@@ -72,23 +78,58 @@ function food(
 const provider = new LocalNutritionProvider();
 
 describe("photo generic milk", () => {
-  it.each(["oat", "soy"] as const)("counts a 250 ml %s choice and preserves the choice after an edit and save parsing", (choice) => {
-    const chosen = food("牛奶", "milk", { userMilkTypeChoice: choice, entrySource: "photo", identityLevel: "dish", notes: "植物奶紙盒" });
-    const match = provider.resolve(chosen);
-    expect(match.profile?.id).toBe(choice === "oat" ? "oat-milk" : "unsweetened-soy-milk");
-    expect(match.profile?.id).not.toBe("whole-milk");
-    expect(match.includedInTotal).toBe(true);
-    const calculated = new NutritionService(provider).calculateMeal([chosen]);
-    expect(calculated.includedCount).toBe(1);
-    expect(calculated.totals.calories.min).toBeGreaterThan(0);
-    expect(calculated.totals.calories).toEqual(calculated.foods[0].ranges?.calories);
-    expect(roundRange(calculated.totals.calories, 5)).toEqual(choice === "oat" ? { min: 115, max: 120 } : { min: 80, max: 85 });
-    const item = { ...createEditableFoodItems([chosen])[0], userMilkTypeChoice: choice, entrySource: "photo" as const };
-    const edited = renameFoodItem({ ...item, portionMin: 250, portionMax: 250 }, choice === "oat" ? "燕麥奶" : "豆漿");
-    const saved = mealInputSchema.parse({ id: "11111111-1111-4111-8111-111111111111", mutationId: "22222222-2222-4222-8222-222222222222", version: 0, date: "2026-10-09", time: "08:00", timezone: "Asia/Hong_Kong", photoPath: null, mealType: "breakfast", mode: "live", analysis: null, items: [edited] });
-    expect(saved.items[0].userMilkTypeChoice).toBe(choice);
-    expect(provider.resolve(saved.items[0] as typeof chosen).includedInTotal).toBe(true);
-  });
+  it.each(["oat", "soy"] as const)(
+    "counts a 250 ml %s choice and preserves the choice after an edit and save parsing",
+    (choice) => {
+      const chosen = food("牛奶", "milk", {
+        userMilkTypeChoice: choice,
+        entrySource: "photo",
+        identityLevel: "dish",
+        notes: "植物奶紙盒",
+      });
+      const match = provider.resolve(chosen);
+      expect(match.profile?.id).toBe(
+        choice === "oat" ? "oat-milk" : "unsweetened-soy-milk"
+      );
+      expect(match.profile?.id).not.toBe("whole-milk");
+      expect(match.includedInTotal).toBe(true);
+      const calculated = new NutritionService(provider).calculateMeal([chosen]);
+      expect(calculated.includedCount).toBe(1);
+      expect(calculated.totals.calories.min).toBeGreaterThan(0);
+      expect(calculated.totals.calories).toEqual(
+        calculated.foods[0].ranges?.calories
+      );
+      expect(roundRange(calculated.totals.calories, 5)).toEqual(
+        choice === "oat" ? { min: 115, max: 120 } : { min: 80, max: 85 }
+      );
+      const item = {
+        ...createEditableFoodItems([chosen])[0],
+        userMilkTypeChoice: choice,
+        entrySource: "photo" as const,
+      };
+      const edited = renameFoodItem(
+        { ...item, portionMin: 250, portionMax: 250 },
+        choice === "oat" ? "燕麥奶" : "豆漿"
+      );
+      const saved = mealInputSchema.parse({
+        id: "11111111-1111-4111-8111-111111111111",
+        mutationId: "22222222-2222-4222-8222-222222222222",
+        version: 0,
+        date: "2026-10-09",
+        time: "08:00",
+        timezone: "Asia/Hong_Kong",
+        photoPath: null,
+        mealType: "breakfast",
+        mode: "live",
+        analysis: null,
+        items: [edited],
+      });
+      expect(saved.items[0].userMilkTypeChoice).toBe(choice);
+      expect(
+        provider.resolve(saved.items[0] as typeof chosen).includedInTotal
+      ).toBe(true);
+    }
+  );
 
   it("does not merge identical carton rows on uncertain or negated wording alone", () => {
     const row = food("牛奶", "milk", { preparationMethod: "紙盒" });
@@ -100,7 +141,9 @@ describe("photo generic milk", () => {
       unknownInformation: [],
     });
     expect(uncertain.foods).toHaveLength(2);
-    expect(uncertain.foods.some((item) => item.suspectedDuplicateMilk === true)).toBe(true);
+    expect(
+      uncertain.foods.some((item) => item.suspectedDuplicateMilk === true)
+    ).toBe(true);
     const negated = dedupeIdenticalContainerMilk({
       ...duplicateGenericMilkCartonAnalysis,
       foods: [row, { ...row }],
@@ -109,7 +152,9 @@ describe("photo generic milk", () => {
       unknownInformation: [],
     });
     expect(negated.foods).toHaveLength(2);
-    expect(negated.foods.every((item) => item.suspectedDuplicateMilk == null)).toBe(true);
+    expect(
+      negated.foods.every((item) => item.suspectedDuplicateMilk == null)
+    ).toBe(true);
   });
 
   it("keeps typed 牛奶 and 鮮奶 on whole milk", () => {
@@ -122,8 +167,13 @@ describe("photo generic milk", () => {
       const match = provider.resolve(item);
       expect(match.profile?.id, item.displayName).toBe("whole-milk");
       expect(match.includedInTotal, item.displayName).toBe(true);
-      expect(roundRange(calculateFoodNutrition(item, match).ranges!.calories, 5), item.displayName).toEqual({ min: 155, max: 160 });
-      expect(photoGenericMilkNeedsConfirmation(item), item.displayName).toBe(false);
+      expect(
+        roundRange(calculateFoodNutrition(item, match).ranges!.calories, 5),
+        item.displayName
+      ).toEqual({ min: 155, max: 160 });
+      expect(photoGenericMilkNeedsConfirmation(item), item.displayName).toBe(
+        false
+      );
     }
   });
 
@@ -150,10 +200,14 @@ describe("photo generic milk", () => {
       food("巧克力牛奶", "chocolate milk", { entrySource: "photo" }),
     ]) {
       const chocolate = provider.resolve(item);
-      expect(photoGenericMilkNeedsConfirmation(item), item.displayName).toBe(false);
+      expect(photoGenericMilkNeedsConfirmation(item), item.displayName).toBe(
+        false
+      );
       expect(chocolate.profile?.id, item.displayName).not.toBe("whole-milk");
       expect(chocolate.includedInTotal, item.displayName).toBe(false);
-      expect(chocolate.reasons[0], item.displayName).toBe(CHOCOLATE_MILK_UNCALCULATED_REASON);
+      expect(chocolate.reasons[0], item.displayName).toBe(
+        CHOCOLATE_MILK_UNCALCULATED_REASON
+      );
     }
     expect(photoGenericMilkNeedsConfirmation(drink)).toBe(true);
     expect(match.profile).toBeNull();
@@ -178,7 +232,10 @@ describe("photo generic milk", () => {
   it("resolves low-fat milk to the USDA 1%–2% low-fat profile and falls back when a custom catalog omits it", () => {
     const lowFatProfile = findLowFatMilkProfile(localNutritionProfiles);
     expect(lowFatProfile?.id).toBe("low-fat-milk");
-    const chosen = food("低脂牛奶", "low-fat milk", { entrySource: "photo", userMilkTypeChoice: "low-fat" });
+    const chosen = food("低脂牛奶", "low-fat milk", {
+      entrySource: "photo",
+      userMilkTypeChoice: "low-fat",
+    });
     const match = provider.resolve(chosen);
     const calories = calculateFoodNutrition(chosen, match).ranges?.calories;
     expect(explicitLowFatMilk(chosen)).toBe(true);
@@ -187,7 +244,9 @@ describe("photo generic milk", () => {
     expect(match.includedInTotal).toBe(true);
     expect(calories && roundRange(calories, 5)).toEqual({ min: 105, max: 130 });
 
-    const catalogWithoutLowFat = localNutritionProfiles.filter((profile) => profile.id !== "low-fat-milk");
+    const catalogWithoutLowFat = localNutritionProfiles.filter(
+      (profile) => profile.id !== "low-fat-milk"
+    );
     const missing = resolveNutritionMatch(chosen, catalogWithoutLowFat);
     expect(missing.profile).toBeNull();
     expect(missing.includedInTotal).toBe(false);
@@ -201,7 +260,9 @@ describe("photo generic milk", () => {
   });
 
   it("keeps a plant-milk bottle label uncomputed", () => {
-    const bottle = food("奶類／植物奶飲品", "plant milk drink", { entrySource: "photo" });
+    const bottle = food("奶類／植物奶飲品", "plant milk drink", {
+      entrySource: "photo",
+    });
     const match = provider.resolve(bottle);
     expect(photoGenericMilkNeedsConfirmation(bottle)).toBe(false);
     expect(match.profile?.id).not.toBe("whole-milk");
@@ -220,7 +281,9 @@ describe("photo generic milk", () => {
 
     const chosen = {
       ...ambiguous,
-      uncertaintyReasons: ambiguous.uncertaintyReasons.filter((reason) => !isMilkTypeUncertainty(reason)),
+      uncertaintyReasons: ambiguous.uncertaintyReasons.filter(
+        (reason) => !isMilkTypeUncertainty(reason)
+      ),
     };
     const match = provider.resolve(chosen);
     const calories = calculateFoodNutrition(chosen, match).ranges?.calories;
@@ -232,20 +295,35 @@ describe("photo generic milk", () => {
     const plantUncertainty = food("全脂奶", "whole milk", {
       uncertaintyReasons: ["杏仁奶"],
     });
-    expect(provider.resolve(plantUncertainty).profile?.id).not.toBe("whole-milk");
+    expect(provider.resolve(plantUncertainty).profile?.id).not.toBe(
+      "whole-milk"
+    );
   });
 
   it("merges two identical milk rows from one carton and does not double the calories", () => {
-    const merged = dedupeIdenticalContainerMilk(duplicateGenericMilkCartonAnalysis);
+    const merged = dedupeIdenticalContainerMilk(
+      duplicateGenericMilkCartonAnalysis
+    );
     expect(duplicateGenericMilkCartonAnalysis.foods).toHaveLength(2);
     expect(merged.foods).toHaveLength(1);
-    expect(merged.foods[0]).toMatchObject({ displayName: "牛奶", portionMin: null, portionMax: null });
-    expect(merged.foods[0].duplicateMilkNotice).toBe(MERGED_DUPLICATE_MILK_NOTICE);
-    expect(merged.foods[0].uncertaintyReasons).not.toContain(MERGED_DUPLICATE_MILK_NOTICE);
+    expect(merged.foods[0]).toMatchObject({
+      displayName: "牛奶",
+      portionMin: null,
+      portionMax: null,
+    });
+    expect(merged.foods[0].duplicateMilkNotice).toBe(
+      MERGED_DUPLICATE_MILK_NOTICE
+    );
+    expect(merged.foods[0].uncertaintyReasons).not.toContain(
+      MERGED_DUPLICATE_MILK_NOTICE
+    );
 
     const one = food("牛奶", "milk", { entrySource: "photo" });
     const confirmed = food("全脂牛奶", "whole milk", { entrySource: "photo" });
-    const single = calculateFoodNutrition(confirmed, provider.resolve(confirmed)).ranges?.calories;
+    const single = calculateFoodNutrition(
+      confirmed,
+      provider.resolve(confirmed)
+    ).ranges?.calories;
     expect(provider.resolve(one).includedInTotal).toBe(false);
     expect(single && roundRange(single, 5)).toEqual({ min: 155, max: 160 });
 
@@ -261,8 +339,18 @@ describe("photo generic milk", () => {
     const apples = dedupeIdenticalContainerMilk({
       ...duplicateGenericMilkCartonAnalysis,
       foods: [
-        { ...duplicateGenericMilkCartonAnalysis.foods[0], displayName: "蘋果", normalizedName: "apple", unit: "piece" },
-        { ...duplicateGenericMilkCartonAnalysis.foods[1], displayName: "蘋果", normalizedName: "apple", unit: "piece" },
+        {
+          ...duplicateGenericMilkCartonAnalysis.foods[0],
+          displayName: "蘋果",
+          normalizedName: "apple",
+          unit: "piece",
+        },
+        {
+          ...duplicateGenericMilkCartonAnalysis.foods[1],
+          displayName: "蘋果",
+          normalizedName: "apple",
+          unit: "piece",
+        },
       ],
     });
     expect(apples.foods).toHaveLength(2);
@@ -282,7 +370,10 @@ describe("photo generic milk", () => {
         visibleIngredients: item.visibleIngredients,
         uncertaintyReasons: item.uncertaintyReasons,
       });
-      expect(photoGenericMilkNeedsConfirmation(photo, context), item.displayName).toBe(true);
+      expect(
+        photoGenericMilkNeedsConfirmation(photo, context),
+        item.displayName
+      ).toBe(true);
       const match = provider.resolve(photo, context);
       expect(match.includedInTotal, item.displayName).toBe(false);
       expect(match.profile, item.displayName).toBeNull();
@@ -293,23 +384,33 @@ describe("photo generic milk", () => {
       ["白牛奶", "dairy milk"],
       ["純牛奶", "plain milk"],
     ] as const) {
-      const photo = food(displayName, normalizedName, { entrySource: "photo", identityLevel: "dish" });
-      expect(photoGenericMilkNeedsConfirmation(photo, {
-        visibleEvidence: ["可能是植物奶"],
-      }), displayName).toBe(true);
+      const photo = food(displayName, normalizedName, {
+        entrySource: "photo",
+        identityLevel: "dish",
+      });
+      expect(
+        photoGenericMilkNeedsConfirmation(photo, {
+          visibleEvidence: ["可能是植物奶"],
+        }),
+        displayName
+      ).toBe(true);
     }
   });
 
   it("counts 全脂牛奶 at 250 ml after a dish-classified row, even when the meal still says 燕麥", () => {
-    const chosen = food(wholeMilkChoiceStillDish.displayName, wholeMilkChoiceStillDish.normalizedName, {
-      entrySource: "photo",
-      identityLevel: "dish",
-      notes: wholeMilkChoiceStillDish.notes,
-      preparationMethod: wholeMilkChoiceStillDish.preparationMethod,
-      visibleIngredients: wholeMilkChoiceStillDish.visibleIngredients,
-      uncertaintyReasons: wholeMilkChoiceStillDish.uncertaintyReasons,
-      userMilkTypeChoice: "whole",
-    });
+    const chosen = food(
+      wholeMilkChoiceStillDish.displayName,
+      wholeMilkChoiceStillDish.normalizedName,
+      {
+        entrySource: "photo",
+        identityLevel: "dish",
+        notes: wholeMilkChoiceStillDish.notes,
+        preparationMethod: wholeMilkChoiceStillDish.preparationMethod,
+        visibleIngredients: wholeMilkChoiceStillDish.visibleIngredients,
+        uncertaintyReasons: wholeMilkChoiceStillDish.uncertaintyReasons,
+        userMilkTypeChoice: "whole",
+      }
+    );
     const context = {
       visibleEvidence: oatPackagingWholeMilkChoiceAnalysis.visibleEvidence,
       uncertaintyText: oatPackagingWholeMilkChoiceAnalysis.uncertaintyReasons,
@@ -335,7 +436,9 @@ describe("photo generic milk", () => {
       identityLevel: "dish",
     });
     expect(provider.resolve(skim).includedInTotal).toBe(false);
-    expect(provider.resolve(skim).reasons[0]).toBe(LOW_FAT_MILK_UNCALCULATED_REASON);
+    expect(provider.resolve(skim).reasons[0]).toBe(
+      LOW_FAT_MILK_UNCALCULATED_REASON
+    );
   });
 
   it("merges an oat carton split into name variants without using an uncertainty slot", () => {
@@ -345,8 +448,12 @@ describe("photo generic milk", () => {
     expect(merged.foods[0].displayName).toBe("燕麥奶");
     expect(merged.foods[0].portionMin).toBe(250);
     expect(merged.foods[0].portionMax).toBe(250);
-    expect(merged.foods[0].duplicateMilkNotice).toBe(MERGED_DUPLICATE_MILK_NOTICE);
-    expect(merged.foods[0].uncertaintyReasons).not.toContain(MERGED_DUPLICATE_MILK_NOTICE);
+    expect(merged.foods[0].duplicateMilkNotice).toBe(
+      MERGED_DUPLICATE_MILK_NOTICE
+    );
+    expect(merged.foods[0].uncertaintyReasons).not.toContain(
+      MERGED_DUPLICATE_MILK_NOTICE
+    );
 
     const full = dedupeIdenticalContainerMilk({
       ...oatCartonNameVariantsAnalysis,
@@ -359,17 +466,25 @@ describe("photo generic milk", () => {
       ],
     });
     expect(full.foods[0].uncertaintyReasons).toHaveLength(8);
-    expect(full.foods[0].duplicateMilkNotice).toBe(MERGED_DUPLICATE_MILK_NOTICE);
+    expect(full.foods[0].duplicateMilkNotice).toBe(
+      MERGED_DUPLICATE_MILK_NOTICE
+    );
 
-    const genericAndOat = dedupeIdenticalContainerMilk(genericPlusOatCartonAnalysis);
+    const genericAndOat = dedupeIdenticalContainerMilk(
+      genericPlusOatCartonAnalysis
+    );
     expect(genericAndOat.foods).toHaveLength(1);
     expect(genericAndOat.foods[0].displayName).toBe("紙盒燕麥奶");
-    expect(genericAndOat.foods[0].duplicateMilkNotice).toBe(MERGED_DUPLICATE_MILK_NOTICE);
+    expect(genericAndOat.foods[0].duplicateMilkNotice).toBe(
+      MERGED_DUPLICATE_MILK_NOTICE
+    );
   });
 
   it("shows the chooser for the production glass, then counts 全脂 at 250 ml", () => {
     const source = productionGlassMilkUnknownAnalysis.foods[0];
-    const context = mealPlantMilkContext({ analysis: productionGlassMilkUnknownAnalysis });
+    const context = mealPlantMilkContext({
+      analysis: productionGlassMilkUnknownAnalysis,
+    });
     const photo = food(source.displayName, source.normalizedName, {
       entrySource: "photo",
       identityLevel: source.identityLevel,
@@ -382,7 +497,9 @@ describe("photo generic milk", () => {
       notes: source.notes,
     });
 
-    expect(context.uncertaintyText).toContain("未能確認是否為牛奶、植物奶或其他白色飲品。");
+    expect(context.uncertaintyText).toContain(
+      "未能確認是否為牛奶、植物奶或其他白色飲品。"
+    );
     expect(photoGenericMilkNeedsConfirmation(photo, context)).toBe(true);
     expect(contradictoryDairyMilkLabel(photo, context)).toBe(false);
     expect(isMilkTypeUncertainty(source.uncertaintyReasons[0])).toBe(false);
@@ -446,10 +563,15 @@ describe("photo generic milk", () => {
     expect(provider.resolve(typed).profile?.id).toBe("whole-milk");
     expect(provider.resolve(typed).includedInTotal).toBe(true);
 
-    const photo = food("牛奶飲品", "milk beverage", { entrySource: "photo", identityLevel: "dish" });
+    const photo = food("牛奶飲品", "milk beverage", {
+      entrySource: "photo",
+      identityLevel: "dish",
+    });
     expect(photoGenericMilkNeedsConfirmation(photo)).toBe(true);
     expect(provider.resolve(photo).includedInTotal).toBe(false);
-    expect(provider.resolve(photo).reasons[0]).toBe(PHOTO_GENERIC_MILK_CONFIRMATION_REASON);
+    expect(provider.resolve(photo).reasons[0]).toBe(
+      PHOTO_GENERIC_MILK_CONFIRMATION_REASON
+    );
   });
 
   it("stores 其他 on its own field and does not spend an uncertainty slot", () => {
@@ -469,12 +591,19 @@ describe("photo generic milk", () => {
     const row = (
       displayName: string,
       normalizedName: string,
-      extra: Partial<ResolvableFood> = {},
-    ) => food(displayName, normalizedName, { identityLevel: "ingredient", ...extra });
+      extra: Partial<ResolvableFood> = {}
+    ) =>
+      food(displayName, normalizedName, {
+        identityLevel: "ingredient",
+        ...extra,
+      });
     const cartonAndGlass = dedupeIdenticalContainerMilk({
       analysisStatus: "success",
       foods: [
-        row("鮮奶", "fresh milk", { preparationMethod: "紙盒", notes: "一盒鮮奶" }),
+        row("鮮奶", "fresh milk", {
+          preparationMethod: "紙盒",
+          notes: "一盒鮮奶",
+        }),
         row("牛奶", "milk", { notes: "玻璃杯", preparationMethod: "杯裝" }),
       ],
       uncertaintyReasons: [],
@@ -482,13 +611,23 @@ describe("photo generic milk", () => {
       estimatedInformation: [],
       unknownInformation: [],
     });
-    expect(cartonAndGlass.foods.map((item) => item.displayName)).toEqual(["鮮奶", "牛奶"]);
-    expect(cartonAndGlass.foods.every((item) => item.duplicateMilkNotice == null)).toBe(true);
+    expect(cartonAndGlass.foods.map((item) => item.displayName)).toEqual([
+      "鮮奶",
+      "牛奶",
+    ]);
+    expect(
+      cartonAndGlass.foods.every((item) => item.duplicateMilkNotice == null)
+    ).toBe(true);
 
     const sandwichAndGlass = dedupeIdenticalContainerMilk({
       analysisStatus: "success",
       foods: [
-        row("三文治", "sandwich", { unit: "piece", notes: "包裝三文治", portionMin: 1, portionMax: 1 }),
+        row("三文治", "sandwich", {
+          unit: "piece",
+          notes: "包裝三文治",
+          portionMin: 1,
+          portionMax: 1,
+        }),
         row("牛奶", "milk", { notes: "玻璃杯" }),
       ],
       uncertaintyReasons: [],
@@ -503,7 +642,12 @@ describe("photo generic milk", () => {
     const sandwichAndTwoGlasses = dedupeIdenticalContainerMilk({
       analysisStatus: "success",
       foods: [
-        row("三文治", "sandwich", { unit: "piece", notes: "包裝三文治", portionMin: 1, portionMax: 1 }),
+        row("三文治", "sandwich", {
+          unit: "piece",
+          notes: "包裝三文治",
+          portionMin: 1,
+          portionMax: 1,
+        }),
         row("牛奶", "milk", { notes: "左邊玻璃杯" }),
         row("牛奶", "milk", { notes: "右邊玻璃杯" }),
       ],
@@ -513,8 +657,14 @@ describe("photo generic milk", () => {
       unknownInformation: [],
     });
     expect(sandwichAndTwoGlasses.foods).toHaveLength(3);
-    expect(sandwichAndTwoGlasses.foods.filter((item) => item.displayName === "牛奶")).toHaveLength(2);
-    expect(sandwichAndTwoGlasses.foods.every((item) => item.duplicateMilkNotice == null)).toBe(true);
+    expect(
+      sandwichAndTwoGlasses.foods.filter((item) => item.displayName === "牛奶")
+    ).toHaveLength(2);
+    expect(
+      sandwichAndTwoGlasses.foods.every(
+        (item) => item.duplicateMilkNotice == null
+      )
+    ).toBe(true);
   });
 
   it("maps explicit typed milk labels uniformly and preserves non-milk uncertainty", () => {
@@ -538,18 +688,26 @@ describe("photo generic milk", () => {
     const renamed = renameFoodItem(
       { ...base, userMilkTypeChoice: "low-fat" },
       "凍低脂奶",
-      base,
+      base
     );
     expect(renamed.displayName).toBe("凍低脂奶");
     expect(renamed.userMilkTypeChoice).toBe("low-fat");
     expect(renamed.uncertaintyReasons).toEqual(["杯中份量可能受角度影響"]);
-    const match = provider.resolve({ ...renamed, portionMin: 250, portionMax: 250 });
+    const match = provider.resolve({
+      ...renamed,
+      portionMin: 250,
+      portionMax: 250,
+    });
     expect(match.profile?.id).toBe("low-fat-milk");
     expect(match.includedInTotal).toBe(true);
   });
 
   it("blocks speculative or contradictory AI fat-level claims and requires explicit confirmation", () => {
-    const cases: Array<{ label: string; item: ResolvableFood; context?: { uncertaintyText?: string[] } }> = [
+    const cases: Array<{
+      label: string;
+      item: ResolvableFood;
+      context?: { uncertaintyText?: string[] };
+    }> = [
       {
         label: "whole milk with speculative whole/low-fat note",
         item: food("全脂牛奶", "whole milk", {
@@ -595,11 +753,16 @@ describe("photo generic milk", () => {
       const match = provider.resolve(item, context);
       expect(match.profile, label).toBeNull();
       expect(match.includedInTotal, label).toBe(false);
-      expect(match.reasons[0], label).toBe(PHOTO_GENERIC_MILK_CONFIRMATION_REASON);
+      expect(match.reasons[0], label).toBe(
+        PHOTO_GENERIC_MILK_CONFIRMATION_REASON
+      );
     }
 
     // Confirmed user choice overrides AI fat uncertainty cleanly.
-    const confirmed = { ...cases[0].item, userMilkTypeChoice: "whole" as const };
+    const confirmed = {
+      ...cases[0].item,
+      userMilkTypeChoice: "whole" as const,
+    };
     expect(milkNeedsTypeConfirmation(confirmed)).toBe(false);
     expect(blocksUsdaLiveLookup(confirmed)).toBe(false);
     const confirmedMatch = provider.resolve(confirmed);
@@ -607,7 +770,9 @@ describe("photo generic milk", () => {
     expect(confirmedMatch.includedInTotal).toBe(true);
 
     // Definite non-speculative low-fat evidence and skim milk stay intact.
-    const definiteLowFat = food("鮮奶", "fresh milk", { notes: "紙盒標示低脂" });
+    const definiteLowFat = food("鮮奶", "fresh milk", {
+      notes: "紙盒標示低脂",
+    });
     expect(uncertainDairyFatMilk(definiteLowFat)).toBe(false);
     expect(explicitLowFatMilk(definiteLowFat)).toBe(true);
     expect(provider.resolve(definiteLowFat).profile?.id).toBe("low-fat-milk");
@@ -642,15 +807,21 @@ describe("photo generic milk", () => {
   });
 
   it("strips only milk-type uncertainty clauses from mixed notes and uncertaintyReasons on confirmation", () => {
-    expect(stripMilkTypeUncertaintyText("可能是燕麥奶，杯中份量被遮擋")).toBe("杯中份量被遮擋");
-    expect(stripMilkTypeUncertaintyText("可能是燕麥奶且杯中份量被遮擋")).toBe("杯中份量被遮擋");
-    expect(stripMilkTypeUncertaintyText("可能是全脂或低脂牛奶，杯身被手遮擋")).toBe("杯身被手遮擋");
+    expect(stripMilkTypeUncertaintyText("可能是燕麥奶，杯中份量被遮擋")).toBe(
+      "杯中份量被遮擋"
+    );
+    expect(stripMilkTypeUncertaintyText("可能是燕麥奶且杯中份量被遮擋")).toBe(
+      "杯中份量被遮擋"
+    );
+    expect(
+      stripMilkTypeUncertaintyText("可能是全脂或低脂牛奶，杯身被手遮擋")
+    ).toBe("杯身被手遮擋");
     expect(
       stripMilkTypeUncertaintyReasons([
         "可能是燕麥奶，杯中份量被遮擋",
         "未能分辨全脂或低脂",
         "光線偏暗影響份量判斷",
-      ]),
+      ])
     ).toEqual(["杯中份量被遮擋", "光線偏暗影響份量判斷"]);
 
     const base = createEditableFoodItems([
@@ -661,10 +832,18 @@ describe("photo generic milk", () => {
         uncertaintyReasons: ["可能是燕麥奶，杯中份量被遮擋"],
       }),
     ])[0];
-    const confirmed = renameFoodItem({ ...base, userMilkTypeChoice: "whole" }, "全脂牛奶", base);
+    const confirmed = renameFoodItem(
+      { ...base, userMilkTypeChoice: "whole" },
+      "全脂牛奶",
+      base
+    );
     expect(confirmed.notes).toBe("杯身被手遮擋");
     expect(confirmed.uncertaintyReasons).toEqual(["杯中份量被遮擋"]);
-    const resolved = provider.resolve({ ...confirmed, portionMin: 250, portionMax: 250 });
+    const resolved = provider.resolve({
+      ...confirmed,
+      portionMin: 250,
+      portionMax: 250,
+    });
     expect(resolved.profile?.id).toBe("whole-milk");
     expect(resolved.includedInTotal).toBe(true);
   });
@@ -674,14 +853,23 @@ describe("photo generic milk", () => {
       entrySource: "photo",
       userMilkTypeChoice: "low-fat",
     });
-    const catalogWithoutLowFat = localNutritionProfiles.filter((profile) => profile.id !== "low-fat-milk");
-    const legacyUnresolved = resolveNutritionMatch(lowFatFood, catalogWithoutLowFat);
+    const catalogWithoutLowFat = localNutritionProfiles.filter(
+      (profile) => profile.id !== "low-fat-milk"
+    );
+    const legacyUnresolved = resolveNutritionMatch(
+      lowFatFood,
+      catalogWithoutLowFat
+    );
     expect(legacyUnresolved.includedInTotal).toBe(false);
     expect(legacyUnresolved.reasons[0]).toBe(LOW_FAT_MILK_UNCALCULATED_REASON);
-    expect(isStaleUnresolvedLowFatMilkMatch(lowFatFood, legacyUnresolved)).toBe(true);
+    expect(isStaleUnresolvedLowFatMilkMatch(lowFatFood, legacyUnresolved)).toBe(
+      true
+    );
 
     const service = new NutritionService(provider);
-    const recalculated = service.calculateMeal([{ ...lowFatFood, nutritionMatch: legacyUnresolved }]);
+    const recalculated = service.calculateMeal([
+      { ...lowFatFood, nutritionMatch: legacyUnresolved },
+    ]);
     expect(recalculated.foods[0].match?.includedInTotal).toBe(true);
     expect(recalculated.foods[0].match?.profile?.id).toBe("low-fat-milk");
 
@@ -689,12 +877,23 @@ describe("photo generic milk", () => {
     const skim = food("脫脂牛奶", "skim milk", { entrySource: "photo" });
     const skimMatch = provider.resolve(skim);
     expect(isStaleUnresolvedLowFatMilkMatch(skim, skimMatch)).toBe(false);
-    const other = food("牛奶", "milk", { entrySource: "photo", userMilkTypeChoice: "other" });
-    expect(isStaleUnresolvedLowFatMilkMatch(other, legacyUnresolved)).toBe(false);
+    const other = food("牛奶", "milk", {
+      entrySource: "photo",
+      userMilkTypeChoice: "other",
+    });
+    expect(isStaleUnresolvedLowFatMilkMatch(other, legacyUnresolved)).toBe(
+      false
+    );
   });
 
   it("preserves NFKC normalization semantics in dairy fat quick-cue pre-filters for full-width low-fat and skim inputs", () => {
-    for (const label of ["2％ milk", "１％ milk", "２％ milk", "2% milk", "ＬＯＷ ＦＡＴ ＭＩＬＫ"] as const) {
+    for (const label of [
+      "2％ milk",
+      "１％ milk",
+      "２％ milk",
+      "2% milk",
+      "ＬＯＷ ＦＡＴ ＭＩＬＫ",
+    ] as const) {
       const item = food(label, label);
       expect(explicitLowFatMilk(item), label).toBe(true);
       expect(explicitSkimMilk(item), label).toBe(false);

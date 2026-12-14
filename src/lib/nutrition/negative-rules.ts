@@ -6,9 +6,7 @@
  * identity to use instead. null means the name stays uncalculated.
  */
 export type NegativeRuleKind =
-  | "block-profile"
-  | "salad-dressing"
-  | "composite-not-ingredient";
+  "block-profile" | "salad-dressing" | "composite-not-ingredient";
 
 export interface NegativeMatchRule {
   id: string;
@@ -51,7 +49,8 @@ export const NEGATIVE_MATCH_RULES: readonly NegativeMatchRule[] = [
   },
   {
     id: "chocolate-milk-not-whole-milk",
-    description: "朱古力奶不是全脂奶，也不是相片上泛稱牛奶的確認選項。目錄沒有朱古力奶，所以不計算。",
+    description:
+      "朱古力奶不是全脂奶，也不是相片上泛稱牛奶的確認選項。目錄沒有朱古力奶，所以不計算。",
     kind: "block-profile",
     patterns: [
       "chocolate milk",
@@ -78,7 +77,8 @@ export const NEGATIVE_MATCH_RULES: readonly NegativeMatchRule[] = [
   },
   {
     id: "creamy-dressing-not-lean-salad",
-    description: "千島、凱撒、蛋黃醬、沙律醬與通粉沙律離開 60–160 的瘦身範圍，改走 creamy-salad。",
+    description:
+      "千島、凱撒、蛋黃醬、沙律醬與通粉沙律離開 60–160 的瘦身範圍，改走 creamy-salad。",
     kind: "salad-dressing",
     patterns: [
       "macaroni",
@@ -108,7 +108,8 @@ export const NEGATIVE_MATCH_RULES: readonly NegativeMatchRule[] = [
   },
   {
     id: "sesame-or-vinaigrette-not-lean-salad",
-    description: "胡麻醬與油醋汁不是瘦身沙律，也沒有對應的營養 profile，因此不計算。",
+    description:
+      "胡麻醬與油醋汁不是瘦身沙律，也沒有對應的營養 profile，因此不計算。",
     kind: "salad-dressing",
     patterns: ["胡麻醬", "胡麻酱", "油醋汁", "sesame dressing", "vinaigrette"],
     blockCanonicalNames: ["protein-vegetable-salad", "creamy-salad"],
@@ -142,7 +143,8 @@ export const NEGATIVE_MATCH_RULES: readonly NegativeMatchRule[] = [
   },
   {
     id: "fried-fish-not-steamed-fish",
-    description: "油炸、裹粉或吉列魚柳不得套用清蒸白肉魚的營養資料，改走炸魚柳參考範圍。",
+    description:
+      "油炸、裹粉或吉列魚柳不得套用清蒸白肉魚的營養資料，改走炸魚柳參考範圍。",
     kind: "block-profile",
     patterns: [
       "炸魚",

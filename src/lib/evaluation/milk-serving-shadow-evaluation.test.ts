@@ -27,7 +27,7 @@ import {
 function expectKnownNutrientsCloseTo(
   actual: ShadowSideProjection["fullMilkNutrition"],
   expected: { kcal: number; protein: number; carbs: number; fat: number },
-  precision = 6,
+  precision = 6
 ): void {
   expect(actual.state).toBe("known");
   if (actual.state !== "known") return;
@@ -48,10 +48,12 @@ function assertPublicDiagnosticRedacted(
     noteSubstring: string;
     evidenceSubstring?: string;
     nutrientSubstring?: string;
-  },
+  }
 ): void {
   const diagnostic = toPublicShadowComparisonDiagnostic(result);
-  expect(() => publicShadowComparisonDiagnosticSchema.parse(diagnostic)).not.toThrow();
+  expect(() =>
+    publicShadowComparisonDiagnosticSchema.parse(diagnostic)
+  ).not.toThrow();
   expect(diagnostic.diagnosticVersion).toBe(PUBLIC_SHADOW_DIAGNOSTIC_VERSION);
   expect(diagnostic.catalogVersion).toBe(SHADOW_CATALOG_VERSION);
 
@@ -74,7 +76,9 @@ function assertPublicDiagnosticRedacted(
     probe.noteSubstring,
     probe.evidenceSubstring,
     probe.nutrientSubstring,
-  ].filter((value): value is string => typeof value === "string" && value.length > 0);
+  ].filter(
+    (value): value is string => typeof value === "string" && value.length > 0
+  );
 
   for (const token of forbidden) {
     expect(serialized).not.toContain(token);
@@ -83,14 +87,17 @@ function assertPublicDiagnosticRedacted(
 
 function assertSceneOracle(
   sceneId: string,
-  result: ShadowComparisonResult,
+  result: ShadowComparisonResult
 ): string | null {
   switch (sceneId) {
     case "eval-whole-250-equivalent": {
       if (result.outcome.kind !== "semantically_equivalent") {
         return `expected semantically_equivalent, got ${result.outcome.kind}`;
       }
-      expectKnownNutrientsCloseTo(result.shadow!.fullMilkNutrition, ORACLE_WHOLE_250);
+      expectKnownNutrientsCloseTo(
+        result.shadow!.fullMilkNutrition,
+        ORACLE_WHOLE_250
+      );
       return null;
     }
     case "eval-sh01-dismiss-duplicate-carton": {
@@ -98,7 +105,10 @@ function assertSceneOracle(
         return `expected semantically_equivalent after dismiss, got ${result.outcome.kind}`;
       }
       expect(result.shadow?.confirmedUnitCount).toBe(1);
-      expectKnownNutrientsCloseTo(result.shadow!.fullMilkNutrition, ORACLE_WHOLE_250);
+      expectKnownNutrientsCloseTo(
+        result.shadow!.fullMilkNutrition,
+        ORACLE_WHOLE_250
+      );
       return null;
     }
     case "eval-sh08-1l-capacity-vs-250-consumed": {
@@ -116,7 +126,10 @@ function assertSceneOracle(
         carbs: ORACLE_WHOLE_250.carbs * 4,
         fat: ORACLE_WHOLE_250.fat * 4,
       });
-      expectKnownNutrientsCloseTo(result.shadow!.fullMilkNutrition, ORACLE_WHOLE_250);
+      expectKnownNutrientsCloseTo(
+        result.shadow!.fullMilkNutrition,
+        ORACLE_WHOLE_250
+      );
       return null;
     }
     case "eval-sh09-aggregate-600ml-once": {
@@ -131,7 +144,7 @@ function assertSceneOracle(
           amount: { min: 600, max: 600 },
           unit: "ml",
           multiplicity: 3,
-        }),
+        })
       );
       expectKnownNutrientsCloseTo(result.shadow!.fullMilkNutrition, {
         kcal: ORACLE_WHOLE_600ML_KCAL,
@@ -152,7 +165,9 @@ function assertSceneOracle(
         carbs: 0,
         fat: 0,
       });
-      expect(result.shadow?.fullMilkNutrition).toEqual(unknownValue("not_observed"));
+      expect(result.shadow?.fullMilkNutrition).toEqual(
+        unknownValue("not_observed")
+      );
       return null;
     }
     case "eval-sh05-evidenced-plus-ambiguous": {
@@ -160,7 +175,9 @@ function assertSceneOracle(
       expect(result.shadow?.supportedPhysicalServingCount).toEqual(known(2));
       expect(result.shadow?.confirmedUnitCount).toBe(2);
       expect(result.shadow?.unresolved).toBe(true);
-      expect(result.shadow?.fullMilkNutrition).toEqual(unknownValue("not_observed"));
+      expect(result.shadow?.fullMilkNutrition).toEqual(
+        unknownValue("not_observed")
+      );
       expectKnownNutrientsCloseTo(result.shadow!.confirmedSubtotal, {
         kcal: ORACLE_TWO_WHOLE_250_KCAL,
         protein: ORACLE_WHOLE_250.protein * 2,
@@ -218,7 +235,9 @@ describe("PR128 Phase 2B1 offline milk-serving Shadow evaluation gate", () => {
         assertPublicDiagnosticRedacted(result, scene.redactionProbe);
         diagnosticPass += 1;
       } catch (error) {
-        failures.push(`${prefix} — public diagnostic redaction failed (${String(error)})`);
+        failures.push(
+          `${prefix} — public diagnostic redaction failed (${String(error)})`
+        );
         continue;
       }
 
@@ -232,7 +251,9 @@ describe("PR128 Phase 2B1 offline milk-serving Shadow evaluation gate", () => {
       `PASS: ${passed}`,
       `FAIL: ${milkShadowEvaluationScenes.length - passed}`,
       `Public diagnostic redaction: ${diagnosticPass}/${milkShadowEvaluationScenes.length}`,
-      ...(failures.length > 0 ? ["", "Failures:", ...failures.map((failure) => `- ${failure}`)] : []),
+      ...(failures.length > 0
+        ? ["", "Failures:", ...failures.map((failure) => `- ${failure}`)]
+        : []),
     ].join("\n");
     process.stdout.write(`${report}\n`);
 
@@ -245,8 +266,12 @@ describe("PR128 Phase 2B1 offline milk-serving Shadow evaluation gate", () => {
     const mixed = compareMilkServingShadow(mixedMeal);
 
     expect(mixed.outcome).toEqual({ kind: "semantically_equivalent" });
-    expect(mixed.shadow?.fullMilkNutrition).toEqual(only.shadow?.fullMilkNutrition);
-    expect(mixed.legacy?.fullMilkNutrition).toEqual(only.legacy?.fullMilkNutrition);
+    expect(mixed.shadow?.fullMilkNutrition).toEqual(
+      only.shadow?.fullMilkNutrition
+    );
+    expect(mixed.legacy?.fullMilkNutrition).toEqual(
+      only.legacy?.fullMilkNutrition
+    );
     expect(mixed.shadow?.nonMilk.unitCount).toBe(2);
     expect(mixed.legacy?.nonMilk).toEqual(mixed.shadow?.nonMilk);
   });
@@ -272,8 +297,12 @@ describe("PR128 Phase 2B1 offline milk-serving Shadow evaluation gate", () => {
         analysis: analysis(order),
       });
       expect(current.outcome).toEqual(baseline.outcome);
-      expect(current.shadow?.fullMilkNutrition).toEqual(baseline.shadow?.fullMilkNutrition);
-      expect(current.shadow?.confirmedUnitCount).toBe(baseline.shadow?.confirmedUnitCount);
+      expect(current.shadow?.fullMilkNutrition).toEqual(
+        baseline.shadow?.fullMilkNutrition
+      );
+      expect(current.shadow?.confirmedUnitCount).toBe(
+        baseline.shadow?.confirmedUnitCount
+      );
     }
   }, 15_000);
 
@@ -291,10 +320,13 @@ describe("PR128 Phase 2B1 offline milk-serving Shadow evaluation gate", () => {
       analysis: scene,
       decisions: authorizedDecisions,
       legacyUserMilkTypeChoices: Object.fromEntries(
-        reconciliation.rows.map((row) => [row.rowId, "whole" as const]),
+        reconciliation.rows.map((row) => [row.rowId, "whole" as const])
       ),
     });
     expect(compared.outcome.kind).toBe("semantically_equivalent");
-    expectKnownNutrientsCloseTo(compared.shadow!.fullMilkNutrition, ORACLE_WHOLE_250);
+    expectKnownNutrientsCloseTo(
+      compared.shadow!.fullMilkNutrition,
+      ORACLE_WHOLE_250
+    );
   });
 });

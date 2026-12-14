@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { effectivePortion, type EditableFoodItem } from "@/lib/domain/editable-meal";
+import {
+  effectivePortion,
+  type EditableFoodItem,
+} from "@/lib/domain/editable-meal";
 import { NutritionService } from "@/lib/nutrition/service";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
 import {
@@ -24,29 +27,32 @@ export type MealCalorieCorrection = z.infer<typeof storedCorrectionSchema>;
 
 function foodBasis(items: readonly EditableFoodItem[]) {
   // Only meal content belongs here. Resolver metadata can change asynchronously.
-  return items.map((item) => {
-    const portion = effectivePortion(item);
-    return JSON.stringify([
-      item.id,
-      item.displayName.trim(),
-      item.identityLevel,
-      portion?.portionMin ?? item.portionMin,
-      portion?.portionMax ?? item.portionMax,
-      portion?.unit ?? item.unit,
-      item.preparationMethod?.trim() || null,
-      (item.visibleIngredients ?? []).map((name) => name.trim()).sort(),
-      item.suspectedDuplicateMilk === true,
-      item.userMilkTypeChoice ?? null,
-      item.otherMilkNotice?.trim() || null,
-    ]);
-  }).sort();
+  return items
+    .map((item) => {
+      const portion = effectivePortion(item);
+      return JSON.stringify([
+        item.id,
+        item.displayName.trim(),
+        item.identityLevel,
+        portion?.portionMin ?? item.portionMin,
+        portion?.portionMax ?? item.portionMax,
+        portion?.unit ?? item.unit,
+        item.preparationMethod?.trim() || null,
+        (item.visibleIngredients ?? []).map((name) => name.trim()).sort(),
+        item.suspectedDuplicateMilk === true,
+        item.userMilkTypeChoice ?? null,
+        item.otherMilkNotice?.trim() || null,
+      ]);
+    })
+    .sort();
 }
 
 export function sameCalorieBasis(
   left: readonly EditableFoodItem[],
-  right: readonly EditableFoodItem[],
+  right: readonly EditableFoodItem[]
 ): boolean {
-  const a = foodBasis(left), b = foodBasis(right);
+  const a = foodBasis(left),
+    b = foodBasis(right);
   return a.length === b.length && a.every((value, index) => value === b[index]);
 }
 
@@ -54,11 +60,15 @@ export function sameCalorieBasis(
 export function resolveCalorieCorrection(
   input: { kcal: number } | null | undefined,
   items: readonly EditableFoodItem[],
-  previous?: { items: readonly EditableFoodItem[]; calorieCorrection?: MealCalorieCorrection | null },
+  previous?: {
+    items: readonly EditableFoodItem[];
+    calorieCorrection?: MealCalorieCorrection | null;
+  }
 ): MealCalorieCorrection | null {
-  if (input !== undefined) return input === null ? null : { kcal: input.kcal, source: "user" };
+  if (input !== undefined)
+    return input === null ? null : { kcal: input.kcal, source: "user" };
   return previous && sameCalorieBasis(items, previous.items)
-    ? previous.calorieCorrection ?? null
+    ? (previous.calorieCorrection ?? null)
     : null;
 }
 
@@ -77,7 +87,10 @@ interface CalorieMeal {
 
 export function mealCalories(meal: CalorieMeal): MealCalorieSummary {
   const unknown: MealCalorieSummary = {
-    range: null, source: "unknown", coverage: "none", invalidCorrection: false,
+    range: null,
+    source: "unknown",
+    coverage: "none",
+    invalidCorrection: false,
   };
   if (meal.mode === "demo") return unknown;
   if (meal.calorieCorrection !== undefined && meal.calorieCorrection !== null) {
@@ -85,7 +98,9 @@ export function mealCalories(meal: CalorieMeal): MealCalorieSummary {
     if (!parsed.success) return { ...unknown, invalidCorrection: true };
     return {
       range: { min: parsed.data.kcal, max: parsed.data.kcal },
-      source: "user", coverage: "complete", invalidCorrection: false,
+      source: "user",
+      coverage: "complete",
+      invalidCorrection: false,
     };
   }
   // A known subtotal is not a whole-meal estimate when any person's confirmed
@@ -93,7 +108,9 @@ export function mealCalories(meal: CalorieMeal): MealCalorieSummary {
   if (hasUnknownConfirmedPortion(meal.items)) {
     return { ...unknown, coverage: "insufficient" };
   }
-  const reference = new NutritionService(new LocalNutritionProvider()).calculateMeal(meal.items);
+  const reference = new NutritionService(
+    new LocalNutritionProvider()
+  ).calculateMeal(meal.items);
   const coverage = mealReferenceEligibility(reference);
   if (!mealShowsTotal(coverage)) {
     return { ...unknown, coverage };
@@ -139,7 +156,10 @@ export function dayCalories(records: CalorieMeal[]): DayCalorieSummary {
   for (const meal of meals) {
     totalItemCount += meal.items.length;
 
-    if (meal.calorieCorrection !== undefined && meal.calorieCorrection !== null) {
+    if (
+      meal.calorieCorrection !== undefined &&
+      meal.calorieCorrection !== null
+    ) {
       const parsed = storedCorrectionSchema.safeParse(meal.calorieCorrection);
       if (!parsed.success) {
         invalidCount += 1;
@@ -180,7 +200,9 @@ export function dayCalories(records: CalorieMeal[]): DayCalorieSummary {
       ? "insufficient"
       : classifyMealCoverage(mealCalorieIncluded, mealConfirmedCount);
     const calorieCoverage =
-      hasPendingDuplicate && rawCoverage === "complete" ? "partial" : rawCoverage;
+      hasPendingDuplicate && rawCoverage === "complete"
+        ? "partial"
+        : rawCoverage;
     if (mealShowsTotal(calorieCoverage)) {
       referenceCount += 1;
       if (calorieCoverage === "partial") partialCount += 1;
@@ -190,7 +212,8 @@ export function dayCalories(records: CalorieMeal[]): DayCalorieSummary {
   }
 
   const incompleteMealCount = partialCount + unknownCount;
-  const isPartial = uncalculatedItemCount > 0 || incompleteMealCount > 0 || invalidCount > 0;
+  const isPartial =
+    uncalculatedItemCount > 0 || incompleteMealCount > 0 || invalidCount > 0;
   return {
     range,
     mealCount: meals.length,

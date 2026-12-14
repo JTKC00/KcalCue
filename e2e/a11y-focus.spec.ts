@@ -1,7 +1,10 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import sharp from "sharp";
 import { createEditableFoodItems } from "../src/lib/domain/editable-meal";
-import { foodAnalysisSchema, type FoodAnalysis } from "../src/lib/domain/food-analysis";
+import {
+  foodAnalysisSchema,
+  type FoodAnalysis,
+} from "../src/lib/domain/food-analysis";
 
 const userId = "22222222-2222-4222-8222-222222222222";
 
@@ -61,7 +64,10 @@ type StoredRecord = {
   [key: string]: unknown;
 };
 
-async function installMockBackend(context: BrowserContext, jpegBytes: Uint8Array) {
+async function installMockBackend(
+  context: BrowserContext,
+  jpegBytes: Uint8Array
+) {
   const records = new Map<string, StoredRecord>();
   const token = `${Buffer.from(JSON.stringify({ alg: "RS256", typ: "JWT" })).toString("base64url")}.${Buffer.from(
     JSON.stringify({
@@ -75,39 +81,49 @@ async function installMockBackend(context: BrowserContext, jpegBytes: Uint8Array
       aud: "demo-kcalcue",
       iss: "https://securetoken.google.com/demo-kcalcue",
       firebase: { sign_in_provider: "password" },
-    }),
+    })
   ).toString("base64url")}.test`;
 
-  await context.route("https://identitytoolkit.googleapis.com/**", async (route) => {
-    const url = route.request().url();
-    if (url.includes("sendOobCode")) return route.fulfill({ json: { email: "a11y@example.com" } });
-    if (url.includes("lookup")) {
+  await context.route(
+    "https://identitytoolkit.googleapis.com/**",
+    async (route) => {
+      const url = route.request().url();
+      if (url.includes("sendOobCode"))
+        return route.fulfill({ json: { email: "a11y@example.com" } });
+      if (url.includes("lookup")) {
+        return route.fulfill({
+          json: {
+            users: [
+              {
+                localId: userId,
+                email: "a11y@example.com",
+                emailVerified: true,
+                providerUserInfo: [
+                  {
+                    providerId: "password",
+                    email: "a11y@example.com",
+                    federatedId: "a11y@example.com",
+                  },
+                ],
+                lastLoginAt: String(Date.now()),
+                createdAt: String(Date.now()),
+              },
+            ],
+          },
+        });
+      }
       return route.fulfill({
         json: {
-          users: [
-            {
-              localId: userId,
-              email: "a11y@example.com",
-              emailVerified: true,
-              providerUserInfo: [{ providerId: "password", email: "a11y@example.com", federatedId: "a11y@example.com" }],
-              lastLoginAt: String(Date.now()),
-              createdAt: String(Date.now()),
-            },
-          ],
+          localId: userId,
+          email: "a11y@example.com",
+          idToken: token,
+          refreshToken: "test-refresh",
+          expiresIn: "3600",
+          isNewUser: false,
         },
       });
     }
-    return route.fulfill({
-      json: {
-        localId: userId,
-        email: "a11y@example.com",
-        idToken: token,
-        refreshToken: "test-refresh",
-        expiresIn: "3600",
-        isNewUser: false,
-      },
-    });
-  });
+  );
 
   await context.route("https://securetoken.googleapis.com/**", (route) =>
     route.fulfill({
@@ -119,31 +135,37 @@ async function installMockBackend(context: BrowserContext, jpegBytes: Uint8Array
         token_type: "Bearer",
         project_id: "demo-kcalcue",
       },
-    }),
+    })
   );
 
   await context.route("**/api/status", (route) =>
-    route.fulfill({ json: { online: true, photoUploadsEnabled: true } }),
+    route.fulfill({ json: { online: true, photoUploadsEnabled: true } })
   );
 
   await context.route("**/api/analyze", (route) =>
-    route.fulfill({ json: { mode: "live", analysis: multiItemAnalysis } }),
+    route.fulfill({ json: { mode: "live", analysis: multiItemAnalysis } })
   );
 
   await context.route("**/api/nutrition/resolve", (route) =>
     route.fulfill({
       json: {
         provider: "kcalcue-reference",
-        matches: createEditableFoodItems(multiItemAnalysis.foods).map((item) => item.nutritionMatch),
+        matches: createEditableFoodItems(multiItemAnalysis.foods).map(
+          (item) => item.nutritionMatch
+        ),
       },
-    }),
+    })
   );
 
   await context.route("**/api/meals**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     if (url.pathname === "/api/meals/photo" && req.method() === "POST") {
-      return route.fulfill({ status: 200, contentType: "image/jpeg", body: Buffer.from(jpegBytes) });
+      return route.fulfill({
+        status: 200,
+        contentType: "image/jpeg",
+        body: Buffer.from(jpegBytes),
+      });
     }
     if (req.method() === "GET") {
       return route.fulfill({ json: { records: [...records.values()] } });
@@ -168,11 +190,15 @@ async function installMockBackend(context: BrowserContext, jpegBytes: Uint8Array
 
 async function login(page: Page) {
   await page.getByRole("button", { name: "帳戶與安裝", exact: true }).click();
-  await page.getByRole("textbox", { name: "Email", exact: true }).fill("a11y@example.com");
+  await page
+    .getByRole("textbox", { name: "Email", exact: true })
+    .fill("a11y@example.com");
   await page.getByRole("button", { name: "寄出登入連結", exact: true }).click();
   await expect(page.getByText(/已寄出登入連結/)).toBeVisible();
   await page.goto("/?apiKey=test-firebase-key&oobCode=test-code&mode=signIn");
-  await expect(page.getByRole("heading", { name: "今日飲食", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "今日飲食", exact: true })
+  ).toBeVisible();
 }
 
 type ObscurationViolation = {
@@ -198,7 +224,9 @@ async function auditEditorKeyboardTraversal(page: Page): Promise<{
     if (!editor) return false;
     const selector =
       'a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex="-1"])';
-    const candidates = [...editor.querySelectorAll<HTMLElement>(selector)].filter((el) => {
+    const candidates = [
+      ...editor.querySelectorAll<HTMLElement>(selector),
+    ].filter((el) => {
       if (el.hidden || el.closest("[hidden]")) return false;
       const rect = el.getBoundingClientRect();
       return rect.width > 0 && rect.height > 0;
@@ -209,7 +237,10 @@ async function auditEditorKeyboardTraversal(page: Page): Promise<{
   });
   expect(focusedFirst).toBe(true);
 
-  const checkActiveElement = async (direction: "Tab" | "Shift+Tab", step: number) => {
+  const checkActiveElement = async (
+    direction: "Tab" | "Shift+Tab",
+    step: number
+  ) => {
     const result = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement | null;
       if (!el || el === document.body) return null;
@@ -217,26 +248,59 @@ async function auditEditorKeyboardTraversal(page: Page): Promise<{
       const inSaveBar = Boolean(el.closest(".save-bar"));
       const inNav = Boolean(el.closest(".journal-nav"));
       if (!inEditor || inSaveBar || inNav) {
-        return { inEditor, inSaveBar, inNav, violations: [] as Array<{ overlay: string; overlapPx: number }>, tag: el.tagName, label: "" };
+        return {
+          inEditor,
+          inSaveBar,
+          inNav,
+          violations: [] as Array<{ overlay: string; overlapPx: number }>,
+          tag: el.tagName,
+          label: "",
+        };
       }
 
       const rect = el.getBoundingClientRect();
       const overlays: Array<{ name: string; rect: DOMRect }> = [];
       const nav = document.querySelector<HTMLElement>(".journal-nav");
-      if (nav) overlays.push({ name: ".journal-nav", rect: nav.getBoundingClientRect() });
-      const navAdd = document.querySelector<HTMLElement>(".journal-nav .journal-nav-add");
-      if (navAdd) overlays.push({ name: ".journal-nav-add", rect: navAdd.getBoundingClientRect() });
-      const saveBar = document.querySelector<HTMLElement>(".save-bar:not(.is-idle)");
+      if (nav)
+        overlays.push({
+          name: ".journal-nav",
+          rect: nav.getBoundingClientRect(),
+        });
+      const navAdd = document.querySelector<HTMLElement>(
+        ".journal-nav .journal-nav-add"
+      );
+      if (navAdd)
+        overlays.push({
+          name: ".journal-nav-add",
+          rect: navAdd.getBoundingClientRect(),
+        });
+      const saveBar = document.querySelector<HTMLElement>(
+        ".save-bar:not(.is-idle)"
+      );
       if (saveBar && getComputedStyle(saveBar).position === "sticky") {
-        overlays.push({ name: ".save-bar", rect: saveBar.getBoundingClientRect() });
+        overlays.push({
+          name: ".save-bar",
+          rect: saveBar.getBoundingClientRect(),
+        });
       }
 
       const found: Array<{ overlay: string; overlapPx: number }> = [];
       for (const overlay of overlays) {
-        const xOverlap = Math.max(0, Math.min(rect.right, overlay.rect.right) - Math.max(rect.left, overlay.rect.left));
-        const yOverlap = Math.max(0, Math.min(rect.bottom, overlay.rect.bottom) - Math.max(rect.top, overlay.rect.top));
+        const xOverlap = Math.max(
+          0,
+          Math.min(rect.right, overlay.rect.right) -
+            Math.max(rect.left, overlay.rect.left)
+        );
+        const yOverlap = Math.max(
+          0,
+          Math.min(rect.bottom, overlay.rect.bottom) -
+            Math.max(rect.top, overlay.rect.top)
+        );
         if (xOverlap > 0.5 && yOverlap > 0.5) {
-          found.push({ overlay: overlay.name, overlapPx: Math.round(yOverlap) });
+          found.push({
+            overlay: overlay.name,
+            overlapPx: Math.round(yOverlap),
+          });
         }
       }
 
@@ -247,7 +311,14 @@ async function auditEditorKeyboardTraversal(page: Page): Promise<{
         el.id ||
         el.className;
 
-      return { inEditor, inSaveBar, inNav, violations: found, tag: el.tagName, label };
+      return {
+        inEditor,
+        inSaveBar,
+        inNav,
+        violations: found,
+        tag: el.tagName,
+        label,
+      };
     });
 
     if (!result) return { inEditor: false, inSaveBar: false, inNav: false };
@@ -294,8 +365,13 @@ for (const viewport of [
     page,
     context,
   }) => {
-    await page.setViewportSize({ width: viewport.width, height: viewport.height });
-    const jpeg = await sharp({ create: { width: 80, height: 60, channels: 3, background: "green" } })
+    await page.setViewportSize({
+      width: viewport.width,
+      height: viewport.height,
+    });
+    const jpeg = await sharp({
+      create: { width: 80, height: 60, channels: 3, background: "green" },
+    })
       .jpeg()
       .toBuffer();
     await installMockBackend(context, jpeg);
@@ -304,16 +380,23 @@ for (const viewport of [
 
     // 1. Live AI meal editor (includes .save-review-note in sticky .save-bar).
     await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
-    await page.locator('input[type="file"]').nth(1).setInputFiles({
-      name: "meal.jpg",
-      mimeType: "image/jpeg",
-      buffer: Buffer.from(jpeg),
-    });
+    await page
+      .locator('input[type="file"]')
+      .nth(1)
+      .setInputFiles({
+        name: "meal.jpg",
+        mimeType: "image/jpeg",
+        buffer: Buffer.from(jpeg),
+      });
     await page.getByRole("button", { name: "開始分析", exact: true }).click();
     await expect(page.locator(".save-review-note")).toBeVisible();
 
     const aiSaveBarHeight = await page.evaluate(() =>
-      parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--save-bar-height")),
+      parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue(
+          "--save-bar-height"
+        )
+      )
     );
     expect(aiSaveBarHeight).toBeGreaterThan(50);
 
@@ -323,28 +406,39 @@ for (const viewport of [
 
     // Save the meal so we can test the saved meal photo picker (FilePickerButton) and manual edits.
     await page.getByRole("button", { name: "儲存餐點", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "今日飲食", exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "今日飲食", exact: true })
+    ).toBeVisible();
 
     // Closing the editor resets --save-bar-height to 0px.
     const closedSaveBarHeight = await page.evaluate(() =>
-      document.documentElement.style.getPropertyValue("--save-bar-height").trim(),
+      document.documentElement.style
+        .getPropertyValue("--save-bar-height")
+        .trim()
     );
     expect(closedSaveBarHeight).toBe("0px");
 
     // 2. Reopen saved meal to verify FilePickerButton focus ring & keyboard activation.
     await page.getByRole("button", { name: "查看／修正", exact: true }).click();
-    const photoPickerBtn = page.getByRole("button", { name: "附設餐點縮圖", exact: true });
+    const photoPickerBtn = page.getByRole("button", {
+      name: "附設餐點縮圖",
+      exact: true,
+    });
     await expect(photoPickerBtn).toBeVisible();
 
     // Tab until focus lands on the saved meal photo picker button.
     await page.evaluate(() => {
-      const note = document.querySelector<HTMLElement>(".journal-editor textarea");
+      const note = document.querySelector<HTMLElement>(
+        ".journal-editor textarea"
+      );
       note?.focus();
     });
     let landed = false;
     for (let i = 0; i < 15; i++) {
       await page.keyboard.press("Tab");
-      const isPicker = await photoPickerBtn.evaluate((el) => document.activeElement === el);
+      const isPicker = await photoPickerBtn.evaluate(
+        (el) => document.activeElement === el
+      );
       if (isPicker) {
         landed = true;
         break;
@@ -376,7 +470,9 @@ for (const viewport of [
 
     const screenshotDir = process.env.A11Y_SCREENSHOT_DIR;
     if (screenshotDir) {
-      await page.screenshot({ path: `${screenshotDir}/a11y-photo-picker-focus-${viewport.name}.png` });
+      await page.screenshot({
+        path: `${screenshotDir}/a11y-photo-picker-focus-${viewport.name}.png`,
+      });
     }
 
     // Verify Enter and Space open the native file chooser.
@@ -394,16 +490,27 @@ for (const viewport of [
 
     // Discard saved meal edit and test the manual meal editor traversal.
     await page.getByRole("button", { name: "放棄修改", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "今日飲食", exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "今日飲食", exact: true })
+    ).toBeVisible();
 
     // 3. Manual meal editor traversal.
     await page.getByRole("button", { name: /^手動記餐/ }).click();
-    await page.getByRole("combobox", { name: "食物名稱", exact: true }).fill("白飯");
+    await page
+      .getByRole("combobox", { name: "食物名稱", exact: true })
+      .fill("白飯");
     await page.getByRole("button", { name: "新增食物", exact: true }).click();
-    await page.getByRole("combobox", { name: "食物名稱", exact: true }).nth(1).fill("白切雞");
+    await page
+      .getByRole("combobox", { name: "食物名稱", exact: true })
+      .nth(1)
+      .fill("白切雞");
 
     const manualSaveBarHeight = await page.evaluate(() =>
-      parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--save-bar-height")),
+      parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue(
+          "--save-bar-height"
+        )
+      )
     );
     expect(manualSaveBarHeight).toBeGreaterThan(50);
 
@@ -417,7 +524,9 @@ for (const viewport of [
       await note.focus();
       await page.keyboard.press("Shift+Tab");
       await page.keyboard.press("Tab");
-      await page.screenshot({ path: `${screenshotDir}/a11y-manual-editor-focus-${viewport.name}.png` });
+      await page.screenshot({
+        path: `${screenshotDir}/a11y-manual-editor-focus-${viewport.name}.png`,
+      });
     }
   });
 }

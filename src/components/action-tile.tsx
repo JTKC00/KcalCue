@@ -23,8 +23,7 @@ export function ActionTile({
         {icon}
       </span>
       <span>
-        <strong>{label}</strong>{" "}
-        <small>{subtitle}</small>
+        <strong>{label}</strong> <small>{subtitle}</small>
       </span>
     </button>
   );

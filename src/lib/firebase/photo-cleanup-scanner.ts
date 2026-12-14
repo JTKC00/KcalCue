@@ -13,10 +13,19 @@ const assetPath = /^kcalcueUsers\/([^/]+)\/photoAssets\/([0-9a-fA-F-]{36})$/;
 const STALE_DELETING_MS = 24 * 60 * 60 * 1000;
 
 function validCursorPath(path: unknown): path is string {
-  if (typeof path !== "string" || path.length > 1024 || /[\x00-\x1f]/u.test(path)) return false;
+  if (
+    typeof path !== "string" ||
+    path.length > 1024 ||
+    /[\x00-\x1f]/u.test(path)
+  )
+    return false;
   const segments = path.split("/");
-  return segments.length >= 2 && segments.length % 2 === 0 && segments.every(Boolean) &&
-    segments[segments.length - 2] === "photoAssets";
+  return (
+    segments.length >= 2 &&
+    segments.length % 2 === 0 &&
+    segments.every(Boolean) &&
+    segments[segments.length - 2] === "photoAssets"
+  );
 }
 
 export interface PhotoCleanupBatchResult {
@@ -25,7 +34,11 @@ export interface PhotoCleanupBatchResult {
   cursor: string | null;
   staleOver24hCount: number;
   stoppedEarly?: boolean;
-  outcomes: Array<{ path: string; result: PhotoCleanupResult | "invalid_path" | "error"; code?: string }>;
+  outcomes: Array<{
+    path: string;
+    result: PhotoCleanupResult | "invalid_path" | "error";
+    code?: string;
+  }>;
 }
 
 export interface PhotoCleanupBatchOptions extends PhotoAbsenceProofOptions {
@@ -39,10 +52,15 @@ export interface PhotoCleanupBatchOptions extends PhotoAbsenceProofOptions {
 // later assets.
 export async function runDeletingPhotoCleanupBatch(
   db: Firestore,
-  objects: Pick<ExactPhotoObjectStore, "metadata" | "read" | "deleteGeneration"> &
-    Partial<Pick<ExactPhotoObjectStore, "verifyGenerationAbsent" | "verifyKeyAbsent">>,
+  objects: Pick<
+    ExactPhotoObjectStore,
+    "metadata" | "read" | "deleteGeneration"
+  > &
+    Partial<
+      Pick<ExactPhotoObjectStore, "verifyGenerationAbsent" | "verifyKeyAbsent">
+    >,
   maxItems = 5,
-  options?: PhotoCleanupBatchOptions,
+  options?: PhotoCleanupBatchOptions
 ): Promise<PhotoCleanupBatchResult> {
   if (!Number.isInteger(maxItems) || maxItems < 1 || maxItems > 10)
     throw new HttpError(400, "invalid_photo_cleanup_batch");
@@ -51,10 +69,13 @@ export async function runDeletingPhotoCleanupBatch(
   const previous = before.data()?.lastPath ?? null;
   if (previous !== null && !validCursorPath(previous))
     throw new HttpError(503, "photo_cleanup_cursor_corrupt");
-  const base = db.collectionGroup("photoAssets")
+  const base = db
+    .collectionGroup("photoAssets")
     .where("state", "==", "deleting")
     .orderBy(FieldPath.documentId());
-  let page = await (previous === null ? base : base.startAfter(previous)).limit(maxItems).get();
+  let page = await (previous === null ? base : base.startAfter(previous))
+    .limit(maxItems)
+    .get();
   let wrapped = false;
   if (page.empty && previous !== null) {
     page = await base.limit(maxItems).get();
@@ -77,7 +98,10 @@ export async function runDeletingPhotoCleanupBatch(
       break;
     }
     const updatedAt = doc.data()?.updatedAt;
-    if (updatedAt instanceof Timestamp && nowMs - updatedAt.toMillis() > STALE_DELETING_MS) {
+    if (
+      updatedAt instanceof Timestamp &&
+      nowMs - updatedAt.toMillis() > STALE_DELETING_MS
+    ) {
       staleOver24hCount += 1;
     }
     const match = assetPath.exec(doc.ref.path);
@@ -87,12 +111,19 @@ export async function runDeletingPhotoCleanupBatch(
     }
     try {
       const result = await reconcileUnknownPhotoGenerationAndCleanup(
-        db, objects, match[1], match[2], options,
+        db,
+        objects,
+        match[1],
+        match[2],
+        options
       );
       outcomes.push({ path: doc.ref.path, result });
     } catch (error) {
-      outcomes.push({ path: doc.ref.path, result: "error",
-        code: error instanceof HttpError ? error.code : "service_unavailable" });
+      outcomes.push({
+        path: doc.ref.path,
+        result: "error",
+        code: error instanceof HttpError ? error.code : "service_unavailable",
+      });
     }
   }
   return {

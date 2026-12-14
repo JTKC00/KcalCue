@@ -1,7 +1,10 @@
 import type { Firestore } from "firebase-admin/firestore";
 import { Timestamp } from "firebase-admin/firestore";
 import { HttpError } from "@/lib/server/auth";
-import type { ExactPhotoObjectStore, PhotoBucketIdentity } from "./photo-object-store";
+import type {
+  ExactPhotoObjectStore,
+  PhotoBucketIdentity,
+} from "./photo-object-store";
 import { runPhotoExpiryBatch } from "./photo-expiry-scanner";
 import { runAttachedPhotoTombstoneBatch } from "./photo-attached-tombstone-scanner";
 import { runDeletingPhotoCleanupBatch } from "./photo-cleanup-scanner";
@@ -59,7 +62,7 @@ async function withBoundedRetry<T>(
   maxPhaseRetries: number,
   retryDelayMs: number,
   sleep: (ms: number) => Promise<void>,
-  canRetry?: () => Promise<boolean>,
+  canRetry?: () => Promise<boolean>
 ): Promise<T> {
   let attempt = 0;
   while (true) {
@@ -84,7 +87,7 @@ async function withBoundedRetry<T>(
 function summarizeOutcomes(
   outcomes: Array<{ result: string; code?: string }>,
   scanned: number,
-  successResults: Set<string>,
+  successResults: Set<string>
 ): PhotoMaintenancePhaseSummary {
   const errorCodes = new Set<string>();
   let processed = 0;
@@ -110,7 +113,9 @@ function failedPhaseSummary(error: unknown): PhotoMaintenancePhaseSummary {
     scanned: 0,
     processed: 0,
     errors: 1,
-    errorCodes: [error instanceof HttpError ? error.code : "service_unavailable"],
+    errorCodes: [
+      error instanceof HttpError ? error.code : "service_unavailable",
+    ],
   };
 }
 
@@ -119,19 +124,32 @@ function failedPhaseSummary(error: unknown): PhotoMaintenancePhaseSummary {
 // fail-closed monitoring metrics.
 export async function runPhotoMaintenanceCycle(
   db: Firestore,
-  objects: Pick<ExactPhotoObjectStore, "metadata" | "read" | "deleteGeneration"> &
-    Partial<Pick<ExactPhotoObjectStore, "verifyGenerationAbsent" | "verifyKeyAbsent">>,
-  options: PhotoMaintenanceOptions = {},
+  objects: Pick<
+    ExactPhotoObjectStore,
+    "metadata" | "read" | "deleteGeneration"
+  > &
+    Partial<
+      Pick<ExactPhotoObjectStore, "verifyGenerationAbsent" | "verifyKeyAbsent">
+    >,
+  options: PhotoMaintenanceOptions = {}
 ): Promise<PhotoMaintenanceCycleResult> {
   const maxItems = options.maxItems ?? 5;
   if (!Number.isInteger(maxItems) || maxItems < 1 || maxItems > 10)
     throw new HttpError(400, "invalid_photo_maintenance_batch");
   const leaseMs = Math.max(2_000, options.leaseMs ?? DEFAULT_LEASE_MS);
-  const maxCycleMs = Math.max(1_000, Math.min(options.maxCycleMs ?? DEFAULT_MAX_CYCLE_MS, leaseMs - 1_000));
-  const maxPhaseRetries = Math.min(2, Math.max(0, options.maxPhaseRetries ?? 1));
+  const maxCycleMs = Math.max(
+    1_000,
+    Math.min(options.maxCycleMs ?? DEFAULT_MAX_CYCLE_MS, leaseMs - 1_000)
+  );
+  const maxPhaseRetries = Math.min(
+    2,
+    Math.max(0, options.maxPhaseRetries ?? 1)
+  );
   const retryDelayMs = options.retryDelayMs ?? 250;
   const now = options.now ?? (() => Date.now());
-  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const sleep =
+    options.sleep ??
+    ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
   const startMs = now();
   const stateRef = db.doc(maintenancePath);
@@ -140,15 +158,20 @@ export async function runPhotoMaintenanceCycle(
   const acquisition = await db.runTransaction(async (tx) => {
     const snap = await tx.get(stateRef);
     const data = snap.data();
-    const leaseUntil = data?.leaseUntil instanceof Timestamp ? data.leaseUntil.toMillis() : 0;
+    const leaseUntil =
+      data?.leaseUntil instanceof Timestamp ? data.leaseUntil.toMillis() : 0;
     if (leaseUntil > startMs && typeof data?.leaseRunId === "string") {
       throw new HttpError(409, "photo_maintenance_busy");
     }
-    const backoffUntil = data?.backoffUntil instanceof Timestamp ? data.backoffUntil.toMillis() : 0;
+    const backoffUntil =
+      data?.backoffUntil instanceof Timestamp
+        ? data.backoffUntil.toMillis()
+        : 0;
     const rawFailures = data?.consecutiveFailures;
-    const consecutiveFailures = Number.isInteger(rawFailures) && (rawFailures as number) >= 0
-      ? (rawFailures as number)
-      : 0;
+    const consecutiveFailures =
+      Number.isInteger(rawFailures) && (rawFailures as number) >= 0
+        ? (rawFailures as number)
+        : 0;
     if (backoffUntil > startMs) {
       return {
         backedOff: true as const,
@@ -156,12 +179,16 @@ export async function runPhotoMaintenanceCycle(
         consecutiveFailures,
       };
     }
-    tx.set(stateRef, {
-      leaseRunId: runId,
-      leaseUntil: Timestamp.fromMillis(startMs + leaseMs),
-      lastRunAt: Timestamp.fromMillis(startMs),
-      consecutiveFailures,
-    }, { merge: true });
+    tx.set(
+      stateRef,
+      {
+        leaseRunId: runId,
+        leaseUntil: Timestamp.fromMillis(startMs + leaseMs),
+        lastRunAt: Timestamp.fromMillis(startMs),
+        consecutiveFailures,
+      },
+      { merge: true }
+    );
     return { backedOff: false as const, consecutiveFailures };
   });
 
@@ -179,10 +206,30 @@ export async function runPhotoMaintenanceCycle(
   }
 
   let leaseUntilMs = startMs + leaseMs;
-  let expirySummary: PhotoMaintenancePhaseSummary = { scanned: 0, processed: 0, errors: 0, errorCodes: [] };
-  let attachedSummary: PhotoMaintenancePhaseSummary = { scanned: 0, processed: 0, errors: 0, errorCodes: [] };
-  let deletingSummary: PhotoMaintenancePhaseSummary = { scanned: 0, processed: 0, errors: 0, errorCodes: [] };
-  let deletedSummary: PhotoMaintenancePhaseSummary = { scanned: 0, processed: 0, errors: 0, errorCodes: [] };
+  let expirySummary: PhotoMaintenancePhaseSummary = {
+    scanned: 0,
+    processed: 0,
+    errors: 0,
+    errorCodes: [],
+  };
+  let attachedSummary: PhotoMaintenancePhaseSummary = {
+    scanned: 0,
+    processed: 0,
+    errors: 0,
+    errorCodes: [],
+  };
+  let deletingSummary: PhotoMaintenancePhaseSummary = {
+    scanned: 0,
+    processed: 0,
+    errors: 0,
+    errorCodes: [],
+  };
+  let deletedSummary: PhotoMaintenancePhaseSummary = {
+    scanned: 0,
+    processed: 0,
+    errors: 0,
+    errorCodes: [],
+  };
   let staleOver24hCount = 0;
   let budgetExceeded = false;
 
@@ -198,13 +245,18 @@ export async function runPhotoMaintenanceCycle(
     await db.runTransaction(async (tx) => {
       const current = await tx.get(stateRef);
       const data = current.data();
-      const storedLeaseUntil = data?.leaseUntil instanceof Timestamp ? data.leaseUntil.toMillis() : 0;
+      const storedLeaseUntil =
+        data?.leaseUntil instanceof Timestamp ? data.leaseUntil.toMillis() : 0;
       if (data?.leaseRunId !== runId || storedLeaseUntil <= currentMs) {
         throw new HttpError(409, "photo_maintenance_lease_lost");
       }
-      tx.set(stateRef, {
-        leaseUntil: Timestamp.fromMillis(currentMs + leaseMs),
-      }, { merge: true });
+      tx.set(
+        stateRef,
+        {
+          leaseUntil: Timestamp.fromMillis(currentMs + leaseMs),
+        },
+        { merge: true }
+      );
     });
     leaseUntilMs = currentMs + leaseMs;
     return true;
@@ -214,65 +266,107 @@ export async function runPhotoMaintenanceCycle(
     try {
       const expiry = await withBoundedRetry(
         () => runPhotoExpiryBatch(db, maxItems, Timestamp.fromMillis(now())),
-        maxPhaseRetries, retryDelayMs, sleep, renewLeaseIfWithinBudget,
+        maxPhaseRetries,
+        retryDelayMs,
+        sleep,
+        renewLeaseIfWithinBudget
       );
-      expirySummary = summarizeOutcomes(expiry.outcomes, expiry.scanned, new Set(["deleting"]));
+      expirySummary = summarizeOutcomes(
+        expiry.outcomes,
+        expiry.scanned,
+        new Set(["deleting"])
+      );
     } catch (error) {
-      if (error instanceof HttpError && error.code === "photo_maintenance_lease_lost") throw error;
+      if (
+        error instanceof HttpError &&
+        error.code === "photo_maintenance_lease_lost"
+      )
+        throw error;
       expirySummary = failedPhaseSummary(error);
     }
 
-    if (!budgetExceeded && await renewLeaseIfWithinBudget()) {
+    if (!budgetExceeded && (await renewLeaseIfWithinBudget())) {
       try {
         const attached = await withBoundedRetry(
           () => runAttachedPhotoTombstoneBatch(db, maxItems),
-          maxPhaseRetries, retryDelayMs, sleep, renewLeaseIfWithinBudget,
+          maxPhaseRetries,
+          retryDelayMs,
+          sleep,
+          renewLeaseIfWithinBudget
         );
-        attachedSummary = summarizeOutcomes(attached.outcomes, attached.scanned, new Set(["deleting"]));
+        attachedSummary = summarizeOutcomes(
+          attached.outcomes,
+          attached.scanned,
+          new Set(["deleting"])
+        );
       } catch (error) {
-        if (error instanceof HttpError && error.code === "photo_maintenance_lease_lost") throw error;
+        if (
+          error instanceof HttpError &&
+          error.code === "photo_maintenance_lease_lost"
+        )
+          throw error;
         attachedSummary = failedPhaseSummary(error);
       }
     }
 
-    if (!budgetExceeded && await renewLeaseIfWithinBudget()) {
+    if (!budgetExceeded && (await renewLeaseIfWithinBudget())) {
       try {
         const deleting = await withBoundedRetry(
-          () => runDeletingPhotoCleanupBatch(db, objects, maxItems, {
-            absenceProof: options.absenceProof,
-            nowMs: now(),
-            beforeItem: renewLeaseIfWithinBudget,
-          }),
-          maxPhaseRetries, retryDelayMs, sleep, renewLeaseIfWithinBudget,
+          () =>
+            runDeletingPhotoCleanupBatch(db, objects, maxItems, {
+              absenceProof: options.absenceProof,
+              nowMs: now(),
+              beforeItem: renewLeaseIfWithinBudget,
+            }),
+          maxPhaseRetries,
+          retryDelayMs,
+          sleep,
+          renewLeaseIfWithinBudget
         );
         staleOver24hCount = deleting.staleOver24hCount;
         deletingSummary = summarizeOutcomes(
           deleting.outcomes,
           deleting.scanned,
-          new Set(["deleted", "already_deleted"]),
+          new Set(["deleted", "already_deleted"])
         );
       } catch (error) {
-        if (error instanceof HttpError && error.code === "photo_maintenance_lease_lost") throw error;
+        if (
+          error instanceof HttpError &&
+          error.code === "photo_maintenance_lease_lost"
+        )
+          throw error;
         deletingSummary = failedPhaseSummary(error);
       }
     }
 
-    if (!budgetExceeded && await renewLeaseIfWithinBudget()) {
+    if (!budgetExceeded && (await renewLeaseIfWithinBudget())) {
       try {
         const deleted = await withBoundedRetry(
-          () => runDeletedPhotoReconcileBatch(db, objects, maxItems, {
-            absenceProof: options.absenceProof,
-            beforeItem: renewLeaseIfWithinBudget,
-          }),
-          maxPhaseRetries, retryDelayMs, sleep, renewLeaseIfWithinBudget,
+          () =>
+            runDeletedPhotoReconcileBatch(db, objects, maxItems, {
+              absenceProof: options.absenceProof,
+              beforeItem: renewLeaseIfWithinBudget,
+            }),
+          maxPhaseRetries,
+          retryDelayMs,
+          sleep,
+          renewLeaseIfWithinBudget
         );
         deletedSummary = summarizeOutcomes(
           deleted.outcomes,
           deleted.scanned,
-          new Set(["deleted_late_generation", "already_reconciled", "confirmed_absent"]),
+          new Set([
+            "deleted_late_generation",
+            "already_reconciled",
+            "confirmed_absent",
+          ])
         );
       } catch (error) {
-        if (error instanceof HttpError && error.code === "photo_maintenance_lease_lost") throw error;
+        if (
+          error instanceof HttpError &&
+          error.code === "photo_maintenance_lease_lost"
+        )
+          throw error;
         deletedSummary = failedPhaseSummary(error);
       }
     }
@@ -283,30 +377,39 @@ export async function runPhotoMaintenanceCycle(
       attachedSummary.errors +
       deletingSummary.errors +
       deletedSummary.errors;
-    const nextFailures = totalErrors > 0 ? acquisition.consecutiveFailures + 1 : 0;
-    const backoffMs = nextFailures > 0
-      ? Math.min(MAX_BACKOFF_MS, BASE_BACKOFF_MS * (2 ** (nextFailures - 1)))
-      : 0;
+    const nextFailures =
+      totalErrors > 0 ? acquisition.consecutiveFailures + 1 : 0;
+    const backoffMs =
+      nextFailures > 0
+        ? Math.min(MAX_BACKOFF_MS, BASE_BACKOFF_MS * 2 ** (nextFailures - 1))
+        : 0;
 
     await db.runTransaction(async (tx) => {
       const current = await tx.get(stateRef);
       if (current.data()?.leaseRunId !== runId) return;
-      tx.set(stateRef, {
-        leaseRunId: null,
-        leaseUntil: null,
-        consecutiveFailures: nextFailures,
-        backoffUntil: backoffMs > 0 ? Timestamp.fromMillis(finishMs + backoffMs) : null,
-        ...(totalErrors === 0 && !budgetExceeded ? { lastSucceededAt: Timestamp.fromMillis(finishMs) } : {}),
-        lastSummary: {
-          elapsedMs: Math.max(0, finishMs - startMs),
-          staleOver24hCount,
-          budgetExceeded,
-          expiry: expirySummary,
-          attachedTombstones: attachedSummary,
-          deletingCleanup: deletingSummary,
-          deletedReconcile: deletedSummary,
+      tx.set(
+        stateRef,
+        {
+          leaseRunId: null,
+          leaseUntil: null,
+          consecutiveFailures: nextFailures,
+          backoffUntil:
+            backoffMs > 0 ? Timestamp.fromMillis(finishMs + backoffMs) : null,
+          ...(totalErrors === 0 && !budgetExceeded
+            ? { lastSucceededAt: Timestamp.fromMillis(finishMs) }
+            : {}),
+          lastSummary: {
+            elapsedMs: Math.max(0, finishMs - startMs),
+            staleOver24hCount,
+            budgetExceeded,
+            expiry: expirySummary,
+            attachedTombstones: attachedSummary,
+            deletingCleanup: deletingSummary,
+            deletedReconcile: deletedSummary,
+          },
         },
-      }, { merge: true });
+        { merge: true }
+      );
     });
   }
 
@@ -315,7 +418,8 @@ export async function runPhotoMaintenanceCycle(
     attachedSummary.errors +
     deletingSummary.errors +
     deletedSummary.errors;
-  const consecutiveFailures = totalErrors > 0 ? acquisition.consecutiveFailures + 1 : 0;
+  const consecutiveFailures =
+    totalErrors > 0 ? acquisition.consecutiveFailures + 1 : 0;
   const alert =
     staleOver24hCount > 0 ||
     totalErrors > 0 ||

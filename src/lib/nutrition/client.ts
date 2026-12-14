@@ -20,7 +20,7 @@ const BARCODE_CUE_RE = /(?:^|[^0-9])\d{8,14}(?:$|[^0-9])/;
 
 export function isExactLocalProfileMatch(
   food: Pick<FoodEstimate, "displayName" | "normalizedName">,
-  match: NutritionMatch | null | undefined,
+  match: NutritionMatch | null | undefined
 ): boolean {
   if (!match?.includedInTotal || !match.profile) return false;
   const names = [
@@ -36,17 +36,21 @@ export function isExactLocalProfileMatch(
 }
 
 function hasServerCatalogContextCue(
-  food: Pick<ResolvableFood, "displayName" | "normalizedName" | "notes">,
+  food: Pick<ResolvableFood, "displayName" | "normalizedName" | "notes">
 ): boolean {
   if (food.notes?.trim()) return true;
-  if (BARCODE_CUE_RE.test(food.displayName) || BARCODE_CUE_RE.test(food.normalizedName)) return true;
+  if (
+    BARCODE_CUE_RE.test(food.displayName) ||
+    BARCODE_CUE_RE.test(food.normalizedName)
+  )
+    return true;
   return false;
 }
 
 export function needsServerCatalogCheck(
   food: ResolvableFood,
   localMatch: NutritionMatch | null | undefined,
-  mealContext?: MealPlantMilkContext,
+  mealContext?: MealPlantMilkContext
 ): boolean {
   if (food.suspectedDuplicateMilk === true) return false;
   if (food.userMilkTypeChoice != null) return false;
@@ -71,9 +75,7 @@ export interface NutritionResolveResponse {
   warnings?: Array<{ index?: number; code?: string }>;
 }
 
-function nutritionIdentityKey(
-  identity: NutritionMatch["identity"],
-): string {
+function nutritionIdentityKey(identity: NutritionMatch["identity"]): string {
   return [
     identity.canonicalName,
     identity.category,
@@ -85,7 +87,7 @@ function nutritionIdentityKey(
 export function canReuseNutritionMatchForNameEdit(
   currentFood: ResolvableFood,
   nextFood: ResolvableFood,
-  match: NutritionMatch | null | undefined,
+  match: NutritionMatch | null | undefined
 ): match is NutritionMatch {
   if (!match?.profile) return false;
 
@@ -99,20 +101,26 @@ export function canReuseNutritionMatchForNameEdit(
     const factor = match.profile!.gramsPerUnit[unit];
     return typeof factor === "number" && Number.isFinite(factor) && factor > 0;
   };
-  if (!supportsUnit(currentEff.unit) || !supportsUnit(nextEff.unit)) return false;
+  if (!supportsUnit(currentEff.unit) || !supportsUnit(nextEff.unit))
+    return false;
 
   // Catalog matches can depend on item notes (brand/barcode) or piece count semantics
   // (e.g. 1 box of 6pc McNuggets vs 6 individual pieces). Re-resolve when those change.
   if (match.profile.id.startsWith(CATALOG_PROFILE_ID_PREFIX)) {
-    if ((currentFood.notes ?? "").trim() !== (nextFood.notes ?? "").trim()) return false;
-    const currentMultiPiece = currentEff.unit === "piece" && currentEff.portionMax > 1;
+    if ((currentFood.notes ?? "").trim() !== (nextFood.notes ?? "").trim())
+      return false;
+    const currentMultiPiece =
+      currentEff.unit === "piece" && currentEff.portionMax > 1;
     const nextMultiPiece = nextEff.unit === "piece" && nextEff.portionMax > 1;
     if (currentMultiPiece !== nextMultiPiece) {
       return false;
     }
   }
 
-  if ((currentFood.userMilkTypeChoice ?? null) !== (nextFood.userMilkTypeChoice ?? null)) {
+  if (
+    (currentFood.userMilkTypeChoice ?? null) !==
+    (nextFood.userMilkTypeChoice ?? null)
+  ) {
     return false;
   }
 
@@ -132,7 +140,9 @@ export function canReuseNutritionMatchForNameEdit(
   );
 }
 
-export function enrichmentContextKey(mealContext?: MealPlantMilkContext): string {
+export function enrichmentContextKey(
+  mealContext?: MealPlantMilkContext
+): string {
   return JSON.stringify({
     mealNote: mealContext?.mealNote?.trim() || null,
     visibleEvidence: mealContext?.visibleEvidence ?? [],
@@ -141,12 +151,12 @@ export function enrichmentContextKey(mealContext?: MealPlantMilkContext): string
 }
 
 export function isTransientLookupFailure(
-  match: NutritionMatch | null | undefined,
+  match: NutritionMatch | null | undefined
 ): boolean {
   return Boolean(
     match &&
-      !match.includedInTotal &&
-      match.reasons.includes(copy.nutritionLookupFailed),
+    !match.includedInTotal &&
+    match.reasons.includes(copy.nutritionLookupFailed)
   );
 }
 
@@ -164,7 +174,7 @@ function serverLookupIdentityKey(
     | "userMilkTypeChoice"
     | "otherMilkNotice"
   >,
-  mealContext?: MealPlantMilkContext,
+  mealContext?: MealPlantMilkContext
 ): string {
   return JSON.stringify({
     displayName: food.displayName.trim(),
@@ -183,7 +193,7 @@ function serverLookupIdentityKey(
 
 export function serverLookupRequestKey(
   food: ResolvableFood,
-  mealContext?: MealPlantMilkContext,
+  mealContext?: MealPlantMilkContext
 ): string {
   const effective = effectiveFoodEstimate(food);
   return JSON.stringify([
@@ -196,7 +206,7 @@ export function serverLookupRequestKey(
 export interface EnrichUnresolvedOptions {
   onStatus?: (succeeded: boolean) => void;
   onResolvedItems?: (
-    entries: Array<{ index: number; match: NutritionMatch; clean: boolean }>,
+    entries: Array<{ index: number; match: NutritionMatch; clean: boolean }>
   ) => void;
 }
 
@@ -205,14 +215,14 @@ export async function enrichUnresolvedMatches(
   localMatches: NutritionMatch[],
   signal?: AbortSignal,
   mealContext?: MealPlantMilkContext,
-  options?: EnrichUnresolvedOptions,
+  options?: EnrichUnresolvedOptions
 ): Promise<NutritionMatch[]> {
   const unresolvedIndexes = localMatches
-    .map((match, index) => (
+    .map((match, index) =>
       foods[index] && needsServerCatalogCheck(foods[index], match, mealContext)
         ? index
         : -1
-    ))
+    )
     .filter((index) => index >= 0);
 
   if (unresolvedIndexes.length === 0) {
@@ -220,16 +230,22 @@ export async function enrichUnresolvedMatches(
     return localMatches;
   }
 
-  const failedMatch = (match: NutritionMatch): NutritionMatch => signal?.aborted || match.includedInTotal
-    ? match
-    : {
-      ...match,
-      reasons: [copy.nutritionLookupFailed, ...match.reasons.filter(reason => reason !== copy.nutritionLookupFailed)],
-    };
+  const failedMatch = (match: NutritionMatch): NutritionMatch =>
+    signal?.aborted || match.includedInTotal
+      ? match
+      : {
+          ...match,
+          reasons: [
+            copy.nutritionLookupFailed,
+            ...match.reasons.filter(
+              (reason) => reason !== copy.nutritionLookupFailed
+            ),
+          ],
+        };
   const failedLookup = () => {
     options?.onStatus?.(false);
     return localMatches.map((match, index) =>
-      unresolvedIndexes.includes(index) ? failedMatch(match) : match,
+      unresolvedIndexes.includes(index) ? failedMatch(match) : match
     );
   };
 
@@ -258,8 +274,12 @@ export async function enrichUnresolvedMatches(
             visibleIngredients: food.visibleIngredients,
             notes: food.notes,
             ...(food.entrySource ? { entrySource: food.entrySource } : {}),
-            ...(food.userMilkTypeChoice ? { userMilkTypeChoice: food.userMilkTypeChoice } : {}),
-            ...(food.otherMilkNotice ? { otherMilkNotice: food.otherMilkNotice } : {}),
+            ...(food.userMilkTypeChoice
+              ? { userMilkTypeChoice: food.userMilkTypeChoice }
+              : {}),
+            ...(food.otherMilkNotice
+              ? { otherMilkNotice: food.otherMilkNotice }
+              : {}),
           };
         }),
       }),
@@ -270,13 +290,21 @@ export async function enrichUnresolvedMatches(
     if (!Array.isArray(payload.matches)) return failedLookup();
 
     const next = [...localMatches];
-    const warningIndexes = new Set(Array.isArray(payload.warnings)
-      ? payload.warnings.map(warning => warning?.index)
-      : []);
+    const warningIndexes = new Set(
+      Array.isArray(payload.warnings)
+        ? payload.warnings.map((warning) => warning?.index)
+        : []
+    );
     let allValid = warningIndexes.size === 0;
-    const resolvedItems: Array<{ index: number; match: NutritionMatch; clean: boolean }> = [];
+    const resolvedItems: Array<{
+      index: number;
+      match: NutritionMatch;
+      clean: boolean;
+    }> = [];
     unresolvedIndexes.forEach((index, offset) => {
-      const parsed = nutritionMatchResponseSchema.safeParse(payload.matches?.[offset]);
+      const parsed = nutritionMatchResponseSchema.safeParse(
+        payload.matches?.[offset]
+      );
       if (!parsed.success) {
         allValid = false;
         next[index] = failedMatch(localMatches[index]);
@@ -291,7 +319,8 @@ export async function enrichUnresolvedMatches(
         next[index] = failedMatch(localMatches[index]);
       } else if (
         !localMatches[index].includedInTotal &&
-        (match.coverageReason === "UNIT_CONVERSION_MISSING" || match.coverageReason === "AMBIGUOUS_MATCH")
+        (match.coverageReason === "UNIT_CONVERSION_MISSING" ||
+          match.coverageReason === "AMBIGUOUS_MATCH")
       ) {
         next[index] = match;
       }
@@ -312,8 +341,14 @@ export async function resolveNutritionMatchWithFallback(
   localMatch: NutritionMatch,
   signal?: AbortSignal,
   mealContext?: MealPlantMilkContext,
-  options?: EnrichUnresolvedOptions,
+  options?: EnrichUnresolvedOptions
 ): Promise<NutritionMatch> {
-  const [match] = await enrichUnresolvedMatches([food], [localMatch], signal, mealContext, options);
+  const [match] = await enrichUnresolvedMatches(
+    [food],
+    [localMatch],
+    signal,
+    mealContext,
+    options
+  );
   return match ?? localMatch;
 }

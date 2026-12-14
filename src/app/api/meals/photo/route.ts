@@ -12,27 +12,39 @@ import { createUserWorkAdmission } from "@/lib/server/live-analysis-admission";
 
 export const runtime = "nodejs";
 // Verified UID admission is isolated from the public IP bucket's key eviction.
-const acquirePhotoPreparation = createUserWorkAdmission(PHOTO_PREPARATION_RATE_LIMIT);
+const acquirePhotoPreparation = createUserWorkAdmission(
+  PHOTO_PREPARATION_RATE_LIMIT
+);
 const MAX_CONCURRENT_PREPARATIONS = 2;
 let preparingCount = 0;
 export async function POST(request: Request) {
   try {
     const { user } = await authenticated(request);
     if (preparingCount >= MAX_CONCURRENT_PREPARATIONS)
-      return Response.json({ error: { code: "rate_limited" } }, {
-        status: 429, headers: { "Retry-After": "10", "Cache-Control": "no-store" },
-      });
+      return Response.json(
+        { error: { code: "rate_limited" } },
+        {
+          status: 429,
+          headers: { "Retry-After": "10", "Cache-Control": "no-store" },
+        }
+      );
     const release = acquirePhotoPreparation(user.id);
     if (!release)
-      return Response.json({ error: { code: "rate_limited" } }, {
-        status: 429, headers: { "Retry-After": "10", "Cache-Control": "no-store" },
-      });
+      return Response.json(
+        { error: { code: "rate_limited" } },
+        {
+          status: 429,
+          headers: { "Retry-After": "10", "Cache-Control": "no-store" },
+        }
+      );
     preparingCount++;
     try {
       let data: FormData;
       try {
         const bytes = await readBoundedRequestBody(request, 11 * 1024 * 1024);
-        data = await new Response(bytes, { headers: request.headers }).formData();
+        data = await new Response(bytes, {
+          headers: request.headers,
+        }).formData();
       } catch (error) {
         throw error instanceof RequestBodyTooLargeError
           ? new HttpError(413, "file_too_large")
@@ -59,7 +71,10 @@ export async function POST(request: Request) {
           .jpeg({ quality: 80 })
           .toBuffer();
       } catch (error) {
-        if (error instanceof Error && error.message.includes("Input image exceeds pixel limit"))
+        if (
+          error instanceof Error &&
+          error.message.includes("Input image exceeds pixel limit")
+        )
           throw new HttpError(413, "image_dimensions_too_large");
         throw new HttpError(422, "image_read_failed");
       }

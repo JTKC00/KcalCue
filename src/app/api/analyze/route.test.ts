@@ -4,17 +4,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const analyzeImage = vi.fn();
 const authorize = vi.fn();
-vi.mock("@/lib/server/auth", async importOriginal => ({
-  ...await importOriginal<typeof import("@/lib/server/auth")>(), authenticated: (...args: unknown[]) => authorize(...args),
+vi.mock("@/lib/server/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/server/auth")>()),
+  authenticated: (...args: unknown[]) => authorize(...args),
 }));
 
-vi.mock("@/lib/server/live-analysis-admission", async importOriginal => ({
-  ...await importOriginal<typeof import("@/lib/server/live-analysis-admission")>(),
+vi.mock("@/lib/server/live-analysis-admission", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@/lib/server/live-analysis-admission")
+  >()),
   acquireLiveAnalysis: vi.fn(),
 }));
 
-vi.mock("@/lib/server/public-body-admission", async importOriginal => ({
-  ...await importOriginal<typeof import("@/lib/server/public-body-admission")>(),
+vi.mock("@/lib/server/public-body-admission", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@/lib/server/public-body-admission")
+  >()),
   acquirePublicBody: vi.fn(),
 }));
 
@@ -39,9 +44,18 @@ vi.mock("@/lib/server/env", () => ({
 
 import { FoodVisionError } from "@/lib/providers/food-vision/errors";
 import { demoFoodAnalysis } from "@/lib/providers/food-vision/demo";
-import { ANALYZE_RATE_LIMIT, clearRateLimitStore } from "@/lib/server/rate-limit";
-import { acquireLiveAnalysis, createLiveAnalysisAdmission } from "@/lib/server/live-analysis-admission";
-import { acquirePublicBody, createPublicBodyAdmission } from "@/lib/server/public-body-admission";
+import {
+  ANALYZE_RATE_LIMIT,
+  clearRateLimitStore,
+} from "@/lib/server/rate-limit";
+import {
+  acquireLiveAnalysis,
+  createLiveAnalysisAdmission,
+} from "@/lib/server/live-analysis-admission";
+import {
+  acquirePublicBody,
+  createPublicBodyAdmission,
+} from "@/lib/server/public-body-admission";
 import { reserveDailyLiveAnalysis } from "@/lib/server/durable-analysis-quota";
 import { foodAnalysisSchema } from "@/lib/domain/food-analysis";
 import { oatMilkCartonPhotoAnalysis } from "@/lib/nutrition/oat-milk-photo.fixture";
@@ -67,7 +81,7 @@ function imageRequest(
   name = "meal.jpg",
   type = "image/jpeg",
   headers?: HeadersInit,
-  attemptId?: string,
+  attemptId?: string
 ) {
   const form = new FormData();
   const blobBytes = new ArrayBuffer(bytes.byteLength);
@@ -81,22 +95,50 @@ function imageRequest(
   });
 }
 
-function jpegRequest(name = "meal.jpg", type = "image/jpeg", headers?: HeadersInit, attemptId?: string, qaSuspectedMilk = false) {
-  const request = imageRequest(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), name, type, headers, attemptId);
+function jpegRequest(
+  name = "meal.jpg",
+  type = "image/jpeg",
+  headers?: HeadersInit,
+  attemptId?: string,
+  qaSuspectedMilk = false
+) {
+  const request = imageRequest(
+    new Uint8Array([0xff, 0xd8, 0xff, 0xd9]),
+    name,
+    type,
+    headers,
+    attemptId
+  );
   if (!qaSuspectedMilk) return request;
   const form = new FormData();
-  form.set("image", new File([Uint8Array.from([0xff, 0xd8, 0xff, 0xd9])], name, { type }));
+  form.set(
+    "image",
+    new File([Uint8Array.from([0xff, 0xd8, 0xff, 0xd9])], name, { type })
+  );
   if (attemptId !== undefined) form.set("attemptId", attemptId);
   form.set("qaSuspectedMilk", "1");
-  return new Request("http://localhost/api/analyze", { method: "POST", headers, body: form });
+  return new Request("http://localhost/api/analyze", {
+    method: "POST",
+    headers,
+    body: form,
+  });
 }
 
 function heifBytes(brand = "mif1"): Uint8Array {
   const bytes = new Uint8Array(24);
   bytes.set([0, 0, 0, 24], 0);
-  bytes.set([..."ftyp"].map((character) => character.charCodeAt(0)), 4);
-  bytes.set([...brand].map((character) => character.charCodeAt(0)), 8);
-  bytes.set([..."mif1"].map((character) => character.charCodeAt(0)), 16);
+  bytes.set(
+    [..."ftyp"].map((character) => character.charCodeAt(0)),
+    4
+  );
+  bytes.set(
+    [...brand].map((character) => character.charCodeAt(0)),
+    8
+  );
+  bytes.set(
+    [..."mif1"].map((character) => character.charCodeAt(0)),
+    16
+  );
   return bytes;
 }
 
@@ -120,10 +162,18 @@ function distinctIpRequest(index: number) {
 describe("POST /api/analyze", () => {
   beforeEach(() => {
     analyzeImage.mockReset();
-    authorize.mockReset().mockResolvedValue({ db: { fixture: true }, user: { id: "test-user" } });
-    vi.mocked(acquireLiveAnalysis).mockReset().mockImplementation(createLiveAnalysisAdmission());
-    vi.mocked(acquirePublicBody).mockReset().mockImplementation(createPublicBodyAdmission());
-    vi.mocked(reserveDailyLiveAnalysis).mockReset().mockResolvedValue({ allowed: true, retryAfterSeconds: 0 });
+    authorize
+      .mockReset()
+      .mockResolvedValue({ db: { fixture: true }, user: { id: "test-user" } });
+    vi.mocked(acquireLiveAnalysis)
+      .mockReset()
+      .mockImplementation(createLiveAnalysisAdmission());
+    vi.mocked(acquirePublicBody)
+      .mockReset()
+      .mockImplementation(createPublicBodyAdmission());
+    vi.mocked(reserveDailyLiveAnalysis)
+      .mockReset()
+      .mockResolvedValue({ allowed: true, retryAfterSeconds: 0 });
     clearRateLimitStore();
     resetRuntimeShadowMemoryCounters();
     vi.spyOn(Date, "now").mockReturnValue(1_000_000);
@@ -148,8 +198,14 @@ describe("POST /api/analyze", () => {
     expect((await response.json()).error.code).toBe("analysis_paused");
     expect(authorize).toHaveBeenCalledTimes(2);
     expect(analyzeImage).not.toHaveBeenCalled();
-    const form = new FormData(); form.set("mode", "demo");
-    const demo = await POST(new Request("http://localhost/api/analyze", { method: "POST", body: form }));
+    const form = new FormData();
+    form.set("mode", "demo");
+    const demo = await POST(
+      new Request("http://localhost/api/analyze", {
+        method: "POST",
+        body: form,
+      })
+    );
     expect(demo.status).toBe(200);
   });
 
@@ -161,7 +217,7 @@ describe("POST /api/analyze", () => {
       new Request("http://localhost/api/analyze", {
         method: "POST",
         body: form,
-      }),
+      })
     );
     const body = await response.json();
 
@@ -191,7 +247,7 @@ describe("POST /api/analyze", () => {
       new Request("http://localhost/api/analyze", {
         method: "POST",
         body: form,
-      }),
+      })
     );
     const body = await response.json();
 
@@ -202,46 +258,81 @@ describe("POST /api/analyze", () => {
     expect(reserveDailyLiveAnalysis).not.toHaveBeenCalled();
   });
 
-  it.each(["generic", "oat milk", "oat beverage"])("serializes a plant-milk notice for a carton-only %s label and preserves it on client parsing", async (label) => {
-    const analysis = label === "generic" ? oatMilkCartonPhotoAnalysis : {
-      ...oatMilkCartonPhotoAnalysis, foods: [{ ...oatMilkCartonPhotoAnalysis.foods[0], displayName: label === "oat milk" ? "燕麥奶" : "燕麥飲品", normalizedName: label }],
-    };
-    analyzeImage.mockResolvedValueOnce(analysis);
-    const response = await POST(jpegRequest());
-    const body = await response.json();
-    expect(response.status).toBe(200);
-    expect(body.analysis.foods[0].otherMilkNotice).toEqual(expect.any(String));
-    expect(foodAnalysisSchema.parse(body.analysis).foods[0]).toHaveProperty("otherMilkNotice", body.analysis.foods[0].otherMilkNotice);
-  });
+  it.each(["generic", "oat milk", "oat beverage"])(
+    "serializes a plant-milk notice for a carton-only %s label and preserves it on client parsing",
+    async (label) => {
+      const analysis =
+        label === "generic"
+          ? oatMilkCartonPhotoAnalysis
+          : {
+              ...oatMilkCartonPhotoAnalysis,
+              foods: [
+                {
+                  ...oatMilkCartonPhotoAnalysis.foods[0],
+                  displayName: label === "oat milk" ? "燕麥奶" : "燕麥飲品",
+                  normalizedName: label,
+                },
+              ],
+            };
+      analyzeImage.mockResolvedValueOnce(analysis);
+      const response = await POST(jpegRequest());
+      const body = await response.json();
+      expect(response.status).toBe(200);
+      expect(body.analysis.foods[0].otherMilkNotice).toEqual(
+        expect.any(String)
+      );
+      expect(foodAnalysisSchema.parse(body.analysis).foods[0]).toHaveProperty(
+        "otherMilkNotice",
+        body.analysis.foods[0].otherMilkNotice
+      );
+    }
+  );
 
   it("serializes a duplicate notice when two descriptions explicitly name the same carton", async () => {
     analyzeImage.mockResolvedValueOnce(duplicateGenericMilkCartonAnalysis);
     const body = await (await POST(jpegRequest())).json();
     expect(body.analysis.foods).toHaveLength(1);
-    expect(body.analysis.foods[0].duplicateMilkNotice).toBe(MERGED_DUPLICATE_MILK_NOTICE);
-    expect(foodAnalysisSchema.parse(body.analysis).foods[0].duplicateMilkNotice).toBe(MERGED_DUPLICATE_MILK_NOTICE);
+    expect(body.analysis.foods[0].duplicateMilkNotice).toBe(
+      MERGED_DUPLICATE_MILK_NOTICE
+    );
+    expect(
+      foodAnalysisSchema.parse(body.analysis).foods[0].duplicateMilkNotice
+    ).toBe(MERGED_DUPLICATE_MILK_NOTICE);
   });
 
-  it.each(["", "true", "yes"] as const)("ignores the suspected-milk QA field when the server flag is %j", async (flag) => {
-    if (flag) vi.stubEnv("KCALCUE_QA_SUSPECTED_MILK", flag);
-    analyzeImage.mockResolvedValueOnce(demoFoodAnalysis);
-    const body = await (await POST(jpegRequest("meal.jpg", "image/jpeg", undefined, undefined, true))).json();
-    expect(analyzeImage).toHaveBeenCalledOnce();
-    expect(reserveDailyLiveAnalysis).toHaveBeenCalledOnce();
-    expect(body.analysis.foods).toEqual(demoFoodAnalysis.foods);
-    expect(JSON.stringify(body.analysis)).not.toContain("suspectedDuplicateMilk");
-  });
+  it.each(["", "true", "yes"] as const)(
+    "ignores the suspected-milk QA field when the server flag is %j",
+    async (flag) => {
+      if (flag) vi.stubEnv("KCALCUE_QA_SUSPECTED_MILK", flag);
+      analyzeImage.mockResolvedValueOnce(demoFoodAnalysis);
+      const body = await (
+        await POST(
+          jpegRequest("meal.jpg", "image/jpeg", undefined, undefined, true)
+        )
+      ).json();
+      expect(analyzeImage).toHaveBeenCalledOnce();
+      expect(reserveDailyLiveAnalysis).toHaveBeenCalledOnce();
+      expect(body.analysis.foods).toEqual(demoFoodAnalysis.foods);
+      expect(JSON.stringify(body.analysis)).not.toContain(
+        "suspectedDuplicateMilk"
+      );
+    }
+  );
 
   it("returns the suspected-milk fixture without calling the model only when the flag is exactly 1", async () => {
     vi.stubEnv("KCALCUE_QA_SUSPECTED_MILK", "1");
     analyzeImage.mockResolvedValueOnce(demoFoodAnalysis);
     const withoutField = await (await POST(jpegRequest())).json();
     expect(analyzeImage).toHaveBeenCalledOnce();
-    expect(withoutField.analysis).toEqual(expect.objectContaining({ foods: demoFoodAnalysis.foods }));
+    expect(withoutField.analysis).toEqual(
+      expect.objectContaining({ foods: demoFoodAnalysis.foods })
+    );
 
     analyzeImage.mockClear();
     vi.mocked(reserveDailyLiveAnalysis).mockClear();
-    const response = await POST(jpegRequest("meal.jpg", "image/jpeg", undefined, undefined, true));
+    const response = await POST(
+      jpegRequest("meal.jpg", "image/jpeg", undefined, undefined, true)
+    );
     const body = await response.json();
     expect(response.status).toBe(200);
     expect(analyzeImage).not.toHaveBeenCalled();
@@ -249,18 +340,29 @@ describe("POST /api/analyze", () => {
     expect(body.mode).toBe("live");
     expect(body.analysisProvenance).toBeNull();
     expect(body.analysis.foods).toHaveLength(2);
-    expect(body.analysis.foods.filter((food: { suspectedDuplicateMilk?: boolean }) => food.suspectedDuplicateMilk === true)).toHaveLength(1);
+    expect(
+      body.analysis.foods.filter(
+        (food: { suspectedDuplicateMilk?: boolean }) =>
+          food.suspectedDuplicateMilk === true
+      )
+    ).toHaveLength(1);
     expect(body.analysis.foods[0].displayName).toBe("全脂牛奶");
     expect(foodAnalysisSchema.parse(body.analysis)).toEqual(body.analysis);
     expect(preparePhotoMilkAnalysis(body.analysis)).toEqual(body.analysis);
-    expect(qaSuspectedMilkAnalysis.foods.every(food => !("suspectedDuplicateMilk" in food))).toBe(true);
+    expect(
+      qaSuspectedMilkAnalysis.foods.every(
+        (food) => !("suspectedDuplicateMilk" in food)
+      )
+    ).toBe(true);
   });
 
   it("merges C3-run1 identical oat-milk rows that only say the photo shows one carton", async () => {
     analyzeImage.mockResolvedValueOnce(c3Run1SingleOatCartonAnalysis);
     const body = await (await POST(jpegRequest())).json();
     expect(body.analysis.foods).toHaveLength(1);
-    expect(body.analysis.foods[0].duplicateMilkNotice).toBe(MERGED_DUPLICATE_MILK_NOTICE);
+    expect(body.analysis.foods[0].duplicateMilkNotice).toBe(
+      MERGED_DUPLICATE_MILK_NOTICE
+    );
     expect(body.analysis.foods[0].suspectedDuplicateMilk).toBeUndefined();
     expect(foodAnalysisSchema.parse(body.analysis).foods).toHaveLength(1);
   });
@@ -268,24 +370,66 @@ describe("POST /api/analyze", () => {
   it.each([
     ["carton plus glass", ["180 ml 紙盒牛奶", "獨立玻璃杯牛奶"]],
     ["front and back glasses", ["前方玻璃杯牛奶", "後方玻璃杯牛奶"]],
-  ])("holds back one identical carton row when only the meal text says %s", async (_name, visibleEvidence) => {
-    const row = { ...oatMilkCartonPhotoAnalysis.foods[0], portionMin: 180, portionMax: 180, preparationMethod: "紙盒飲品", notes: "牛奶包裝" };
-    analyzeImage.mockResolvedValueOnce({ ...oatMilkCartonPhotoAnalysis, foods: [row, { ...row }], uncertaintyReasons: [], visibleEvidence, unknownInformation: [] });
-    const body = await (await POST(jpegRequest())).json();
-    expect(body.analysis.foods).toHaveLength(2);
-    expect(body.analysis.foods.filter((food: { suspectedDuplicateMilk?: boolean }) => food.suspectedDuplicateMilk === true)).toHaveLength(1);
-    expect(body.analysis.foods.every((food: { duplicateMilkNotice?: string }) => food.duplicateMilkNotice == null)).toBe(true);
-  });
+  ])(
+    "holds back one identical carton row when only the meal text says %s",
+    async (_name, visibleEvidence) => {
+      const row = {
+        ...oatMilkCartonPhotoAnalysis.foods[0],
+        portionMin: 180,
+        portionMax: 180,
+        preparationMethod: "紙盒飲品",
+        notes: "牛奶包裝",
+      };
+      analyzeImage.mockResolvedValueOnce({
+        ...oatMilkCartonPhotoAnalysis,
+        foods: [row, { ...row }],
+        uncertaintyReasons: [],
+        visibleEvidence,
+        unknownInformation: [],
+      });
+      const body = await (await POST(jpegRequest())).json();
+      expect(body.analysis.foods).toHaveLength(2);
+      expect(
+        body.analysis.foods.filter(
+          (food: { suspectedDuplicateMilk?: boolean }) =>
+            food.suspectedDuplicateMilk === true
+        )
+      ).toHaveLength(1);
+      expect(
+        body.analysis.foods.every(
+          (food: { duplicateMilkNotice?: string }) =>
+            food.duplicateMilkNotice == null
+        )
+      ).toBe(true);
+    }
+  );
 
-  it.each([["180 ml 紙盒牛奶", "旁邊一杯牛奶"], ["後方玻璃杯牛奶", "前方玻璃杯牛奶"]])("warns when one milk row has distinct visible containers %s %s", async (...visibleEvidence) => {
-    analyzeImage.mockResolvedValueOnce({ ...oatMilkCartonPhotoAnalysis, visibleEvidence, uncertaintyReasons: [] });
-    const body = await (await POST(jpegRequest())).json();
-    expect(body.analysis.foods).toHaveLength(1);
-    expect(body.analysis.foods[0].duplicateMilkNotice).toBe(MERGED_DUPLICATE_MILK_NOTICE);
-  });
+  it.each([
+    ["180 ml 紙盒牛奶", "旁邊一杯牛奶"],
+    ["後方玻璃杯牛奶", "前方玻璃杯牛奶"],
+  ])(
+    "warns when one milk row has distinct visible containers %s %s",
+    async (...visibleEvidence) => {
+      analyzeImage.mockResolvedValueOnce({
+        ...oatMilkCartonPhotoAnalysis,
+        visibleEvidence,
+        uncertaintyReasons: [],
+      });
+      const body = await (await POST(jpegRequest())).json();
+      expect(body.analysis.foods).toHaveLength(1);
+      expect(body.analysis.foods[0].duplicateMilkNotice).toBe(
+        MERGED_DUPLICATE_MILK_NOTICE
+      );
+    }
+  );
 
   it("keeps a single glass as one item without a duplicate notice", async () => {
-    analyzeImage.mockResolvedValueOnce({ ...oatMilkCartonPhotoAnalysis, foods: [{ ...oatMilkCartonPhotoAnalysis.foods[0], notes: "一杯牛奶" }], visibleEvidence: ["一杯牛奶"], uncertaintyReasons: [] });
+    analyzeImage.mockResolvedValueOnce({
+      ...oatMilkCartonPhotoAnalysis,
+      foods: [{ ...oatMilkCartonPhotoAnalysis.foods[0], notes: "一杯牛奶" }],
+      visibleEvidence: ["一杯牛奶"],
+      uncertaintyReasons: [],
+    });
     const body = await (await POST(jpegRequest())).json();
     expect(body.analysis.foods).toHaveLength(1);
     expect(body.analysis.foods[0].duplicateMilkNotice).toBeUndefined();
@@ -300,23 +444,39 @@ describe("POST /api/analyze", () => {
     expect(response.status).toBe(200);
     expect(body.mode).toBe("live");
     expect(body.analysis.analysisStatus).toBe("success");
-    expect(reserveDailyLiveAnalysis).toHaveBeenCalledWith({ fixture: true }, "test-user", undefined, undefined, undefined);
+    expect(reserveDailyLiveAnalysis).toHaveBeenCalledWith(
+      { fixture: true },
+      "test-user",
+      undefined,
+      undefined,
+      undefined
+    );
     expect(analyzeImage).toHaveBeenCalledWith(
       {
         data: expect.any(String),
         mimeType: "image/jpeg",
       },
-      { signal: expect.any(AbortSignal), onMetadata: expect.any(Function) },
+      { signal: expect.any(AbortSignal), onMetadata: expect.any(Function) }
     );
   });
 
   it("ignores a client request to choose the vision provider", async () => {
     analyzeImage.mockResolvedValueOnce(demoFoodAnalysis);
     const form = new FormData();
-    form.set("image", new File([Uint8Array.from([0xff, 0xd8, 0xff, 0xd9])], "meal.jpg", { type: "image/jpeg" }));
+    form.set(
+      "image",
+      new File([Uint8Array.from([0xff, 0xd8, 0xff, 0xd9])], "meal.jpg", {
+        type: "image/jpeg",
+      })
+    );
     form.set("provider", "gemini");
     form.set("model", "gemini-3.8-flash");
-    const response = await POST(new Request("http://localhost/api/analyze", { method: "POST", body: form }));
+    const response = await POST(
+      new Request("http://localhost/api/analyze", {
+        method: "POST",
+        body: form,
+      })
+    );
     const body = await response.json();
     expect(response.status).toBe(200);
     expect(body.mode).toBe("live");
@@ -327,39 +487,68 @@ describe("POST /api/analyze", () => {
   it("passes a validated attempt fingerprint and blocks a duplicate before the paid provider", async () => {
     const id = "9cded041-a32e-4f85-8d88-ff4ec9913ac7";
     analyzeImage.mockResolvedValue(demoFoodAnalysis);
-    expect((await POST(jpegRequest("meal.jpg", "image/jpeg", undefined, id))).status).toBe(200);
+    expect(
+      (await POST(jpegRequest("meal.jpg", "image/jpeg", undefined, id))).status
+    ).toBe(200);
     expect(reserveDailyLiveAnalysis).toHaveBeenCalledWith(
-      { fixture: true }, "test-user", undefined, undefined,
-      { id, imageDigest: expect.stringMatching(/^[0-9a-f]{64}$/) },
+      { fixture: true },
+      "test-user",
+      undefined,
+      undefined,
+      { id, imageDigest: expect.stringMatching(/^[0-9a-f]{64}$/) }
     );
     vi.mocked(reserveDailyLiveAnalysis).mockResolvedValueOnce({
-      allowed: false, retryAfterSeconds: 0, duplicate: "same",
+      allowed: false,
+      retryAfterSeconds: 0,
+      duplicate: "same",
     });
-    const duplicate = await POST(jpegRequest("meal.jpg", "image/jpeg", undefined, id));
+    const duplicate = await POST(
+      jpegRequest("meal.jpg", "image/jpeg", undefined, id)
+    );
     expect(duplicate.status).toBe(409);
-    expect((await duplicate.json()).error.code).toBe("analysis_outcome_unknown");
+    expect((await duplicate.json()).error.code).toBe(
+      "analysis_outcome_unknown"
+    );
     expect(analyzeImage).toHaveBeenCalledOnce();
   });
 
   it("normalizes an uppercase UUID before reserving an attempt", async () => {
     const id = "9CDED041-A32E-4F85-8D88-FF4EC9913AC7";
     analyzeImage.mockResolvedValueOnce(demoFoodAnalysis);
-    expect((await POST(jpegRequest("meal.jpg", "image/jpeg", undefined, id))).status).toBe(200);
+    expect(
+      (await POST(jpegRequest("meal.jpg", "image/jpeg", undefined, id))).status
+    ).toBe(200);
     expect(reserveDailyLiveAnalysis).toHaveBeenCalledWith(
-      { fixture: true }, "test-user", undefined, undefined,
-      { id: id.toLowerCase(), imageDigest: expect.stringMatching(/^[0-9a-f]{64}$/) },
+      { fixture: true },
+      "test-user",
+      undefined,
+      undefined,
+      {
+        id: id.toLowerCase(),
+        imageDigest: expect.stringMatching(/^[0-9a-f]{64}$/),
+      }
     );
   });
 
   it("rejects invalid attempt IDs and same IDs reused for different images", async () => {
-    const invalid = await POST(jpegRequest("meal.jpg", "image/jpeg", undefined, "not-a-uuid"));
+    const invalid = await POST(
+      jpegRequest("meal.jpg", "image/jpeg", undefined, "not-a-uuid")
+    );
     expect(invalid.status).toBe(400);
     expect(reserveDailyLiveAnalysis).not.toHaveBeenCalled();
     vi.mocked(reserveDailyLiveAnalysis).mockResolvedValueOnce({
-      allowed: false, retryAfterSeconds: 0, duplicate: "mismatch",
+      allowed: false,
+      retryAfterSeconds: 0,
+      duplicate: "mismatch",
     });
-    const mismatch = await POST(jpegRequest("meal.jpg", "image/jpeg", undefined,
-      "9cded041-a32e-4f85-8d88-ff4ec9913ac7"));
+    const mismatch = await POST(
+      jpegRequest(
+        "meal.jpg",
+        "image/jpeg",
+        undefined,
+        "9cded041-a32e-4f85-8d88-ff4ec9913ac7"
+      )
+    );
     expect(mismatch.status).toBe(400);
     expect(analyzeImage).not.toHaveBeenCalled();
   });
@@ -370,25 +559,34 @@ describe("POST /api/analyze", () => {
       return demoFoodAnalysis;
     });
     const response = await POST(jpegRequest());
-    expect(await response.json()).toMatchObject({ analysis: demoFoodAnalysis, analysisProvenance: provenanceMetadata });
+    expect(await response.json()).toMatchObject({
+      analysis: demoFoodAnalysis,
+      analysisProvenance: provenanceMetadata,
+    });
     analyzeImage.mockResolvedValueOnce(demoFoodAnalysis);
-    expect((await (await POST(jpegRequest())).json()).analysisProvenance).toBeNull();
+    expect(
+      (await (await POST(jpegRequest())).json()).analysisProvenance
+    ).toBeNull();
   });
 
   it("maps provider errors to public-safe status codes only", async () => {
     analyzeImage.mockRejectedValueOnce(
-      new FoodVisionError("invalid_response", "OpenAI returned malformed JSON.", {
-        diagnostic: {
-          stage: "parse_json",
-          errorClass: "SyntaxError",
-          httpStatus: null,
-          openaiErrorCode: null,
-          safeMessage: "OpenAI returned malformed JSON.",
-          model: "gpt-5.6-luna",
-          imageMimeType: "image/jpeg",
-          imageByteSize: 4,
-        },
-      }),
+      new FoodVisionError(
+        "invalid_response",
+        "OpenAI returned malformed JSON.",
+        {
+          diagnostic: {
+            stage: "parse_json",
+            errorClass: "SyntaxError",
+            httpStatus: null,
+            openaiErrorCode: null,
+            safeMessage: "OpenAI returned malformed JSON.",
+            model: "gpt-5.6-luna",
+            imageMimeType: "image/jpeg",
+            imageByteSize: 4,
+          },
+        }
+      )
     );
 
     const response = await POST(jpegRequest());
@@ -402,7 +600,7 @@ describe("POST /api/analyze", () => {
   it("logs a development diagnostic for untyped failures without leaking secrets", async () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     analyzeImage.mockRejectedValueOnce(
-      new Error("boom OPENAI_API_KEY=sk-proj-ShouldNeverAppearInLogs12345"),
+      new Error("boom OPENAI_API_KEY=sk-proj-ShouldNeverAppearInLogs12345")
     );
 
     const response = await POST(jpegRequest());
@@ -421,7 +619,9 @@ describe("POST /api/analyze", () => {
   it("accepts raw HEIC bytes and forwards the detected MIME type", async () => {
     analyzeImage.mockResolvedValueOnce(demoFoodAnalysis);
 
-    const response = await POST(imageRequest(heifBytes("heic"), "meal.heic", "image/heic"));
+    const response = await POST(
+      imageRequest(heifBytes("heic"), "meal.heic", "image/heic")
+    );
 
     expect(response.status).toBe(200);
     expect(analyzeImage).toHaveBeenCalledWith(
@@ -429,7 +629,7 @@ describe("POST /api/analyze", () => {
         data: expect.any(String),
         mimeType: "image/heic",
       },
-      { signal: expect.any(AbortSignal), onMetadata: expect.any(Function) },
+      { signal: expect.any(AbortSignal), onMetadata: expect.any(Function) }
     );
   });
 
@@ -444,13 +644,13 @@ describe("POST /api/analyze", () => {
         data: expect.any(String),
         mimeType: "image/heif",
       },
-      { signal: expect.any(AbortSignal), onMetadata: expect.any(Function) },
+      { signal: expect.any(AbortSignal), onMetadata: expect.any(Function) }
     );
   });
 
   it("rejects bytes that are not a supported image container", async () => {
     const response = await POST(
-      imageRequest(new Uint8Array([1, 2, 3, 4]), "meal.heic", "image/heic"),
+      imageRequest(new Uint8Array([1, 2, 3, 4]), "meal.heic", "image/heic")
     );
     const body = await response.json();
 
@@ -475,15 +675,23 @@ describe("POST /api/analyze", () => {
   });
 
   it("fails closed when Firestore cannot reserve the paid provider attempt", async () => {
-    vi.mocked(reserveDailyLiveAnalysis).mockRejectedValueOnce(new Error("private firestore details"));
+    vi.mocked(reserveDailyLiveAnalysis).mockRejectedValueOnce(
+      new Error("private firestore details")
+    );
     const logged = vi.spyOn(console, "error");
 
     const response = await POST(jpegRequest());
     expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({ error: { code: "service_unavailable" } });
+    expect(await response.json()).toEqual({
+      error: { code: "service_unavailable" },
+    });
     expect(analyzeImage).not.toHaveBeenCalled();
-    expect(JSON.stringify(logged.mock.calls)).toContain("[kcalcue:analysis-quota]");
-    expect(JSON.stringify(logged.mock.calls)).not.toContain("private firestore details");
+    expect(JSON.stringify(logged.mock.calls)).toContain(
+      "[kcalcue:analysis-quota]"
+    );
+    expect(JSON.stringify(logged.mock.calls)).not.toContain(
+      "private firestore details"
+    );
     expect((await POST(jpegRequest())).status).toBe(200);
   });
 
@@ -498,12 +706,17 @@ describe("POST /api/analyze", () => {
     expect(await blocked.json()).toEqual({ error: { code: "rate_limited" } });
     expect(analyzeImage).toHaveBeenCalledTimes(5);
     expect(acquireLiveAnalysis).toHaveBeenCalledTimes(6);
-    expect(vi.mocked(acquireLiveAnalysis).mock.calls.every(([uid]) => uid === "test-user")).toBe(true);
+    expect(
+      vi
+        .mocked(acquireLiveAnalysis)
+        .mock.calls.every(([uid]) => uid === "test-user")
+    ).toBe(true);
   });
 
   it("keeps another verified user's quota independent", async () => {
     analyzeImage.mockResolvedValue(demoFoodAnalysis);
-    for (let attempt = 0; attempt < 5; attempt++) await POST(distinctIpRequest(attempt));
+    for (let attempt = 0; attempt < 5; attempt++)
+      await POST(distinctIpRequest(attempt));
     authorize.mockResolvedValueOnce({ user: { id: "another-verified-user" } });
     expect((await POST(distinctIpRequest(5))).status).toBe(200);
     expect((await POST(distinctIpRequest(6))).status).toBe(429);
@@ -512,7 +725,9 @@ describe("POST /api/analyze", () => {
 
   it("blocks simultaneous work for one UID while another UID can proceed, then releases after success", async () => {
     const pending = deferredAnalysis();
-    analyzeImage.mockReturnValueOnce(pending.promise).mockResolvedValue(demoFoodAnalysis);
+    analyzeImage
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValue(demoFoodAnalysis);
     const first = POST(distinctIpRequest(0));
     await vi.waitFor(() => expect(analyzeImage).toHaveBeenCalledOnce());
     expect((await POST(distinctIpRequest(1))).status).toBe(429);
@@ -525,30 +740,42 @@ describe("POST /api/analyze", () => {
     expect(analyzeImage).toHaveBeenCalledTimes(3);
   });
 
-  it.each(["throw", "reject"])("releases after provider %s without refunding the attempt", async (failure) => {
-    const error = new FoodVisionError("service_unavailable", "Synthetic provider failure");
-    analyzeImage.mockImplementation(() => {
-      if (failure === "throw") throw error;
-      return Promise.reject(error);
-    });
-    for (let attempt = 0; attempt < 5; attempt++) {
-      expect((await POST(distinctIpRequest(attempt))).status).toBe(503);
+  it.each(["throw", "reject"])(
+    "releases after provider %s without refunding the attempt",
+    async (failure) => {
+      const error = new FoodVisionError(
+        "service_unavailable",
+        "Synthetic provider failure"
+      );
+      analyzeImage.mockImplementation(() => {
+        if (failure === "throw") throw error;
+        return Promise.reject(error);
+      });
+      for (let attempt = 0; attempt < 5; attempt++) {
+        expect((await POST(distinctIpRequest(attempt))).status).toBe(503);
+      }
+      expect((await POST(distinctIpRequest(5))).status).toBe(429);
+      expect(analyzeImage).toHaveBeenCalledTimes(5);
     }
-    expect((await POST(distinctIpRequest(5))).status).toBe(429);
-    expect(analyzeImage).toHaveBeenCalledTimes(5);
-  });
+  );
 
   it("keeps cancelled work reserved until the provider settles, then allows another attempt", async () => {
     const pending = deferredAnalysis();
     const controller = new AbortController();
-    analyzeImage.mockReturnValueOnce(pending.promise).mockResolvedValue(demoFoodAnalysis);
-    const first = POST(new Request(distinctIpRequest(0), { signal: controller.signal }));
+    analyzeImage
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValue(demoFoodAnalysis);
+    const first = POST(
+      new Request(distinctIpRequest(0), { signal: controller.signal })
+    );
     await vi.waitFor(() => expect(analyzeImage).toHaveBeenCalledOnce());
     controller.abort();
     expect(analyzeImage.mock.calls[0][1].signal.aborted).toBe(true);
     expect((await POST(distinctIpRequest(1))).status).toBe(429);
     expect(analyzeImage).toHaveBeenCalledOnce();
-    pending.reject(new FoodVisionError("network_timeout", "Synthetic cancellation"));
+    pending.reject(
+      new FoodVisionError("network_timeout", "Synthetic cancellation")
+    );
     expect((await first).status).toBe(504);
     expect((await POST(distinctIpRequest(2))).status).toBe(200);
     expect(analyzeImage).toHaveBeenCalledTimes(2);
@@ -559,7 +786,9 @@ describe("POST /api/analyze", () => {
     const headers = { "x-forwarded-for": "203.0.113.40, 10.0.0.1" };
 
     for (let index = 0; index < ANALYZE_RATE_LIMIT.limit; index += 1) {
-      const allowed = await POST(jpegRequest("meal.jpg", "image/jpeg", headers));
+      const allowed = await POST(
+        jpegRequest("meal.jpg", "image/jpeg", headers)
+      );
       expect(allowed.status).toBe(200);
     }
 
@@ -585,7 +814,7 @@ describe("POST /api/analyze", () => {
             "x-real-ip": `192.0.2.${index + 1}`,
           },
           body: demoForm,
-        }),
+        })
       );
       expect(demo.status).toBe(200);
     }
@@ -600,11 +829,13 @@ describe("POST /api/analyze", () => {
           "x-real-ip": "192.0.2.99",
         },
         body: blockedDemoForm,
-      }),
+      })
     );
     expect(blockedDemo.status).toBe(429);
     expect(blockedDemo.headers.get("Retry-After")).toBe("60");
-    expect(await blockedDemo.json()).toEqual({ error: { code: "rate_limited" } });
+    expect(await blockedDemo.json()).toEqual({
+      error: { code: "rate_limited" },
+    });
 
     const { HttpError } = await import("@/lib/server/auth");
     authorize.mockRejectedValueOnce(new HttpError(401, "login_required"));
@@ -612,7 +843,7 @@ describe("POST /api/analyze", () => {
       jpegRequest("meal.jpg", "image/jpeg", {
         "x-forwarded-for": "198.51.100.100",
         "x-real-ip": "192.0.2.100",
-      }),
+      })
     );
     expect(blockedUnauthenticated.status).toBe(429);
     expect(blockedUnauthenticated.headers.get("Retry-After")).toBe("60");
@@ -638,10 +869,12 @@ describe("POST /api/analyze", () => {
             "x-forwarded-proto": "https",
           },
           body: "--test\r\nunfinished-private-input",
-        }),
+        })
       );
       expect(malformed.status).toBe(400);
-      expect(await malformed.json()).toEqual({ error: { code: "invalid_file" } });
+      expect(await malformed.json()).toEqual({
+        error: { code: "invalid_file" },
+      });
     }
 
     const blockedMalformed = await POST(
@@ -654,11 +887,13 @@ describe("POST /api/analyze", () => {
           "x-forwarded-proto": "https",
         },
         body: "--test\r\nunfinished-private-input",
-      }),
+      })
     );
     expect(blockedMalformed.status).toBe(429);
     expect(blockedMalformed.headers.get("Retry-After")).toBe("60");
-    expect(await blockedMalformed.json()).toEqual({ error: { code: "rate_limited" } });
+    expect(await blockedMalformed.json()).toEqual({
+      error: { code: "rate_limited" },
+    });
     expect(authorize).not.toHaveBeenCalled();
 
     // Unauthenticated live request also shares the exhausted anonymous bucket and gets 429.
@@ -683,10 +918,12 @@ describe("POST /api/analyze", () => {
             "content-length": String(11 * 1024 * 1024),
             "x-forwarded-for": `198.51.100.${index + 10}, 10.0.0.1`,
           },
-        }),
+        })
       );
       expect(oversized.status).toBe(413);
-      expect(await oversized.json()).toEqual({ error: { code: "file_too_large" } });
+      expect(await oversized.json()).toEqual({
+        error: { code: "file_too_large" },
+      });
     }
     const blockedOversized = await POST(
       new Request("http://localhost/api/analyze", {
@@ -695,7 +932,7 @@ describe("POST /api/analyze", () => {
           "content-length": String(11 * 1024 * 1024),
           "x-forwarded-for": "198.51.100.251, 10.0.0.1",
         },
-      }),
+      })
     );
     expect(blockedOversized.status).toBe(429);
     expect(blockedOversized.headers.get("Retry-After")).toBe("60");
@@ -716,10 +953,12 @@ describe("POST /api/analyze", () => {
             "x-forwarded-for": `198.51.100.${index + 20}, 10.0.0.1`,
           },
           body: "--test--\r\n",
-        }),
+        })
       );
       expect(timedOut.status).toBe(408);
-      expect(await timedOut.json()).toEqual({ error: { code: "network_timeout" } });
+      expect(await timedOut.json()).toEqual({
+        error: { code: "network_timeout" },
+      });
     }
     const blockedTimeout = await POST(
       new Request("http://localhost/api/analyze", {
@@ -729,7 +968,7 @@ describe("POST /api/analyze", () => {
           "x-forwarded-for": "198.51.100.252, 10.0.0.1",
         },
         body: "--test--\r\n",
-      }),
+      })
     );
     expect(blockedTimeout.status).toBe(429);
     expect(blockedTimeout.headers.get("Retry-After")).toBe("60");
@@ -742,7 +981,7 @@ describe("POST /api/analyze", () => {
       new Request("http://localhost/api/analyze", {
         method: "POST",
         headers: { "content-length": String(11 * 1024 * 1024) },
-      }),
+      })
     );
     const body = await response.json();
 
@@ -756,17 +995,25 @@ describe("POST /api/analyze", () => {
     const controllers = [new AbortController(), new AbortController()];
     const pulls = [vi.fn(), vi.fn()];
     const stalled = controllers.map((controller, index) =>
-      POST(new Request("http://localhost/api/analyze", {
-        method: "POST",
-        headers: {
-          "content-type": "multipart/form-data; boundary=test",
-          "x-forwarded-for": `198.51.100.${index + 1}`,
-        },
-        body: new ReadableStream<Uint8Array>({ pull: pulls[index] }, { highWaterMark: 0 }),
-        signal: controller.signal,
-        duplex: "half",
-      } as RequestInit)));
-    await vi.waitFor(() => expect(pulls.every((pull) => pull.mock.calls.length > 0)).toBe(true));
+      POST(
+        new Request("http://localhost/api/analyze", {
+          method: "POST",
+          headers: {
+            "content-type": "multipart/form-data; boundary=test",
+            "x-forwarded-for": `198.51.100.${index + 1}`,
+          },
+          body: new ReadableStream<Uint8Array>(
+            { pull: pulls[index] },
+            { highWaterMark: 0 }
+          ),
+          signal: controller.signal,
+          duplex: "half",
+        } as RequestInit)
+      )
+    );
+    await vi.waitFor(() =>
+      expect(pulls.every((pull) => pull.mock.calls.length > 0)).toBe(true)
+    );
 
     const blocked = await POST(distinctIpRequest(3));
     expect(blocked.status).toBe(429);
@@ -774,19 +1021,23 @@ describe("POST /api/analyze", () => {
     expect(authorize).not.toHaveBeenCalled();
 
     controllers.forEach((controller) => controller.abort());
-    expect((await Promise.all(stalled)).map((response) => response.status)).toEqual([400, 400]);
+    expect(
+      (await Promise.all(stalled)).map((response) => response.status)
+    ).toEqual([400, 400]);
     analyzeImage.mockResolvedValue(demoFoodAnalysis);
     expect((await POST(distinctIpRequest(4))).status).toBe(200);
   });
 
   it("holds a fixed public budget when forwarded IP values rotate", async () => {
-    vi.mocked(acquirePublicBody).mockImplementation(createPublicBodyAdmission({
-      maxConcurrent: 2,
-      routes: {
-        analyze: { limit: 3, windowMs: 60_000 },
-        nutrition: { limit: 3, windowMs: 60_000 },
-      },
-    }));
+    vi.mocked(acquirePublicBody).mockImplementation(
+      createPublicBodyAdmission({
+        maxConcurrent: 2,
+        routes: {
+          analyze: { limit: 3, windowMs: 60_000 },
+          nutrition: { limit: 3, windowMs: 60_000 },
+        },
+      })
+    );
     analyzeImage.mockResolvedValue(demoFoodAnalysis);
     for (let index = 0; index < 3; index++) {
       expect((await POST(distinctIpRequest(index))).status).toBe(200);
@@ -804,39 +1055,62 @@ describe("POST /api/analyze", () => {
       const parse = vi.spyOn(Response.prototype, "formData");
       const cancel = vi.fn();
       let pulls = 0;
-      const stream = new ReadableStream<Uint8Array>({
-        pull(controller) {
-          pulls++;
-          controller.enqueue(new Uint8Array(pulls === 1 ? 1 : 10 * 1024 * 1024 + 512 * 1024));
+      const stream = new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            pulls++;
+            controller.enqueue(
+              new Uint8Array(pulls === 1 ? 1 : 10 * 1024 * 1024 + 512 * 1024)
+            );
+          },
+          cancel,
         },
-        cancel,
-      }, { highWaterMark: 0 });
-      const headers = new Headers({ "content-type": "multipart/form-data; boundary=test" });
-      if (contentLength !== undefined) headers.set("content-length", contentLength);
-      const response = await POST(new Request("http://localhost/api/analyze", {
-        method: "POST", headers, body: stream, duplex: "half",
-      } as RequestInit));
+        { highWaterMark: 0 }
+      );
+      const headers = new Headers({
+        "content-type": "multipart/form-data; boundary=test",
+      });
+      if (contentLength !== undefined)
+        headers.set("content-length", contentLength);
+      const response = await POST(
+        new Request("http://localhost/api/analyze", {
+          method: "POST",
+          headers,
+          body: stream,
+          duplex: "half",
+        } as RequestInit)
+      );
 
       expect(response.status).toBe(413);
-      expect(await response.json()).toEqual({ error: { code: "file_too_large" } });
+      expect(await response.json()).toEqual({
+        error: { code: "file_too_large" },
+      });
       expect(cancel).toHaveBeenCalledOnce();
       expect(pulls).toBe(2);
       expect(parse).not.toHaveBeenCalled();
       expect(authorize).not.toHaveBeenCalled();
       expect(analyzeImage).not.toHaveBeenCalled();
-    },
+    }
   );
 
   it("accepts demo multipart exactly at the total byte cap", async () => {
-    const prefix = Buffer.from('--test\r\nContent-Disposition: form-data; name="mode"\r\n\r\ndemo\r\n--test\r\nContent-Disposition: form-data; name="padding"; filename="padding.bin"\r\n\r\n');
+    const prefix = Buffer.from(
+      '--test\r\nContent-Disposition: form-data; name="mode"\r\n\r\ndemo\r\n--test\r\nContent-Disposition: form-data; name="padding"; filename="padding.bin"\r\n\r\n'
+    );
     const suffix = Buffer.from("\r\n--test--\r\n");
     const limit = 10 * 1024 * 1024 + 512 * 1024;
-    const bytes = Buffer.concat([prefix, Buffer.alloc(limit - prefix.length - suffix.length), suffix]);
-    const response = await POST(new Request("http://localhost/api/analyze", {
-      method: "POST",
-      headers: { "content-type": "multipart/form-data; boundary=test" },
-      body: bytes,
-    }));
+    const bytes = Buffer.concat([
+      prefix,
+      Buffer.alloc(limit - prefix.length - suffix.length),
+      suffix,
+    ]);
+    const response = await POST(
+      new Request("http://localhost/api/analyze", {
+        method: "POST",
+        headers: { "content-type": "multipart/form-data; boundary=test" },
+        body: bytes,
+      })
+    );
 
     expect(response.status).toBe(200);
     expect((await response.json()).mode).toBe("demo");
@@ -845,11 +1119,13 @@ describe("POST /api/analyze", () => {
   });
 
   it("returns a controlled error for malformed multipart", async () => {
-    const response = await POST(new Request("http://localhost/api/analyze", {
-      method: "POST",
-      headers: { "content-type": "multipart/form-data; boundary=test" },
-      body: "--test\r\nunfinished-private-input",
-    }));
+    const response = await POST(
+      new Request("http://localhost/api/analyze", {
+        method: "POST",
+        headers: { "content-type": "multipart/form-data; boundary=test" },
+        body: "--test\r\nunfinished-private-input",
+      })
+    );
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: { code: "invalid_file" } });
@@ -858,14 +1134,18 @@ describe("POST /api/analyze", () => {
 
   it("returns a controlled error for an interrupted input stream", async () => {
     const stream = new ReadableStream<Uint8Array>({
-      pull(controller) { controller.error(new Error("private transport details")); },
+      pull(controller) {
+        controller.error(new Error("private transport details"));
+      },
     });
-    const response = await POST(new Request("http://localhost/api/analyze", {
-      method: "POST",
-      headers: { "content-type": "multipart/form-data; boundary=test" },
-      body: stream,
-      duplex: "half",
-    } as RequestInit));
+    const response = await POST(
+      new Request("http://localhost/api/analyze", {
+        method: "POST",
+        headers: { "content-type": "multipart/form-data; boundary=test" },
+        body: stream,
+        duplex: "half",
+      } as RequestInit)
+    );
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: { code: "invalid_file" } });
@@ -876,11 +1156,14 @@ describe("POST /api/analyze", () => {
   describe("runtime milk-serving Shadow integration (Gate C)", () => {
     it.each([undefined, "", "0", "false", "true", "yes", "qa_shadow"] as const)(
       "does not run shadow comparison when KCALCUE_QA_SERVING_SHADOW is %j",
-      async flag => {
+      async (flag) => {
         if (flag !== undefined) {
           vi.stubEnv(QA_SERVING_SHADOW_ENV, flag);
         }
-        const compareSpy = vi.spyOn(shadowComparatorModule, "compareMilkServingShadow");
+        const compareSpy = vi.spyOn(
+          shadowComparatorModule,
+          "compareMilkServingShadow"
+        );
         analyzeImage.mockResolvedValueOnce(c3Run1SingleOatCartonAnalysis);
 
         const response = await POST(jpegRequest());
@@ -888,10 +1171,12 @@ describe("POST /api/analyze", () => {
 
         expect(response.status).toBe(200);
         expect(body.analysis.foods).toHaveLength(1);
-        expect(body.analysis.foods[0].duplicateMilkNotice).toBe(MERGED_DUPLICATE_MILK_NOTICE);
+        expect(body.analysis.foods[0].duplicateMilkNotice).toBe(
+          MERGED_DUPLICATE_MILK_NOTICE
+        );
         expect(compareSpy).not.toHaveBeenCalled();
         expect(getRuntimeShadowMemoryCounters().attempted).toBe(0);
-      },
+      }
     );
 
     it("executes shadow comparison on raw provider output when KCALCUE_QA_SERVING_SHADOW=1 and QA allowlist matches, without changing legacy response, provider calls, or quota", async () => {
@@ -923,9 +1208,13 @@ describe("POST /api/analyze", () => {
       // Raw input returned by provider was not mutated or pre-deduplicated before shadow comparison
       expect(rawInput).toEqual(c3Run1SingleOatCartonAnalysis);
 
-      const shadowLogCalls = errorSpy.mock.calls.filter(call => call[0] === RUNTIME_SHADOW_LOG_TAG);
+      const shadowLogCalls = errorSpy.mock.calls.filter(
+        (call) => call[0] === RUNTIME_SHADOW_LOG_TAG
+      );
       expect(shadowLogCalls).toHaveLength(1);
-      const diagnostic = publicShadowComparisonDiagnosticSchema.parse(shadowLogCalls[0][1]);
+      const diagnostic = publicShadowComparisonDiagnosticSchema.parse(
+        shadowLogCalls[0][1]
+      );
       expect(diagnostic.outcomeKind).toBe("uncomparable_without_user_decision");
       expect(diagnostic.outcomeReason).toBe("unknown_portion");
       expect(diagnostic.counters?.observedMilkRows).toBe(2);
@@ -940,9 +1229,18 @@ describe("POST /api/analyze", () => {
 
     it("fails closed when KCALCUE_QA_SHADOW_ALLOWED_EMAILS is missing, empty, malformed, or not a subset of KCALCUE_ALLOWED_EMAILS, while keeping normal analysis 200 OK", async () => {
       vi.stubEnv(QA_SERVING_SHADOW_ENV, "1");
-      const compareSpy = vi.spyOn(shadowComparatorModule, "compareMilkServingShadow");
+      const compareSpy = vi.spyOn(
+        shadowComparatorModule,
+        "compareMilkServingShadow"
+      );
 
-      for (const badAllowlist of [undefined, "", "   ", "not-an-email", "qa-only@example.com,bad"]) {
+      for (const badAllowlist of [
+        undefined,
+        "",
+        "   ",
+        "not-an-email",
+        "qa-only@example.com,bad",
+      ]) {
         if (badAllowlist === undefined) {
           delete process.env[QA_SHADOW_ALLOWED_EMAILS_ENV];
         } else {
@@ -960,7 +1258,9 @@ describe("POST /api/analyze", () => {
 
       // Subset violation against KCALCUE_ALLOWED_EMAILS fails closed
       clearRateLimitStore();
-      vi.mocked(acquireLiveAnalysis).mockReset().mockImplementation(createLiveAnalysisAdmission());
+      vi.mocked(acquireLiveAnalysis)
+        .mockReset()
+        .mockImplementation(createLiveAnalysisAdmission());
       vi.stubEnv("KCALCUE_ALLOWED_EMAILS", "trial-user@example.com");
       vi.stubEnv(QA_SHADOW_ALLOWED_EMAILS_ENV, "qa-only@example.com");
       authorize.mockResolvedValueOnce({
@@ -976,12 +1276,20 @@ describe("POST /api/analyze", () => {
     it("never runs shadow comparison in demo mode, on unauthorized requests, for non-QA users, or on forged client headers/form fields", async () => {
       vi.stubEnv(QA_SERVING_SHADOW_ENV, "1");
       vi.stubEnv(QA_SHADOW_ALLOWED_EMAILS_ENV, "qa-only@example.com");
-      const compareSpy = vi.spyOn(shadowComparatorModule, "compareMilkServingShadow");
+      const compareSpy = vi.spyOn(
+        shadowComparatorModule,
+        "compareMilkServingShadow"
+      );
 
       // 1. Demo mode
       const demoForm = new FormData();
       demoForm.set("mode", "demo");
-      const demoRes = await POST(new Request("http://localhost/api/analyze", { method: "POST", body: demoForm }));
+      const demoRes = await POST(
+        new Request("http://localhost/api/analyze", {
+          method: "POST",
+          body: demoForm,
+        })
+      );
       expect(demoRes.status).toBe(200);
       expect(compareSpy).not.toHaveBeenCalled();
 
@@ -999,7 +1307,12 @@ describe("POST /api/analyze", () => {
       });
       analyzeImage.mockResolvedValueOnce(demoFoodAnalysis);
       const forgedForm = new FormData();
-      forgedForm.set("image", new File([Uint8Array.from([0xff, 0xd8, 0xff, 0xd9])], "meal.jpg", { type: "image/jpeg" }));
+      forgedForm.set(
+        "image",
+        new File([Uint8Array.from([0xff, 0xd8, 0xff, 0xd9])], "meal.jpg", {
+          type: "image/jpeg",
+        })
+      );
       forgedForm.set("userEmail", "qa-only@example.com");
       forgedForm.set("email", "qa-only@example.com");
       const nonQaRes = await POST(
@@ -1011,7 +1324,7 @@ describe("POST /api/analyze", () => {
             "x-forwarded-user": "qa-only@example.com",
           },
           body: forgedForm,
-        }),
+        })
       );
       expect(nonQaRes.status).toBe(200);
       expect(compareSpy).not.toHaveBeenCalled();
@@ -1035,7 +1348,10 @@ describe("POST /api/analyze", () => {
         user: { id: "qa-user", email: "qa-only@example.com" },
       });
       const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-      vi.spyOn(shadowComparatorModule, "compareMilkServingShadow").mockImplementationOnce(() => {
+      vi.spyOn(
+        shadowComparatorModule,
+        "compareMilkServingShadow"
+      ).mockImplementationOnce(() => {
         throw new Error("PRIVATE_CANARY_SHADOW_THROW_MESSAGE");
       });
       analyzeImage.mockResolvedValueOnce(c3Run1SingleOatCartonAnalysis);
@@ -1046,16 +1362,24 @@ describe("POST /api/analyze", () => {
       expect(response.status).toBe(200);
       expect(body.mode).toBe("live");
       expect(body.analysis.foods).toHaveLength(1);
-      expect(body.analysis.foods[0].duplicateMilkNotice).toBe(MERGED_DUPLICATE_MILK_NOTICE);
+      expect(body.analysis.foods[0].duplicateMilkNotice).toBe(
+        MERGED_DUPLICATE_MILK_NOTICE
+      );
 
-      const shadowLogCalls = errorSpy.mock.calls.filter(call => call[0] === RUNTIME_SHADOW_LOG_TAG);
+      const shadowLogCalls = errorSpy.mock.calls.filter(
+        (call) => call[0] === RUNTIME_SHADOW_LOG_TAG
+      );
       expect(shadowLogCalls).toHaveLength(1);
-      const diagnostic = publicShadowComparisonDiagnosticSchema.parse(shadowLogCalls[0][1]);
+      const diagnostic = publicShadowComparisonDiagnosticSchema.parse(
+        shadowLogCalls[0][1]
+      );
       expect(diagnostic.outcomeKind).toBe("investigation_required");
       expect(diagnostic.outcomeReason).toBe("execution_failure");
       expect(diagnostic.failureStage).toBe("engine");
       expect(diagnostic.counters).toBeNull();
-      expect(JSON.stringify(shadowLogCalls)).not.toContain("PRIVATE_CANARY_SHADOW_THROW_MESSAGE");
+      expect(JSON.stringify(shadowLogCalls)).not.toContain(
+        "PRIVATE_CANARY_SHADOW_THROW_MESSAGE"
+      );
     });
   });
 });

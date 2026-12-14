@@ -20,7 +20,9 @@ export interface StoredPhoto {
 
 // Server-only preparation for a future private upload path. The existing
 // draft-preview route remains separate and does not persist its output.
-export async function encodeStoredPhoto(input: Uint8Array): Promise<StoredPhoto> {
+export async function encodeStoredPhoto(
+  input: Uint8Array
+): Promise<StoredPhoto> {
   if (!input.byteLength) throw new HttpError(400, "invalid_file");
   if (input.byteLength > MAX_PHOTO_INPUT_BYTES)
     throw new HttpError(413, "file_too_large");
@@ -43,13 +45,22 @@ export async function encodeStoredPhoto(input: Uint8Array): Promise<StoredPhoto>
     width = output.info.width;
     height = output.info.height;
   } catch (error) {
-    if (error instanceof Error && error.message.includes("Input image exceeds pixel limit"))
+    if (
+      error instanceof Error &&
+      error.message.includes("Input image exceeds pixel limit")
+    )
       throw new HttpError(413, "image_dimensions_too_large");
     throw new HttpError(422, "image_read_failed");
   }
   if (jpeg.byteLength > MAX_PHOTO_JPEG_BYTES)
     throw new HttpError(413, "photo_output_too_large");
-  if (jpeg.byteLength < 3 || width < 1 || width > 1600 || height < 1 || height > 1600)
+  if (
+    jpeg.byteLength < 3 ||
+    width < 1 ||
+    width > 1600 ||
+    height < 1 ||
+    height > 1600
+  )
     throw new HttpError(422, "image_read_failed");
 
   return {

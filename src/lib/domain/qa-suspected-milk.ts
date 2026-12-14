@@ -50,6 +50,8 @@ export function qaSuspectedMilkFixtureEnabled(): boolean {
   return process.env[QA_SUSPECTED_MILK_ENV] === "1";
 }
 
-export function qaSuspectedMilkRequested(value: FormDataEntryValue | null): boolean {
+export function qaSuspectedMilkRequested(
+  value: FormDataEntryValue | null
+): boolean {
   return value === "1";
 }

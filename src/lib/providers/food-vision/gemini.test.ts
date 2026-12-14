@@ -1,8 +1,19 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 const { generateContentMock, MockApiError } = vi.hoisted(() => {
   class HoistedApiError extends Error {
-    constructor(public readonly status: number, message = `API error ${status}`) {
+    constructor(
+      public readonly status: number,
+      message = `API error ${status}`
+    ) {
       super(message);
       this.name = "ApiError";
     }
@@ -26,13 +37,20 @@ import { GeminiFoodVisionProvider, GEMINI_MAX_OUTPUT_TOKENS } from "./gemini";
 let jpeg = "";
 
 beforeAll(async () => {
-  jpeg = (await sharp({
-    create: { width: 1, height: 1, channels: 3, background: "red" },
-  }).jpeg().toBuffer()).toString("base64");
+  jpeg = (
+    await sharp({
+      create: { width: 1, height: 1, channels: 3, background: "red" },
+    })
+      .jpeg()
+      .toBuffer()
+  ).toString("base64");
 });
 
 function provider() {
-  return new GeminiFoodVisionProvider({ apiKey: "test-only-gemini-key", model: "gemini-3.8-flash" });
+  return new GeminiFoodVisionProvider({
+    apiKey: "test-only-gemini-key",
+    model: "gemini-3.8-flash",
+  });
 }
 
 function response(text: string) {
@@ -60,9 +78,14 @@ describe("GeminiFoodVisionProvider", () => {
   });
 
   it("validates a structured result and records Gemini provenance", async () => {
-    generateContentMock.mockResolvedValueOnce(response(JSON.stringify(demoFoodAnalysis)));
+    generateContentMock.mockResolvedValueOnce(
+      response(JSON.stringify(demoFoodAnalysis))
+    );
     const onMetadata = vi.fn();
-    const analysis = await provider().analyzeImage({ data: jpeg, mimeType: "image/jpeg" }, { onMetadata });
+    const analysis = await provider().analyzeImage(
+      { data: jpeg, mimeType: "image/jpeg" },
+      { onMetadata }
+    );
     expect(analysis.foods[0]?.displayName).toBe("白飯");
     expect(onMetadata.mock.calls[0][0]).toMatchObject({
       provider: "gemini",
@@ -79,50 +102,79 @@ describe("GeminiFoodVisionProvider", () => {
     expect(request.config.tools).toBeUndefined();
     expect(request.config.httpOptions.retryOptions.attempts).toBe(1);
     expect(request.contents[1].inlineData.mimeType).toBe("image/jpeg");
-    expect(console.info).toHaveBeenCalledWith("[kcalcue:food-vision-usage]", expect.objectContaining({
-      requestedModel: "gemini-3.8-flash",
-      inputTokens: 11,
-      outputTokens: 5,
-      totalTokens: 23,
-    }));
+    expect(console.info).toHaveBeenCalledWith(
+      "[kcalcue:food-vision-usage]",
+      expect.objectContaining({
+        requestedModel: "gemini-3.8-flash",
+        inputTokens: 11,
+        outputTokens: 5,
+        totalTokens: 23,
+      })
+    );
   });
 
   it("keeps a null portion and an unable-to-identify result", async () => {
     const unknown = {
       ...demoFoodAnalysis,
-      foods: [{ ...demoFoodAnalysis.foods[0], portionMin: null, portionMax: null }],
+      foods: [
+        { ...demoFoodAnalysis.foods[0], portionMin: null, portionMax: null },
+      ],
     };
-    generateContentMock.mockResolvedValueOnce(response(JSON.stringify(unknown)));
-    const analysis = await provider().analyzeImage({ data: jpeg, mimeType: "image/jpeg" });
-    expect(analysis.foods[0]).toMatchObject({ portionMin: null, portionMax: null });
+    generateContentMock.mockResolvedValueOnce(
+      response(JSON.stringify(unknown))
+    );
+    const analysis = await provider().analyzeImage({
+      data: jpeg,
+      mimeType: "image/jpeg",
+    });
+    expect(analysis.foods[0]).toMatchObject({
+      portionMin: null,
+      portionMax: null,
+    });
 
-    generateContentMock.mockResolvedValueOnce(response(JSON.stringify({
+    generateContentMock.mockResolvedValueOnce(
+      response(
+        JSON.stringify({
+          analysisStatus: "unable_to_identify",
+          foods: [],
+          uncertaintyReasons: ["相片太模糊。"],
+          visibleEvidence: ["只見碟子。"],
+          estimatedInformation: [],
+          unknownInformation: ["食物種類不明。"],
+        })
+      )
+    );
+    const empty = await provider().analyzeImage({
+      data: jpeg,
+      mimeType: "image/jpeg",
+    });
+    expect(empty).toMatchObject({
       analysisStatus: "unable_to_identify",
       foods: [],
-      uncertaintyReasons: ["相片太模糊。"],
-      visibleEvidence: ["只見碟子。"],
-      estimatedInformation: [],
-      unknownInformation: ["食物種類不明。"],
-    })));
-    const empty = await provider().analyzeImage({ data: jpeg, mimeType: "image/jpeg" });
-    expect(empty).toMatchObject({ analysisStatus: "unable_to_identify", foods: [] });
+    });
   });
 
   it("rejects malformed JSON and schema-invalid results", async () => {
     generateContentMock.mockResolvedValueOnce(response("not-json"));
-    await expect(provider().analyzeImage({ data: jpeg, mimeType: "image/jpeg" }))
-      .rejects.toMatchObject({ code: "invalid_response" });
+    await expect(
+      provider().analyzeImage({ data: jpeg, mimeType: "image/jpeg" })
+    ).rejects.toMatchObject({ code: "invalid_response" });
 
-    generateContentMock.mockResolvedValueOnce(response(JSON.stringify({
-      analysisStatus: "success",
-      foods: [],
-      uncertaintyReasons: [],
-      visibleEvidence: [],
-      estimatedInformation: [],
-      unknownInformation: [],
-    })));
-    await expect(provider().analyzeImage({ data: jpeg, mimeType: "image/jpeg" }))
-      .rejects.toMatchObject({ code: "invalid_response" });
+    generateContentMock.mockResolvedValueOnce(
+      response(
+        JSON.stringify({
+          analysisStatus: "success",
+          foods: [],
+          uncertaintyReasons: [],
+          visibleEvidence: [],
+          estimatedInformation: [],
+          unknownInformation: [],
+        })
+      )
+    );
+    await expect(
+      provider().analyzeImage({ data: jpeg, mimeType: "image/jpeg" })
+    ).rejects.toMatchObject({ code: "invalid_response" });
   });
 
   it.each([
@@ -135,8 +187,9 @@ describe("GeminiFoodVisionProvider", () => {
     [504, "network_timeout"],
   ])("maps Gemini HTTP %s to %s", async (status, code) => {
     generateContentMock.mockRejectedValueOnce(new MockApiError(status));
-    await expect(provider().analyzeImage({ data: jpeg, mimeType: "image/jpeg" }))
-      .rejects.toMatchObject({ code });
+    await expect(
+      provider().analyzeImage({ data: jpeg, mimeType: "image/jpeg" })
+    ).rejects.toMatchObject({ code });
     expect(generateContentMock).toHaveBeenCalledOnce();
   });
 
@@ -146,18 +199,25 @@ describe("GeminiFoodVisionProvider", () => {
       controller.abort();
       return Promise.reject(new DOMException("Aborted", "AbortError"));
     });
-    await expect(provider().analyzeImage(
-      { data: jpeg, mimeType: "image/jpeg" },
-      { signal: controller.signal },
-    )).rejects.toMatchObject({ code: "network_timeout" });
+    await expect(
+      provider().analyzeImage(
+        { data: jpeg, mimeType: "image/jpeg" },
+        { signal: controller.signal }
+      )
+    ).rejects.toMatchObject({ code: "network_timeout" });
     expect(generateContentMock).toHaveBeenCalledOnce();
   });
 
   it("returns the analysis when usage logging throws", async () => {
-    vi.mocked(console.info).mockImplementation(() => { throw new Error("log failed"); });
-    generateContentMock.mockResolvedValueOnce(response(JSON.stringify(demoFoodAnalysis)));
-    await expect(provider().analyzeImage({ data: jpeg, mimeType: "image/jpeg" }))
-      .resolves.toMatchObject({ analysisStatus: "success" });
+    vi.mocked(console.info).mockImplementation(() => {
+      throw new Error("log failed");
+    });
+    generateContentMock.mockResolvedValueOnce(
+      response(JSON.stringify(demoFoodAnalysis))
+    );
+    await expect(
+      provider().analyzeImage({ data: jpeg, mimeType: "image/jpeg" })
+    ).resolves.toMatchObject({ analysisStatus: "success" });
     expect(generateContentMock).toHaveBeenCalledOnce();
   });
 });

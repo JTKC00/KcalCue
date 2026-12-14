@@ -47,7 +47,12 @@ export function normalizePortionNumber(value: number): number {
   return Number(value.toPrecision(12));
 }
 
-const positivePortionSchema = z.number().finite().positive().max(5000).transform(normalizePortionNumber);
+const positivePortionSchema = z
+  .number()
+  .finite()
+  .positive()
+  .max(5000)
+  .transform(normalizePortionNumber);
 
 export const portionAnchorSchema = z
   .object({
@@ -60,11 +65,13 @@ export const portionAnchorSchema = z
   })
   .strip()
   .refine((anchor) => anchor.portionMax >= anchor.portionMin, {
-    message: "portionAnchor.portionMax must be greater than or equal to portionAnchor.portionMin",
+    message:
+      "portionAnchor.portionMax must be greater than or equal to portionAnchor.portionMin",
     path: ["portionMax"],
   })
   .refine((anchor) => anchor.originalPortionMax >= anchor.originalPortionMin, {
-    message: "portionAnchor.originalPortionMax must be greater than or equal to portionAnchor.originalPortionMin",
+    message:
+      "portionAnchor.originalPortionMax must be greater than or equal to portionAnchor.originalPortionMin",
     path: ["originalPortionMax"],
   });
 
@@ -77,7 +84,7 @@ export interface EffectivePortion {
 }
 
 export function isValidPortionAnchor(
-  anchor: PortionAnchor | null | undefined,
+  anchor: PortionAnchor | null | undefined
 ): anchor is PortionAnchor {
   return Boolean(
     anchor &&
@@ -90,18 +97,16 @@ export function isValidPortionAnchor(
     anchor.originalPortionMin > 0 &&
     anchor.originalPortionMax >= anchor.originalPortionMin &&
     (anchor.unitScale === undefined ||
-      (Number.isFinite(anchor.unitScale) && anchor.unitScale > 0)),
+      (Number.isFinite(anchor.unitScale) && anchor.unitScale > 0))
   );
 }
 
-export function effectivePortion(
-  food: {
-    unit: PortionUnit;
-    portionMin: number | null;
-    portionMax: number | null;
-    portionAnchor?: PortionAnchor | null;
-  },
-): EffectivePortion | null {
+export function effectivePortion(food: {
+  unit: PortionUnit;
+  portionMin: number | null;
+  portionMax: number | null;
+  portionAnchor?: PortionAnchor | null;
+}): EffectivePortion | null {
   if (food.portionMin === null || food.portionMax === null) return null;
   if (isValidPortionAnchor(food.portionAnchor)) {
     return {
@@ -117,14 +122,12 @@ export function effectivePortion(
   };
 }
 
-export function effectiveFoodEstimate(
-  food: {
-    unit: PortionUnit;
-    portionMin: number;
-    portionMax: number;
-    portionAnchor?: PortionAnchor | null;
-  },
-): EffectivePortion {
+export function effectiveFoodEstimate(food: {
+  unit: PortionUnit;
+  portionMin: number;
+  portionMax: number;
+  portionAnchor?: PortionAnchor | null;
+}): EffectivePortion {
   if (isValidPortionAnchor(food.portionAnchor)) {
     return {
       unit: food.portionAnchor.unit,
@@ -142,7 +145,10 @@ export function effectiveFoodEstimate(
 export function roundDisplayPortion(value: number, unit: PortionUnit): number {
   const precision = unit === "g" || unit === "ml" ? 1 : 100;
   return normalizePortionNumber(
-    Math.max(0.1, Math.round(Number((value * precision).toPrecision(12))) / precision),
+    Math.max(
+      0.1,
+      Math.round(Number((value * precision).toPrecision(12))) / precision
+    )
   );
 }
 
@@ -169,7 +175,7 @@ export function displayMatchesScaledPortion(
   rawValue: number,
   displayValue: number,
   scale: number,
-  displayUnit: PortionUnit,
+  displayUnit: PortionUnit
 ): boolean {
   if (
     !Number.isFinite(rawValue) ||
@@ -182,7 +188,10 @@ export function displayMatchesScaledPortion(
   const scaled = rawValue * scale;
   const expected = roundDisplayPortion(scaled, displayUnit);
   if (Math.abs(expected - displayValue) <= 1e-6) return true;
-  return Math.abs(Math.max(0.1, scaled) - displayValue) <= displayPortionTolerance(displayUnit);
+  return (
+    Math.abs(Math.max(0.1, scaled) - displayValue) <=
+    displayPortionTolerance(displayUnit)
+  );
 }
 
 export function isPortionAnchorConsistentWithDisplay(item: {
@@ -193,10 +202,12 @@ export function isPortionAnchorConsistentWithDisplay(item: {
   originalPortionMax?: number | null;
   portionAnchor?: PortionAnchor | null;
 }): boolean {
-  if (item.portionAnchor === undefined || item.portionAnchor === null) return true;
+  if (item.portionAnchor === undefined || item.portionAnchor === null)
+    return true;
   if (item.portionMin === null || item.portionMax === null) return false;
   const hasOriginals =
-    item.originalPortionMin !== undefined || item.originalPortionMax !== undefined;
+    item.originalPortionMin !== undefined ||
+    item.originalPortionMax !== undefined;
   if (
     hasOriginals &&
     (item.originalPortionMin == null || item.originalPortionMax == null)
@@ -215,20 +226,23 @@ export function isPortionAnchorConsistentWithDisplay(item: {
   ) {
     pairs.push(
       [anchor.originalPortionMin, item.originalPortionMin],
-      [anchor.originalPortionMax, item.originalPortionMax],
+      [anchor.originalPortionMax, item.originalPortionMax]
     );
   }
   if (anchor.unit === item.unit) {
-    if (anchor.unitScale !== undefined && Math.abs(anchor.unitScale - 1) > 1e-6) {
+    if (
+      anchor.unitScale !== undefined &&
+      Math.abs(anchor.unitScale - 1) > 1e-6
+    ) {
       return false;
     }
     return pairs.every(([raw, display]) =>
-      displayMatchesScaledPortion(raw, display, 1, item.unit),
+      displayMatchesScaledPortion(raw, display, 1, item.unit)
     );
   }
   if (anchor.unitScale !== undefined) {
     return pairs.every(([raw, display]) =>
-      displayMatchesScaledPortion(raw, display, anchor.unitScale!, item.unit),
+      displayMatchesScaledPortion(raw, display, anchor.unitScale!, item.unit)
     );
   }
   const tol = displayPortionTolerance(item.unit);
@@ -272,12 +286,14 @@ export const observedFoodSchema = z
     path: ["portionMax"],
   })
   .refine(
-    (food) => food.portionMin === null || food.portionMax === null ||
+    (food) =>
+      food.portionMin === null ||
+      food.portionMax === null ||
       food.portionMax >= food.portionMin,
     {
       message: "portionMax must be greater than or equal to portionMin",
       path: ["portionMax"],
-    },
+    }
   );
 
 export const foodAnalysisSchema = z
@@ -336,17 +352,20 @@ export const foodAnalysisJsonSchema = {
     },
     foods: {
       type: "array",
-      description: "Up to 12 visible foods. When a table or hotpot has more than 12 items, group similar items together so the array length never exceeds 12.",
+      description:
+        "Up to 12 visible foods. When a table or hotpot has more than 12 items, group similar items together so the array length never exceeds 12.",
       items: {
         type: "object",
         properties: {
           displayName: {
             type: "string",
-            description: "Traditional Chinese (Hong Kong) name. If the carton or label suggests plant milk, use 燕麥奶, 豆漿, or 杏仁奶, not 牛奶.",
+            description:
+              "Traditional Chinese (Hong Kong) name. If the carton or label suggests plant milk, use 燕麥奶, 豆漿, or 杏仁奶, not 牛奶.",
           },
           normalizedName: {
             type: "string",
-            description: "English canonical name. Plant milk must be oat milk, soy milk, or almond milk, not milk or whole milk, when the carton suggests it.",
+            description:
+              "English canonical name. Plant milk must be oat milk, soy milk, or almond milk, not milk or whole milk, when the carton suggests it.",
           },
           identityLevel: {
             type: "string",
@@ -371,7 +390,8 @@ export const foodAnalysisJsonSchema = {
           },
           notes: {
             type: ["string", "null"],
-            description: "Item note. Quote readable carton or label text, including the brand and 燕麥奶, 豆漿, 杏仁奶, 低脂, or 全脂 when the package shows those words.",
+            description:
+              "Item note. Quote readable carton or label text, including the brand and 燕麥奶, 豆漿, 杏仁奶, 低脂, or 全脂 when the package shows those words.",
           },
         },
         required: [
@@ -397,7 +417,8 @@ export const foodAnalysisJsonSchema = {
     },
     visibleEvidence: {
       type: "array",
-      description: "Visible wording and objects. Quote readable carton, bottle, brand, and label text. When packaging shows 燕麥奶, 豆漿, 杏仁奶, 低脂, or 全脂, include those words here even if the drink name is 牛奶.",
+      description:
+        "Visible wording and objects. Quote readable carton, bottle, brand, and label text. When packaging shows 燕麥奶, 豆漿, 杏仁奶, 低脂, or 全脂, include those words here even if the drink name is 牛奶.",
       items: { type: "string" },
     },
     estimatedInformation: {

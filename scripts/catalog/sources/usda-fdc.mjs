@@ -1,9 +1,4 @@
-import {
-  cleanName,
-  fetchBuffer,
-  readZipEntries,
-  round1,
-} from "../shared.mjs";
+import { cleanName, fetchBuffer, readZipEntries, round1 } from "../shared.mjs";
 
 export const SOURCE_KEY = "usda-fdc";
 const USDA_FOUNDATION_ZIP_URL =
@@ -33,15 +28,25 @@ function mapUsdaCategory(categoryDesc) {
   const c = (categoryDesc ?? "").toLowerCase();
   if (c.includes("poultry")) return "poultry";
   if (c.includes("beef")) return "beef";
-  if (c.includes("pork") || c.includes("lamb") || c.includes("sausage")) return "pork";
+  if (c.includes("pork") || c.includes("lamb") || c.includes("sausage"))
+    return "pork";
   if (c.includes("finfish") || c.includes("shellfish")) return "seafood";
-  if (c.includes("dairy") || c.includes("egg")) return c.includes("egg") ? "egg" : "dairy";
+  if (c.includes("dairy") || c.includes("egg"))
+    return c.includes("egg") ? "egg" : "dairy";
   if (c.includes("vegetable")) return "vegetable";
   if (c.includes("fruit")) return "fruit";
   if (c.includes("legume")) return "tofu";
-  if (c.includes("cereal") || c.includes("grain") || c.includes("pasta")) return "rice";
+  if (c.includes("cereal") || c.includes("grain") || c.includes("pasta"))
+    return "rice";
   if (c.includes("baked")) return "bread";
-  if (c.includes("fat") || c.includes("oil") || c.includes("sauce") || c.includes("soup") || c.includes("spice")) return "sauce";
+  if (
+    c.includes("fat") ||
+    c.includes("oil") ||
+    c.includes("sauce") ||
+    c.includes("soup") ||
+    c.includes("spice")
+  )
+    return "sauce";
   if (c.includes("beverage")) return "mixed";
   return "unknown";
 }
@@ -51,11 +56,15 @@ function inferUsdaPreparations(description) {
   const preps = [];
   if (/\braw\b|\buncooked\b/.test(d)) preps.push("raw");
   if (/\bsteamed\b/.test(d)) preps.push("steamed");
-  if (/\bboiled\b|\bpoached\b|\bsimmered\b|\bstewed\b/.test(d)) preps.push("boiled");
-  if (/\bbroiled\b|\bgrilled\b|\broasted\b|\bbaked\b/.test(d)) preps.push("grilled");
-  if (/\bpan-fried\b|\bpan fried\b|\bsauteed\b/.test(d)) preps.push("pan_fried");
+  if (/\bboiled\b|\bpoached\b|\bsimmered\b|\bstewed\b/.test(d))
+    preps.push("boiled");
+  if (/\bbroiled\b|\bgrilled\b|\broasted\b|\bbaked\b/.test(d))
+    preps.push("grilled");
+  if (/\bpan-fried\b|\bpan fried\b|\bsauteed\b/.test(d))
+    preps.push("pan_fried");
   if (/\bstir-fried\b|\bstir fried\b/.test(d)) preps.push("stir_fried");
-  if (/\bdeep-fried\b|\bdeep fried\b|\bfried\b/.test(d)) preps.push("deep_fried");
+  if (/\bdeep-fried\b|\bdeep fried\b|\bfried\b/.test(d))
+    preps.push("deep_fried");
   if (/\bcooked\b|\bprepared\b|\bcanned\b/.test(d)) preps.push("cooked");
   if (preps.length === 0) preps.push("unknown");
   return [...new Set(preps)];
@@ -71,11 +80,17 @@ function extractUsdaMacros(foodNutrients) {
 
   for (const item of foodNutrients ?? []) {
     const num = String(item?.nutrient?.number ?? "").trim();
-    const unit = String(item?.nutrient?.unitName ?? "").trim().toLowerCase();
+    const unit = String(item?.nutrient?.unitName ?? "")
+      .trim()
+      .toLowerCase();
     const amount = item?.amount;
-    if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0) continue;
+    if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0)
+      continue;
 
-    if (num === "208" && (unit === "kcal" || unit === "kilocalorie" || unit === "kilocalories")) {
+    if (
+      num === "208" &&
+      (unit === "kcal" || unit === "kilocalorie" || unit === "kilocalories")
+    ) {
       kcal208 = amount;
     } else if (num === "957" && unit === "kcal") {
       kcal957 = amount;
@@ -91,7 +106,8 @@ function extractUsdaMacros(foodNutrients) {
   }
 
   const kcal = kcal208 ?? kcal957 ?? kcal958;
-  if (kcal === null || protein === null || carbs === null || fat === null) return null;
+  if (kcal === null || protein === null || carbs === null || fat === null)
+    return null;
   if (kcal > 950) return null;
   return { kcal, protein, carbs, fat };
 }
@@ -100,17 +116,34 @@ function extractSafePortions(foodPortions, isBeverage) {
   const gramsPerUnit = isBeverage ? { g: 1, ml: 1 } : { g: 1 };
   for (const portion of foodPortions ?? []) {
     const gramWeight = portion?.gramWeight;
-    const amount = typeof portion?.amount === "number" && portion.amount > 0 ? portion.amount : 1;
-    if (typeof gramWeight !== "number" || !Number.isFinite(gramWeight) || gramWeight <= 0) continue;
+    const amount =
+      typeof portion?.amount === "number" && portion.amount > 0
+        ? portion.amount
+        : 1;
+    if (
+      typeof gramWeight !== "number" ||
+      !Number.isFinite(gramWeight) ||
+      gramWeight <= 0
+    )
+      continue;
     const perSingle = Math.round(gramWeight / amount);
     if (perSingle < 2 || perSingle > 1500) continue;
 
-    const unitText = `${portion?.measureUnit?.name ?? ""} ${portion?.modifier ?? ""}`.toLowerCase().trim();
-    if (!gramsPerUnit.cup && /\bcup\b/.test(unitText) && !/mini|quarter|half|tablespoon|teaspoon/.test(unitText)) {
+    const unitText =
+      `${portion?.measureUnit?.name ?? ""} ${portion?.modifier ?? ""}`
+        .toLowerCase()
+        .trim();
+    if (
+      !gramsPerUnit.cup &&
+      /\bcup\b/.test(unitText) &&
+      !/mini|quarter|half|tablespoon|teaspoon/.test(unitText)
+    ) {
       gramsPerUnit.cup = perSingle;
     } else if (
       !gramsPerUnit.piece &&
-      /\b(?:medium|whole|piece|egg|fruit|slice|patty|fillet|breast|thigh|wing|drumstick|link|strip|spear|stalk)\b/.test(unitText) &&
+      /\b(?:medium|whole|piece|egg|fruit|slice|patty|fillet|breast|thigh|wing|drumstick|link|strip|spear|stalk)\b/.test(
+        unitText
+      ) &&
       !/cup|tbsp|tsp|oz|lb|package|box|can|bottle|jar/.test(unitText)
     ) {
       gramsPerUnit.piece = perSingle;
@@ -150,7 +183,10 @@ export async function fetchUsdaFdcSource(retrievedAt) {
       if (seenIds.has(fdcId)) continue;
 
       const categoryDesc = cleanName(food?.foodCategory?.description);
-      if (EXCLUDED_CATEGORIES.has(categoryDesc) || US_BRAND_RE.test(description)) {
+      if (
+        EXCLUDED_CATEGORIES.has(categoryDesc) ||
+        US_BRAND_RE.test(description)
+      ) {
         skippedCategoryOrBrand += 1;
         continue;
       }

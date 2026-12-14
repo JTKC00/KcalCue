@@ -17,7 +17,7 @@ import { resolveCalorieCorrection } from "./calories";
 export class RepositoryError extends Error {
   constructor(
     public code: string,
-    public status: number,
+    public status: number
   ) {
     super(code);
   }
@@ -28,27 +28,43 @@ async function result(response: Response) {
   if (!response.ok)
     throw new RepositoryError(
       body.error?.code ?? "service_unavailable",
-      response.status,
+      response.status
     );
   return body;
 }
 
-const mealCursorPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const mealCursorPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_MEAL_SYNC_PAGES = 1_000;
-type MealListPage = { records?: MealRecord[]; revision?: string; nextCursor?: string };
+type MealListPage = {
+  records?: MealRecord[];
+  revision?: string;
+  nextCursor?: string;
+};
 
 function mealListPage(value: unknown): MealListPage {
-  if (!value || typeof value !== "object") throw new RepositoryError("invalid_response", 502);
+  if (!value || typeof value !== "object")
+    throw new RepositoryError("invalid_response", 502);
   const page = value as Record<string, unknown>;
   if (page.revision !== undefined && typeof page.revision !== "string")
     throw new RepositoryError("invalid_response", 502);
-  if (page.records !== undefined && (!Array.isArray(page.records) ||
-    !page.records.every((record) => record && typeof record === "object" && typeof record.id === "string")))
+  if (
+    page.records !== undefined &&
+    (!Array.isArray(page.records) ||
+      !page.records.every(
+        (record) =>
+          record && typeof record === "object" && typeof record.id === "string"
+      ))
+  )
     throw new RepositoryError("invalid_response", 502);
-  if (page.nextCursor !== undefined &&
-    (typeof page.nextCursor !== "string" || !mealCursorPattern.test(page.nextCursor) ||
-      !Array.isArray(page.records) || page.records.at(-1)?.id !== page.nextCursor ||
-      typeof page.revision !== "string"))
+  if (
+    page.nextCursor !== undefined &&
+    (typeof page.nextCursor !== "string" ||
+      !mealCursorPattern.test(page.nextCursor) ||
+      !Array.isArray(page.records) ||
+      page.records.at(-1)?.id !== page.nextCursor ||
+      typeof page.revision !== "string")
+  )
     throw new RepositoryError("invalid_response", 502);
   if (page.records === undefined && typeof page.revision !== "string")
     throw new RepositoryError("invalid_response", 502);
@@ -69,7 +85,7 @@ function signalChange(uid: string) {
   try {
     localStorage.setItem(
       "kcalcue-sync-change",
-      `${uid}:${crypto.randomUUID()}`,
+      `${uid}:${crypto.randomUUID()}`
     );
   } catch {
     /* IDB is already durable; other tabs also refresh when foregrounded. */
@@ -79,8 +95,10 @@ function signalChange(uid: string) {
 function sameQueuedSave(left: MealRecord, right: MealRecord) {
   // A retry may recreate the local timestamp, but must not change the
   // mutation sent to the server under the same idempotency key.
-  return JSON.stringify({ ...left, updatedAt: undefined }) ===
-    JSON.stringify({ ...right, updatedAt: undefined });
+  return (
+    JSON.stringify({ ...left, updatedAt: undefined }) ===
+    JSON.stringify({ ...right, updatedAt: undefined })
+  );
 }
 
 async function locked<T>(uid: string, operation: () => Promise<T>): Promise<T> {
@@ -102,7 +120,7 @@ export class MealRepository {
     mutationId: string,
     uid = currentUser(),
     photoUpload?: { uploadId: string; blob: Blob },
-    options?: { removePhoto?: boolean },
+    options?: { removePhoto?: boolean }
   ): Promise<MealRecord> {
     if (currentUser() !== uid) throw new RepositoryError("login_required", 401);
     if (!navigator.locks) throw new RepositoryError("browser_unsupported", 400);
@@ -115,15 +133,26 @@ export class MealRepository {
     const { calorieCorrection, journalNote, ...input } = parsed.data;
     const record: MealRecord = {
       ...input,
-      analysisProvenance: input.analysis ? readAnalysisProvenance(input.analysisProvenance, input.mode) : null,
-      ...(calorieCorrection === undefined ? {} : {
-        calorieCorrection: resolveCalorieCorrection(calorieCorrection, input.items),
-      }),
+      analysisProvenance: input.analysis
+        ? readAnalysisProvenance(input.analysisProvenance, input.mode)
+        : null,
+      ...(calorieCorrection === undefined
+        ? {}
+        : {
+            calorieCorrection: resolveCalorieCorrection(
+              calorieCorrection,
+              input.items
+            ),
+          }),
       ...(journalNote === undefined ? {} : { journalNote }),
       // Read-only cloud metadata may travel with an existing draft. A new
       // offline meal has no server creation time until its first acknowledgement.
-      ...(draft.version === 0 || draft.schemaVersion === undefined ? {} : { schemaVersion: draft.schemaVersion }),
-      ...(draft.version === 0 || draft.createdAt === undefined ? {} : { createdAt: draft.createdAt }),
+      ...(draft.version === 0 || draft.schemaVersion === undefined
+        ? {}
+        : { schemaVersion: draft.schemaVersion }),
+      ...(draft.version === 0 || draft.createdAt === undefined
+        ? {}
+        : { createdAt: draft.createdAt }),
       // The API input schema deliberately strips client nutrition metadata.
       // Preserve the already resolved match in the local outbox for offline
       // totals; the server independently resolves/validates the eventual write.
@@ -151,31 +180,54 @@ export class MealRepository {
         ...(removePhoto ? { removePhoto: true } : {}),
       };
       if (photoUpload) {
-        const state = await enqueuePhotoMeal(uid, {
-          ...job,
-          photoUpload: { uploadId: photoUpload.uploadId, pipelineVersion: 1 },
-        }, photoUpload.blob);
-        visible = visibleMeals(state).find((meal) => meal.id === draft.id) ?? record;
+        const state = await enqueuePhotoMeal(
+          uid,
+          {
+            ...job,
+            photoUpload: { uploadId: photoUpload.uploadId, pipelineVersion: 1 },
+          },
+          photoUpload.blob
+        );
+        visible =
+          visibleMeals(state).find((meal) => meal.id === draft.id) ?? record;
       } else {
         await changeSyncState(uid, (state) => {
-          const mealJobs = state.jobs.filter((pending) => pending.record.id === draft.id);
-          if (mealJobs.some((pending) => pending.kind === "delete" || (pending.error && pending.kind !== "save")))
+          const mealJobs = state.jobs.filter(
+            (pending) => pending.record.id === draft.id
+          );
+          if (
+            mealJobs.some(
+              (pending) =>
+                pending.kind === "delete" ||
+                (pending.error && pending.kind !== "save")
+            )
+          )
             throw new RepositoryError("conflict", 409);
           // Once an ACK removes the job, the latest cloud snapshot still
           // carries its idempotency key. Reusing it for a new edit would get
           // the old server record back and silently lose the new fields.
           if (state.remote.some((saved) => saved.mutationId === mutationId))
             throw new RepositoryError("conflict", 409);
-          const existing = state.jobs.find((pending) => pending.id === mutationId);
+          const existing = state.jobs.find(
+            (pending) => pending.id === mutationId
+          );
           if (existing) {
-            if (existing.kind !== "save" || existing.photoUpload || existing.record.id !== draft.id)
+            if (
+              existing.kind !== "save" ||
+              existing.photoUpload ||
+              existing.record.id !== draft.id
+            )
               throw new RepositoryError("conflict", 409);
             if (existing.error) {
-              const index = state.jobs.findIndex((pending) => pending.id === existing.id);
+              const index = state.jobs.findIndex(
+                (pending) => pending.id === existing.id
+              );
               state.jobs[index] = {
                 ...existing,
                 record,
-                ...(removePhoto ? { removePhoto: true } : { removePhoto: undefined }),
+                ...(removePhoto
+                  ? { removePhoto: true }
+                  : { removePhoto: undefined }),
                 error: undefined,
               };
             } else if (
@@ -185,12 +237,26 @@ export class MealRepository {
             ) {
               throw new RepositoryError("conflict", 409);
             }
-          } else if (mealJobs.some((pending) => pending.kind === "save" && pending.error)) {
+          } else if (
+            mealJobs.some((pending) => pending.kind === "save" && pending.error)
+          ) {
             // An edited draft replaces the rejected save. One meal, one command.
-            if (mealJobs.some((pending) => pending.kind === "save" && !pending.error))
+            if (
+              mealJobs.some(
+                (pending) => pending.kind === "save" && !pending.error
+              )
+            )
               throw new RepositoryError("conflict", 409);
-            const blocked = mealJobs.filter((pending) => pending.kind === "save" && pending.error);
-            if (blocked.some((pending) => pending.expectedVersion !== draft.version || pending.photoUpload))
+            const blocked = mealJobs.filter(
+              (pending) => pending.kind === "save" && pending.error
+            );
+            if (
+              blocked.some(
+                (pending) =>
+                  pending.expectedVersion !== draft.version ||
+                  pending.photoUpload
+              )
+            )
               throw new RepositoryError("conflict", 409);
             const drop = new Set(blocked.map((pending) => pending.id));
             state.jobs = state.jobs.filter((pending) => !drop.has(pending.id));
@@ -200,7 +266,8 @@ export class MealRepository {
           } else {
             state.jobs.push(job);
           }
-          visible = visibleMeals(state).find((meal) => meal.id === draft.id) ?? record;
+          visible =
+            visibleMeals(state).find((meal) => meal.id === draft.id) ?? record;
           return state;
         });
       }
@@ -209,18 +276,32 @@ export class MealRepository {
     return visible;
   }
 
-  async saveWithPhoto(draft: MealDraft, mutationId: string, uploadId: string, uid = currentUser()) {
+  async saveWithPhoto(
+    draft: MealDraft,
+    mutationId: string,
+    uploadId: string,
+    uid = currentUser()
+  ) {
     if (!draft.photo) throw new RepositoryError("invalid_request", 400);
     return this.save(draft, mutationId, uid, { uploadId, blob: draft.photo });
   }
 
-  private async readRemoteSnapshot(uid: string, since?: string): Promise<MealListPage | null> {
+  private async readRemoteSnapshot(
+    uid: string,
+    since?: string
+  ): Promise<MealListPage | null> {
     const readOnce = async (): Promise<MealListPage | null> => {
-      if (uid !== firebaseAuth()?.currentUser?.uid || !navigator.onLine) return null;
-      const first = mealListPage(await result(await authorizedFetch(
-        `/api/meals?paged=1${since ? `&since=${encodeURIComponent(since)}` : ""}`,
-        { cache: "no-store" }, uid,
-      )));
+      if (uid !== firebaseAuth()?.currentUser?.uid || !navigator.onLine)
+        return null;
+      const first = mealListPage(
+        await result(
+          await authorizedFetch(
+            `/api/meals?paged=1${since ? `&since=${encodeURIComponent(since)}` : ""}`,
+            { cache: "no-store" },
+            uid
+          )
+        )
+      );
       let records = first.records;
       let cursor = first.nextCursor;
       if (cursor) {
@@ -229,14 +310,23 @@ export class MealRepository {
         for (let pageNumber = 1; cursor; pageNumber++) {
           if (pageNumber >= MAX_MEAL_SYNC_PAGES)
             throw new RepositoryError("invalid_response", 502);
-          if (uid !== firebaseAuth()?.currentUser?.uid || !navigator.onLine) return null;
-          const page = mealListPage(await result(await authorizedFetch(
-            `/api/meals?paged=1&cursor=${encodeURIComponent(cursor)}&revision=${encodeURIComponent(first.revision!)}`,
-            { cache: "no-store" }, uid,
-          )));
-          if (page.revision !== first.revision || !page.records ||
+          if (uid !== firebaseAuth()?.currentUser?.uid || !navigator.onLine)
+            return null;
+          const page = mealListPage(
+            await result(
+              await authorizedFetch(
+                `/api/meals?paged=1&cursor=${encodeURIComponent(cursor)}&revision=${encodeURIComponent(first.revision!)}`,
+                { cache: "no-store" },
+                uid
+              )
+            )
+          );
+          if (
+            page.revision !== first.revision ||
+            !page.records ||
             page.records.some((record) => received.has(record.id)) ||
-            page.nextCursor === cursor)
+            page.nextCursor === cursor
+          )
             throw new RepositoryError("invalid_response", 502);
           for (const record of page.records) received.add(record.id);
           complete.push(...page.records);
@@ -252,7 +342,13 @@ export class MealRepository {
       } catch (error) {
         // A concurrent cloud write invalidates the page cursor. Restart the
         // read once without replaying any already-acknowledged meal writes.
-        if (!(error instanceof RepositoryError && error.code === "snapshot_changed") || attempt === 1)
+        if (
+          !(
+            error instanceof RepositoryError &&
+            error.code === "snapshot_changed"
+          ) ||
+          attempt === 1
+        )
           throw error;
       }
     }
@@ -267,19 +363,25 @@ export class MealRepository {
     blockedMutationId: string,
     expectedVersion: number,
     uploadId: string,
-    uid: string,
+    uid: string
   ): Promise<"already_committed" | "not_committed"> {
-    if (!navigator.onLine) throw new RepositoryError("service_unavailable", 503);
+    if (!navigator.onLine)
+      throw new RepositoryError("service_unavailable", 503);
     const snapshot = await this.readRemoteSnapshot(uid);
-    if (!snapshot?.records) throw new RepositoryError("service_unavailable", 503);
+    if (!snapshot?.records)
+      throw new RepositoryError("service_unavailable", 503);
     const remote = snapshot.records.find((record) => record.id === mealId);
     if (remote?.mutationId === blockedMutationId) {
-      await changeSyncStateAndClearPhotos(uid, (current) => ({
-        ...current,
-        remote: snapshot.records ?? current.remote,
-        revision: snapshot.revision ?? current.revision,
-        jobs: current.jobs.filter((job) => job.id !== blockedMutationId),
-      }), [uploadId]);
+      await changeSyncStateAndClearPhotos(
+        uid,
+        (current) => ({
+          ...current,
+          remote: snapshot.records ?? current.remote,
+          revision: snapshot.revision ?? current.revision,
+          jobs: current.jobs.filter((job) => job.id !== blockedMutationId),
+        }),
+        [uploadId]
+      );
       return "already_committed";
     }
     if (remote && remote.version > expectedVersion) {
@@ -291,61 +393,88 @@ export class MealRepository {
   // Escape hatch when a pending photo upload or an expired staged reservation
   // (`photo_not_staged`) cannot attach. Allocates a fresh mutationId and clears
   // the local Blob. Staged mutations must verify non-commit first.
-  async saveQueuedWithoutPhoto(mealId: string, blockedMutationId: string, uid = currentUser()): Promise<string> {
+  async saveQueuedWithoutPhoto(
+    mealId: string,
+    blockedMutationId: string,
+    uid = currentUser()
+  ): Promise<string> {
     if (currentUser() !== uid) throw new RepositoryError("login_required", 401);
     if (!navigator.locks) throw new RepositoryError("browser_unsupported", 400);
     const nextMutationId = crypto.randomUUID();
     let resultId = nextMutationId;
     await locked(uid, async () => {
       await navigator.locks.request(`kcalcue-account-${uid}`, async () => {
-        if (currentUser() !== uid) throw new RepositoryError("login_required", 401);
+        if (currentUser() !== uid)
+          throw new RepositoryError("login_required", 401);
         const state = await changeSyncState(uid);
-        const target = state.jobs.find((job) => job.id === blockedMutationId && job.record.id === mealId);
+        const target = state.jobs.find(
+          (job) => job.id === blockedMutationId && job.record.id === mealId
+        );
         if (!target || target.kind !== "save" || !target.photoUpload) {
           throw new RepositoryError("conflict", 409);
         }
         const isPending = target.photoUpload.status === "pending";
-        const isExpiredStaged = target.photoUpload.status === "staged" && target.error === "photo_not_staged";
+        const isExpiredStaged =
+          target.photoUpload.status === "staged" &&
+          target.error === "photo_not_staged";
         if (!isPending && !isExpiredStaged) {
           throw new RepositoryError("conflict", 409);
         }
         const uploadId = target.photoUpload.uploadId;
         if (isExpiredStaged) {
           const outcome = await this.confirmStagedMutationNotCommitted(
-            mealId, blockedMutationId, target.expectedVersion, uploadId, uid,
+            mealId,
+            blockedMutationId,
+            target.expectedVersion,
+            uploadId,
+            uid
           );
           if (outcome === "already_committed") {
             resultId = blockedMutationId;
             return;
           }
         }
-        await changeSyncStateAndClearPhotos(uid, (current) => {
-          const currentTarget = current.jobs.find((job) => job.id === blockedMutationId && job.record.id === mealId);
-          if (!currentTarget || currentTarget.kind !== "save" || !currentTarget.photoUpload) {
-            throw new RepositoryError("conflict", 409);
-          }
-          const stillValid = currentTarget.photoUpload.status === "pending" ||
-            (currentTarget.photoUpload.status === "staged" && currentTarget.error === "photo_not_staged");
-          if (!stillValid) throw new RepositoryError("conflict", 409);
-          return {
-            ...current,
-            jobs: current.jobs.map((job) =>
-              job.id === blockedMutationId
-                ? {
-                    id: nextMutationId,
-                    kind: "save",
-                    record: {
-                      ...currentTarget.record,
-                      mutationId: nextMutationId,
-                      updatedAt: new Date().toISOString(),
-                    },
-                    expectedVersion: currentTarget.expectedVersion,
-                    ...(currentTarget.seq !== undefined ? { seq: currentTarget.seq } : {}),
-                  }
-                : job,
-            ),
-          };
-        }, [uploadId]);
+        await changeSyncStateAndClearPhotos(
+          uid,
+          (current) => {
+            const currentTarget = current.jobs.find(
+              (job) => job.id === blockedMutationId && job.record.id === mealId
+            );
+            if (
+              !currentTarget ||
+              currentTarget.kind !== "save" ||
+              !currentTarget.photoUpload
+            ) {
+              throw new RepositoryError("conflict", 409);
+            }
+            const stillValid =
+              currentTarget.photoUpload.status === "pending" ||
+              (currentTarget.photoUpload.status === "staged" &&
+                currentTarget.error === "photo_not_staged");
+            if (!stillValid) throw new RepositoryError("conflict", 409);
+            return {
+              ...current,
+              jobs: current.jobs.map((job) =>
+                job.id === blockedMutationId
+                  ? {
+                      id: nextMutationId,
+                      kind: "save",
+                      record: {
+                        ...currentTarget.record,
+                        mutationId: nextMutationId,
+                        updatedAt: new Date().toISOString(),
+                      },
+                      expectedVersion: currentTarget.expectedVersion,
+                      ...(currentTarget.seq !== undefined
+                        ? { seq: currentTarget.seq }
+                        : {}),
+                    }
+                  : job
+              ),
+            };
+          },
+          [uploadId]
+        );
       });
     });
     signalChange(uid);
@@ -357,7 +486,7 @@ export class MealRepository {
   async requeueExpiredPhotoUpload(
     mealId: string,
     blockedMutationId: string,
-    uid = currentUser(),
+    uid = currentUser()
   ): Promise<{ mutationId: string; uploadId: string } | null> {
     if (currentUser() !== uid) throw new RepositoryError("login_required", 401);
     if (!navigator.locks) throw new RepositoryError("browser_unsupported", 400);
@@ -369,16 +498,28 @@ export class MealRepository {
     };
     await locked(uid, async () => {
       await navigator.locks.request(`kcalcue-account-${uid}`, async () => {
-        if (currentUser() !== uid) throw new RepositoryError("login_required", 401);
+        if (currentUser() !== uid)
+          throw new RepositoryError("login_required", 401);
         const state = await changeSyncState(uid);
-        const target = state.jobs.find((job) => job.id === blockedMutationId && job.record.id === mealId);
-        if (!target || target.kind !== "save" || !target.photoUpload ||
-            target.photoUpload.status !== "staged" || target.error !== "photo_not_staged") {
+        const target = state.jobs.find(
+          (job) => job.id === blockedMutationId && job.record.id === mealId
+        );
+        if (
+          !target ||
+          target.kind !== "save" ||
+          !target.photoUpload ||
+          target.photoUpload.status !== "staged" ||
+          target.error !== "photo_not_staged"
+        ) {
           throw new RepositoryError("conflict", 409);
         }
         const oldUploadId = target.photoUpload.uploadId;
         const commitState = await this.confirmStagedMutationNotCommitted(
-          mealId, blockedMutationId, target.expectedVersion, oldUploadId, uid,
+          mealId,
+          blockedMutationId,
+          target.expectedVersion,
+          oldUploadId,
+          uid
         );
         if (commitState === "already_committed") {
           outcome = null;
@@ -386,32 +527,47 @@ export class MealRepository {
         }
         const blob = await readPhotoPayload(uid, oldUploadId);
         if (!blob) throw new RepositoryError("photo_payload_missing", 409);
-        await replaceExpiredPhotoJobAndPayload(uid, oldUploadId, nextUploadId, blob, (current, newIntent) => {
-          const currentTarget = current.jobs.find((job) => job.id === blockedMutationId && job.record.id === mealId);
-          if (!currentTarget || currentTarget.kind !== "save" || !currentTarget.photoUpload ||
-              currentTarget.photoUpload.status !== "staged" || currentTarget.error !== "photo_not_staged") {
-            throw new RepositoryError("conflict", 409);
+        await replaceExpiredPhotoJobAndPayload(
+          uid,
+          oldUploadId,
+          nextUploadId,
+          blob,
+          (current, newIntent) => {
+            const currentTarget = current.jobs.find(
+              (job) => job.id === blockedMutationId && job.record.id === mealId
+            );
+            if (
+              !currentTarget ||
+              currentTarget.kind !== "save" ||
+              !currentTarget.photoUpload ||
+              currentTarget.photoUpload.status !== "staged" ||
+              currentTarget.error !== "photo_not_staged"
+            ) {
+              throw new RepositoryError("conflict", 409);
+            }
+            return {
+              ...current,
+              jobs: current.jobs.map((job) =>
+                job.id === blockedMutationId
+                  ? {
+                      id: nextMutationId,
+                      kind: "save",
+                      record: {
+                        ...currentTarget.record,
+                        mutationId: nextMutationId,
+                        updatedAt: new Date().toISOString(),
+                      },
+                      expectedVersion: currentTarget.expectedVersion,
+                      photoUpload: newIntent,
+                      ...(currentTarget.seq !== undefined
+                        ? { seq: currentTarget.seq }
+                        : {}),
+                    }
+                  : job
+              ),
+            };
           }
-          return {
-            ...current,
-            jobs: current.jobs.map((job) =>
-              job.id === blockedMutationId
-                ? {
-                    id: nextMutationId,
-                    kind: "save",
-                    record: {
-                      ...currentTarget.record,
-                      mutationId: nextMutationId,
-                      updatedAt: new Date().toISOString(),
-                    },
-                    expectedVersion: currentTarget.expectedVersion,
-                    photoUpload: newIntent,
-                    ...(currentTarget.seq !== undefined ? { seq: currentTarget.seq } : {}),
-                  }
-                : job,
-            ),
-          };
-        });
+        );
       });
     });
     signalChange(uid);
@@ -451,10 +607,14 @@ export class MealRepository {
         const uploadIds = (await changeSyncState(uid)).jobs
           .filter((job) => job.record.id === mealId && job.photoUpload)
           .map((job) => job.photoUpload!.uploadId);
-        await changeSyncStateAndClearPhotos(uid, (state) => ({
-          ...state,
-          jobs: state.jobs.filter((job) => job.record.id !== mealId),
-        }), uploadIds);
+        await changeSyncStateAndClearPhotos(
+          uid,
+          (state) => ({
+            ...state,
+            jobs: state.jobs.filter((job) => job.record.id !== mealId),
+          }),
+          uploadIds
+        );
       });
     });
     signalChange(uid);
@@ -462,7 +622,7 @@ export class MealRepository {
 
   private async stagePhotoForJob(
     job: PendingMeal,
-    uid: string,
+    uid: string
   ): Promise<
     | { status: "staged" }
     | { status: "blocked"; code: string }
@@ -480,7 +640,7 @@ export class MealRepository {
       const response = await authorizedFetch(
         `/api/meals/${encodeURIComponent(job.record.id)}/photo-uploads/${encodeURIComponent(intent.uploadId)}`,
         { method: "POST", body: data },
-        uid,
+        uid
       );
       if (response.ok) {
         const body = await response.json().catch(() => null);
@@ -491,12 +651,19 @@ export class MealRepository {
         uploadError = new RepositoryError("invalid_response", 502);
       } else {
         const body = await response.json().catch(() => null);
-        const code = typeof body?.error?.code === "string" ? body.error.code : "service_unavailable";
+        const code =
+          typeof body?.error?.code === "string"
+            ? body.error.code
+            : "service_unavailable";
         if (response.status === 401) throw new RepositoryError(code, 401);
         const permanent =
-          (response.status < 500 && response.status !== 429 && response.status !== 408) ||
+          (response.status < 500 &&
+            response.status !== 429 &&
+            response.status !== 408) ||
           (response.status === 429 && code === "photo_quota_exceeded") ||
-          (response.status === 503 && (code === "photo_uploads_disabled" || code === "photo_quota_not_configured"));
+          (response.status === 503 &&
+            (code === "photo_uploads_disabled" ||
+              code === "photo_quota_not_configured"));
         if (permanent) return { status: "blocked", code };
         uploadError = new RepositoryError(code, response.status);
       }
@@ -520,7 +687,7 @@ export class MealRepository {
             inputBytes: intent.byteSize,
           }),
         },
-        uid,
+        uid
       );
       if (statusResponse.ok) {
         const body = await statusResponse.json().catch(() => null);
@@ -567,14 +734,20 @@ export class MealRepository {
         }
 
         let job = originalJob;
-        if (job.kind === "save" && job.photoUpload && job.photoUpload.status !== "staged") {
+        if (
+          job.kind === "save" &&
+          job.photoUpload &&
+          job.photoUpload.status !== "staged"
+        ) {
           const outcome = await this.stagePhotoForJob(job, uid);
           if (outcome.status === "blocked") {
             blocked.add(job.record.id);
             await changeSyncState(uid, (state) => ({
               ...state,
               jobs: state.jobs.map((pending) =>
-                pending.id === job.id ? { ...pending, error: outcome.code } : pending,
+                pending.id === job.id
+                  ? { ...pending, error: outcome.code }
+                  : pending
               ),
             }));
             continue;
@@ -584,8 +757,14 @@ export class MealRepository {
             photoTransientError ??= outcome.error;
             continue;
           }
-          const refreshed = (await changeSyncState(uid)).jobs.find((pending) => pending.id === job.id);
-          if (!refreshed || !refreshed.photoUpload || refreshed.photoUpload.status !== "staged") {
+          const refreshed = (await changeSyncState(uid)).jobs.find(
+            (pending) => pending.id === job.id
+          );
+          if (
+            !refreshed ||
+            !refreshed.photoUpload ||
+            refreshed.photoUpload.status !== "staged"
+          ) {
             blocked.add(job.record.id);
             continue;
           }
@@ -594,7 +773,9 @@ export class MealRepository {
 
         try {
           const saved = await this.send(job, uid);
-          const acknowledge = (state: Awaited<ReturnType<typeof changeSyncState>>) => ({
+          const acknowledge = (
+            state: Awaited<ReturnType<typeof changeSyncState>>
+          ) => ({
             ...state,
             remote: [
               ...state.remote.filter((record) => record.id !== job.record.id),
@@ -603,9 +784,10 @@ export class MealRepository {
             jobs: state.jobs.filter((pending) => pending.id !== job.id),
           });
           if (job.photoUpload)
-            await changeSyncStateAndClearPhotos(uid, acknowledge, [job.photoUpload.uploadId]);
-          else
-            await changeSyncState(uid, acknowledge);
+            await changeSyncStateAndClearPhotos(uid, acknowledge, [
+              job.photoUpload.uploadId,
+            ]);
+          else await changeSyncState(uid, acknowledge);
         } catch (error) {
           if (
             !(error instanceof RepositoryError) ||
@@ -621,7 +803,7 @@ export class MealRepository {
             jobs: state.jobs.map((pending) =>
               pending.id === job.id
                 ? { ...pending, error: error.code }
-                : pending,
+                : pending
             ),
           }));
         }
@@ -642,15 +824,15 @@ export class MealRepository {
 
   private async send(
     job: PendingMeal,
-    uid: string,
+    uid: string
   ): Promise<MealRecord | null> {
     if (job.kind === "delete") {
       await result(
         await authorizedFetch(
           `/api/meals/${job.record.id}?version=${job.expectedVersion}&mutationId=${job.id}`,
           { method: "DELETE" },
-          uid,
-        ),
+          uid
+        )
       );
       return null;
     }
@@ -678,8 +860,8 @@ export class MealRepository {
               ...(photoAction ? { photoAction } : {}),
             }),
           },
-          uid,
-        ),
+          uid
+        )
       )
     ).record;
   }

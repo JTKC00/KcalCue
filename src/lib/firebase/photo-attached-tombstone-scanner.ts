@@ -10,20 +10,32 @@ const cursorPath = "kcalcuePhotoAttachedTombstones/current";
 const assetPath = /^kcalcueUsers\/([^/]+)\/photoAssets\/([0-9a-fA-F-]{36})$/;
 
 function validCursorPath(path: unknown): path is string {
-  if (typeof path !== "string" || path.length > 1024 || /[\x00-\x1f]/u.test(path)) return false;
+  if (
+    typeof path !== "string" ||
+    path.length > 1024 ||
+    /[\x00-\x1f]/u.test(path)
+  )
+    return false;
   const segments = path.split("/");
-  return segments.length >= 2 && segments.length % 2 === 0 && segments.every(Boolean) &&
-    segments.at(-2) === "photoAssets";
+  return (
+    segments.length >= 2 &&
+    segments.length % 2 === 0 &&
+    segments.every(Boolean) &&
+    segments.at(-2) === "photoAssets"
+  );
 }
 
-export type AttachedTombstoneResult = "deleting" | "meal_not_deleted" | "not_attached";
+export type AttachedTombstoneResult =
+  "deleting" | "meal_not_deleted" | "not_attached";
 
 // A rollback/old writer can leave an attached asset after its meal was
 // tombstoned. Re-read both documents in one transaction before admitting it
 // to the existing exact-generation cleanup queue. Never infer deletion from
 // an absent meal or a stale collection-group query result.
 export async function reconcileAttachedPhotoTombstone(
-  db: Firestore, uid: string, uploadId: string,
+  db: Firestore,
+  uid: string,
+  uploadId: string
 ): Promise<AttachedTombstoneResult> {
   const ref = photoAssetRef(db, uid, uploadId);
   return db.runTransaction(async (tx) => {
@@ -46,7 +58,9 @@ export async function reconcileAttachedPhotoTombstone(
     } catch {
       throw new HttpError(503, "photo_registry_corrupt");
     }
-    const meal = await tx.get(db.doc(`${accountPath(uid)}/meals/${data.mealId}`));
+    const meal = await tx.get(
+      db.doc(`${accountPath(uid)}/meals/${data.mealId}`)
+    );
     if (meal.data()?.deleted !== true) return "meal_not_deleted";
     tx.update(ref, { state: "deleting", updatedAt: Timestamp.now() });
     return "deleting";
@@ -57,12 +71,17 @@ export interface AttachedTombstoneBatchResult {
   scanned: number;
   wrapped: boolean;
   cursor: string | null;
-  outcomes: Array<{ path: string; result: AttachedTombstoneResult | "invalid_path" | "error"; code?: string }>;
+  outcomes: Array<{
+    path: string;
+    result: AttachedTombstoneResult | "invalid_path" | "error";
+    code?: string;
+  }>;
 }
 
 // Bounded pass over attached assets whose meal is tombstoned.
 export async function runAttachedPhotoTombstoneBatch(
-  db: Firestore, maxItems = 5,
+  db: Firestore,
+  maxItems = 5
 ): Promise<AttachedTombstoneBatchResult> {
   if (!Number.isInteger(maxItems) || maxItems < 1 || maxItems > 10)
     throw new HttpError(400, "invalid_photo_tombstone_batch");
@@ -70,10 +89,13 @@ export async function runAttachedPhotoTombstoneBatch(
   const previous = (await cursorRef.get()).data()?.lastPath ?? null;
   if (previous !== null && !validCursorPath(previous))
     throw new HttpError(503, "photo_tombstone_cursor_corrupt");
-  const base = db.collectionGroup("photoAssets")
+  const base = db
+    .collectionGroup("photoAssets")
     .where("state", "==", "attached")
     .orderBy(FieldPath.documentId());
-  let page = await (previous === null ? base : base.startAfter(previous)).limit(maxItems).get();
+  let page = await (previous === null ? base : base.startAfter(previous))
+    .limit(maxItems)
+    .get();
   let wrapped = false;
   if (page.empty && previous !== null) {
     page = await base.limit(maxItems).get();
@@ -94,11 +116,18 @@ export async function runAttachedPhotoTombstoneBatch(
       continue;
     }
     try {
-      const result = await reconcileAttachedPhotoTombstone(db, match[1], match[2]);
+      const result = await reconcileAttachedPhotoTombstone(
+        db,
+        match[1],
+        match[2]
+      );
       outcomes.push({ path: doc.ref.path, result });
     } catch (error) {
-      outcomes.push({ path: doc.ref.path, result: "error",
-        code: error instanceof HttpError ? error.code : "service_unavailable" });
+      outcomes.push({
+        path: doc.ref.path,
+        result: "error",
+        code: error instanceof HttpError ? error.code : "service_unavailable",
+      });
     }
   }
   return { scanned: page.size, wrapped, cursor: next, outcomes };

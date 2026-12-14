@@ -8,7 +8,9 @@ import {
 
 describe("journal note contract", () => {
   it("normalizes newlines and surrounding whitespace", () => {
-    expect(journalNoteInputSchema.parse("  第一行\r\n第二行\r  ")).toBe("第一行\n第二行");
+    expect(journalNoteInputSchema.parse("  第一行\r\n第二行\r  ")).toBe(
+      "第一行\n第二行"
+    );
   });
 
   it("normalizes blank text to null and preserves explicit null", () => {
@@ -18,11 +20,14 @@ describe("journal note contract", () => {
 
   it("counts Unicode code points rather than UTF-16 code units", () => {
     expect(Array.from("🧸")).toHaveLength(1);
-    expect(journalNoteInputSchema.parse("🧸".repeat(MAX_JOURNAL_NOTE_CODE_POINTS)))
-      .toBe("🧸".repeat(MAX_JOURNAL_NOTE_CODE_POINTS));
-    expect(journalNoteInputSchema.safeParse(
-      "🧸".repeat(MAX_JOURNAL_NOTE_CODE_POINTS + 1),
-    ).success).toBe(false);
+    expect(
+      journalNoteInputSchema.parse("🧸".repeat(MAX_JOURNAL_NOTE_CODE_POINTS))
+    ).toBe("🧸".repeat(MAX_JOURNAL_NOTE_CODE_POINTS));
+    expect(
+      journalNoteInputSchema.safeParse(
+        "🧸".repeat(MAX_JOURNAL_NOTE_CODE_POINTS + 1)
+      ).success
+    ).toBe(false);
   });
 
   it("keeps HTML-looking content as inert plain text data", () => {
@@ -30,9 +35,13 @@ describe("journal note contract", () => {
   });
 
   it("requires stored notes to already be canonical", () => {
-    expect(storedJournalNoteSchema.safeParse("第一行\n第二行").success).toBe(true);
+    expect(storedJournalNoteSchema.safeParse("第一行\n第二行").success).toBe(
+      true
+    );
     expect(storedJournalNoteSchema.safeParse(" 第一行 ").success).toBe(false);
-    expect(storedJournalNoteSchema.safeParse("第一行\r\n第二行").success).toBe(false);
+    expect(storedJournalNoteSchema.safeParse("第一行\r\n第二行").success).toBe(
+      false
+    );
   });
 
   it("exposes the same normalization helper used by the schema", () => {

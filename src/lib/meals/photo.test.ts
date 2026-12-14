@@ -7,14 +7,20 @@ import { PhotoPreparationError, preparePhoto } from "./photo";
 
 beforeEach(() => {
   authorizedFetch.mockReset();
-  vi.stubGlobal("createImageBitmap", vi.fn().mockRejectedValue(new Error("decode unavailable")));
+  vi.stubGlobal(
+    "createImageBitmap",
+    vi.fn().mockRejectedValue(new Error("decode unavailable"))
+  );
 });
 afterEach(() => vi.unstubAllGlobals());
 
 it("passes a server pixel-limit response to the photo UI as a typed error", async () => {
-  authorizedFetch.mockResolvedValue(Response.json(
-    { error: { code: "image_dimensions_too_large" } }, { status: 413 },
-  ));
+  authorizedFetch.mockResolvedValue(
+    Response.json(
+      { error: { code: "image_dimensions_too_large" } },
+      { status: 413 }
+    )
+  );
   const file = new File(["phone photo"], "meal.jpg", { type: "image/jpeg" });
 
   await expect(preparePhoto(file, crypto.randomUUID())).rejects.toMatchObject({
@@ -24,23 +30,26 @@ it("passes a server pixel-limit response to the photo UI as a typed error", asyn
 });
 
 it("keeps unknown server failures generic and retryable", async () => {
-  authorizedFetch.mockResolvedValue(Response.json(
-    { error: { code: "service_unavailable" } }, { status: 503 },
-  ));
+  authorizedFetch.mockResolvedValue(
+    Response.json({ error: { code: "service_unavailable" } }, { status: 503 })
+  );
   const file = new File(["phone photo"], "meal.jpg", { type: "image/jpeg" });
 
   await expect(preparePhoto(file, crypto.randomUUID())).rejects.toEqual(
-    new PhotoPreparationError("photo_failed"),
+    new PhotoPreparationError("photo_failed")
   );
 });
 
 it("preserves a preparation rate-limit response for a delayed retry notice", async () => {
-  authorizedFetch.mockResolvedValue(Response.json(
-    { error: { code: "rate_limited" } }, { status: 429, headers: { "Retry-After": "10" } },
-  ));
+  authorizedFetch.mockResolvedValue(
+    Response.json(
+      { error: { code: "rate_limited" } },
+      { status: 429, headers: { "Retry-After": "10" } }
+    )
+  );
   const file = new File(["phone photo"], "meal.jpg", { type: "image/jpeg" });
 
   await expect(preparePhoto(file, crypto.randomUUID())).rejects.toEqual(
-    new PhotoPreparationError("photo_rate_limited"),
+    new PhotoPreparationError("photo_rate_limited")
   );
 });

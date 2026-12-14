@@ -27,15 +27,18 @@ describe("food-vision diagnostics", () => {
   });
 
   it("extracts OpenAI HTTP status and error code from an SDK JSON payload", () => {
-    const error = Object.assign(new Error(
-      JSON.stringify({
-        error: {
-          code: 400,
-          message: "Request contains an invalid parameter.",
-          type: "invalid_request_error",
-        },
-      }),
-    ), { name: "APIError", status: 400 });
+    const error = Object.assign(
+      new Error(
+        JSON.stringify({
+          error: {
+            code: 400,
+            message: "Request contains an invalid parameter.",
+            type: "invalid_request_error",
+          },
+        })
+      ),
+      { name: "APIError", status: 400 }
+    );
 
     expect(extractOpenAIErrorDetails(error)).toMatchObject({
       errorClass: "APIError",
@@ -76,7 +79,9 @@ describe("food-vision diagnostics", () => {
       imageMimeType: "image/jpeg",
       imageByteSize: 2048,
     });
-    expect(JSON.stringify(spy.mock.calls[0])).not.toMatch(/sk-|input_image|authorization/i);
+    expect(JSON.stringify(spy.mock.calls[0])).not.toMatch(
+      /sk-|input_image|authorization/i
+    );
   });
 
   it("logs only bounded model labels and nonnegative token counts", () => {
@@ -104,7 +109,9 @@ describe("food-vision diagnostics", () => {
       totalTokens: null,
       foodVisionMs: 126,
     });
-    expect(JSON.stringify(spy.mock.calls)).not.toContain("DummySecretValueForTestsOnly");
+    expect(JSON.stringify(spy.mock.calls)).not.toContain(
+      "DummySecretValueForTestsOnly"
+    );
   });
 
   it("does not log unknown model suffixes that could contain private IDs", () => {

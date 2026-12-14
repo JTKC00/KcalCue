@@ -1,5 +1,8 @@
 import type { FoodAnalysis, ObservedFood } from "@/lib/domain/food-analysis";
-import { containerMilkNameKey, normalizeFoodName } from "@/lib/nutrition/canonical";
+import {
+  containerMilkNameKey,
+  normalizeFoodName,
+} from "@/lib/nutrition/canonical";
 
 export const MERGED_DUPLICATE_MILK_NOTICE =
   "已合併重複嘅牛奶項目，如果係兩杯可以再加返";
@@ -19,7 +22,8 @@ const UNCERTAIN_SAME_SERVING =
   /未能|未知|未確定|不確定|無法|未確認|可能|是否|不是|並非|未必|\b(?:not|maybe|might|may|whether|unclear|cannot|could|unsure)\b/;
 const CARTON = /紙盒|纸盒|紙包|纸包|利樂|利乐|carton|一盒|盒裝|盒装/;
 const BOTTLE = /瓶子|玻璃樽|一瓶|一樽|瓶裝|瓶装|(?:^|\s)bottle(?:$|\s)/;
-const GLASS = /玻璃杯|杯裝|杯装|另一(?:個|个|隻|只)?杯|第二(?:個|个|隻|只)?杯|(?<!同)一杯|(?:^|\s)(?:glass|cup)(?:$|\s)/;
+const GLASS =
+  /玻璃杯|杯裝|杯装|另一(?:個|个|隻|只)?杯|第二(?:個|个|隻|只)?杯|(?<!同)一杯|(?:^|\s)(?:glass|cup)(?:$|\s)/;
 const WRAPPED = /包裝/;
 
 function releaseSuspect(food: ObservedFood): ObservedFood {
@@ -31,7 +35,8 @@ function releaseSuspect(food: ObservedFood): ObservedFood {
 
 function withMergeNotice(food: ObservedFood): ObservedFood {
   const cleared = releaseSuspect(food);
-  if (cleared.duplicateMilkNotice === MERGED_DUPLICATE_MILK_NOTICE) return cleared;
+  if (cleared.duplicateMilkNotice === MERGED_DUPLICATE_MILK_NOTICE)
+    return cleared;
   return { ...cleared, duplicateMilkNotice: MERGED_DUPLICATE_MILK_NOTICE };
 }
 
@@ -46,7 +51,9 @@ function milkRowText(food: ObservedFood): string {
   ].join(" ");
 }
 
-function containerKinds(food: ObservedFood): Set<"carton" | "bottle" | "glass" | "package"> {
+function containerKinds(
+  food: ObservedFood
+): Set<"carton" | "bottle" | "glass" | "package"> {
   const text = normalizeFoodName(milkRowText(food));
   const kinds = new Set<"carton" | "bottle" | "glass" | "package">();
   if (CARTON.test(text)) kinds.add("carton");
@@ -57,7 +64,9 @@ function containerKinds(food: ObservedFood): Set<"carton" | "bottle" | "glass" |
 }
 
 /** Container kind named on this row's identity, not a note about another drink. */
-function rowOwnContainerKinds(food: ObservedFood): Set<"carton" | "bottle" | "glass" | "package"> {
+function rowOwnContainerKinds(
+  food: ObservedFood
+): Set<"carton" | "bottle" | "glass" | "package"> {
   const kinds = containerKinds({
     ...food,
     notes: undefined,
@@ -70,8 +79,12 @@ function rowOwnContainerKinds(food: ObservedFood): Set<"carton" | "bottle" | "gl
 
 type GroupVessel = "carton" | "bottle" | "glass" | "unknown";
 
-function groupVesselFromOwnContainers(foods: readonly ObservedFood[]): GroupVessel {
-  const kinds = new Set(foods.flatMap(food => [...rowOwnContainerKinds(food)]));
+function groupVesselFromOwnContainers(
+  foods: readonly ObservedFood[]
+): GroupVessel {
+  const kinds = new Set(
+    foods.flatMap((food) => [...rowOwnContainerKinds(food)])
+  );
   if (kinds.has("carton")) return "carton";
   if (kinds.has("bottle")) return "bottle";
   if (kinds.has("glass")) return "glass";
@@ -81,7 +94,10 @@ function groupVesselFromOwnContainers(foods: readonly ObservedFood[]): GroupVess
 function splitClauses(raw: string): string[] {
   // Question marks stay on the clause. Polarity has to see them; splitting
   // them off first would turn「不是同一紙盒？」into an affirmative contrast.
-  return raw.split(/[，,。；;!！]/).map(item => item.trim()).filter(Boolean);
+  return raw
+    .split(/[，,。；;!！]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
 }
 
 const COUNT_NEGATION =
@@ -99,9 +115,12 @@ const UNCERTAIN_DISTINCT =
   /未能|未知|未確認|未确定|不確定|不确定|可能|是否|是不是|\b(?:maybe|might|unclear|whether|unknown|perhaps|unsure)\b/i;
 
 const SAME_NEGATED: Record<VesselKind, RegExp> = {
-  carton: /不是同一(?:個|个)?(?:紙盒|纸盒|盒)|並非同一(?:個|个)?(?:紙盒|纸盒|盒)|并非同一(?:個|个)?(?:紙盒|纸盒|盒)|並不是同一(?:個|个)?(?:紙盒|纸盒|盒)|并不是同一(?:個|个)?(?:紙盒|纸盒|盒)|不是同一個(?:紙盒|纸盒)|not the same (?:carton|package)/i,
-  glass: /不是同一(?:個|个|隻|只)?(?:玻璃杯|杯)|並非同一(?:個|个|隻|只)?(?:玻璃杯|杯)|并非同一(?:個|个|隻|只)?(?:玻璃杯|杯)|並不是同一(?:個|个|隻|只)?(?:玻璃杯|杯)|并不是同一(?:個|个|隻|只)?(?:玻璃杯|杯)|not the same (?:glass|cup)/i,
-  bottle: /不是同一(?:支|個|个)?(?:瓶|樽)|並非同一(?:支|個|个)?(?:瓶|樽)|并非同一(?:支|個|个)?(?:瓶|樽)|not the same bottle/i,
+  carton:
+    /不是同一(?:個|个)?(?:紙盒|纸盒|盒)|並非同一(?:個|个)?(?:紙盒|纸盒|盒)|并非同一(?:個|个)?(?:紙盒|纸盒|盒)|並不是同一(?:個|个)?(?:紙盒|纸盒|盒)|并不是同一(?:個|个)?(?:紙盒|纸盒|盒)|不是同一個(?:紙盒|纸盒)|not the same (?:carton|package)/i,
+  glass:
+    /不是同一(?:個|个|隻|只)?(?:玻璃杯|杯)|並非同一(?:個|个|隻|只)?(?:玻璃杯|杯)|并非同一(?:個|个|隻|只)?(?:玻璃杯|杯)|並不是同一(?:個|个|隻|只)?(?:玻璃杯|杯)|并不是同一(?:個|个|隻|只)?(?:玻璃杯|杯)|not the same (?:glass|cup)/i,
+  bottle:
+    /不是同一(?:支|個|个)?(?:瓶|樽)|並非同一(?:支|個|个)?(?:瓶|樽)|并非同一(?:支|個|个)?(?:瓶|樽)|not the same bottle/i,
 };
 
 const BARE_DIFFERENT: Record<VesselKind, RegExp> = {
@@ -111,8 +130,14 @@ const BARE_DIFFERENT: Record<VesselKind, RegExp> = {
 };
 
 function outerNegatesDifference(clause: string): boolean {
-  return /(?:不是|並非|并非|並不|并不|唔係|唔系|不係|不系|沒有|没有|無|无)\s*不同(?:的)?(?:紙盒|纸盒|盒|包|瓶|樽|杯|玻璃杯|容器)/.test(clause)
-    || /\b(?:no|not|without)\b\s+(?:a\s+|an\s+)?different\s+(?:carton|package|bottle|glass|cup|container)\b/i.test(clause);
+  return (
+    /(?:不是|並非|并非|並不|并不|唔係|唔系|不係|不系|沒有|没有|無|无)\s*不同(?:的)?(?:紙盒|纸盒|盒|包|瓶|樽|杯|玻璃杯|容器)/.test(
+      clause
+    ) ||
+    /\b(?:no|not|without)\b\s+(?:a\s+|an\s+)?different\s+(?:carton|package|bottle|glass|cup|container)\b/i.test(
+      clause
+    )
+  );
 }
 
 /**
@@ -120,16 +145,27 @@ function outerNegatesDifference(clause: string): boolean {
  * A question, a hedge, or an outer negation ("not a different carton")
  * does not. The "not" inside "not the same" is the contrast itself.
  */
-function affirmativeDistinctReferent(clause: string): VesselKind | "denied" | null {
+function affirmativeDistinctReferent(
+  clause: string
+): VesselKind | "denied" | null {
   if (/[?？]/.test(clause)) return null;
   const normalized = normalizeFoodName(clause);
   if (UNCERTAIN_DISTINCT.test(normalized)) return null;
-  if (outerNegatesDifference(clause) || outerNegatesDifference(normalized)) return "denied";
+  if (outerNegatesDifference(clause) || outerNegatesDifference(normalized))
+    return "denied";
   for (const vessel of ["carton", "glass", "bottle"] as const) {
-    if (SAME_NEGATED[vessel].test(clause) || SAME_NEGATED[vessel].test(normalized)) return vessel;
+    if (
+      SAME_NEGATED[vessel].test(clause) ||
+      SAME_NEGATED[vessel].test(normalized)
+    )
+      return vessel;
   }
   for (const vessel of ["carton", "glass", "bottle"] as const) {
-    if (BARE_DIFFERENT[vessel].test(clause) || BARE_DIFFERENT[vessel].test(normalized)) return vessel;
+    if (
+      BARE_DIFFERENT[vessel].test(clause) ||
+      BARE_DIFFERENT[vessel].test(normalized)
+    )
+      return vessel;
   }
   return null;
 }
@@ -140,15 +176,17 @@ function milkFamilyMarkers(): Record<MilkFamily, RegExp> {
     soy: /豆漿|豆浆|豆奶|\bsoy(?:a)?\b/i,
     almond: /杏仁|\balmond\b/i,
     coconut: /椰奶|椰子|\bcoconut\b/i,
-    dairy: /全脂|低脂|脫脂|脱脂|鮮奶|鲜奶|牛奶|\b(?:dairy|whole milk|fresh milk|skim milk)\b/i,
+    dairy:
+      /全脂|低脂|脫脂|脱脂|鮮奶|鲜奶|牛奶|\b(?:dairy|whole milk|fresh milk|skim milk)\b/i,
     generic: /牛奶|乳|\bmilk\b/i,
   };
 }
 
 function specificMilkFamilies(text: string): MilkFamily[] {
   const markers = milkFamilyMarkers();
-  return (["oat", "soy", "almond", "coconut", "dairy"] as const).filter(candidate =>
-    markers[candidate].test(text));
+  return (["oat", "soy", "almond", "coconut", "dairy"] as const).filter(
+    (candidate) => markers[candidate].test(text)
+  );
 }
 
 function sameMilkFamilyClause(text: string, family: MilkFamily): boolean {
@@ -170,17 +208,22 @@ const ANOTHER_VESSEL =
   /另一(?:個|个)?(?:紙盒|纸盒|盒|包)|第二(?:個|个)?(?:紙盒|纸盒|盒|包)|another\s+(?:carton|package)|second\s+(?:carton|package)|另一(?:個|个|隻|只)?(?:玻璃杯|杯)|第二(?:個|个|隻|只)?(?:玻璃杯|杯)|another\s+(?:glass|cup)|second\s+(?:glass|cup)|另一(?:支|個|个)?(?:瓶|樽)|第二(?:支|個|个)?(?:瓶|樽)|another\s+bottle|second\s+bottle/gi;
 
 function vesselKindOf(token: string): VesselKind {
-  if (/carton|package|紙盒|纸盒|紙包|纸包|利樂|利乐|盒裝|盒装/i.test(token)) return "carton";
+  if (/carton|package|紙盒|纸盒|紙包|纸包|利樂|利乐|盒裝|盒装/i.test(token))
+    return "carton";
   if (/bottle|瓶|樽/i.test(token)) return "bottle";
   return "glass";
 }
 
-function vesselSpans(clause: string): Array<{ kind: VesselKind; start: number; end: number }> {
-  return [...clause.matchAll(new RegExp(VESSEL_TOKEN.source, "gi"))].map(match => ({
-    kind: vesselKindOf(match[0]),
-    start: match.index ?? 0,
-    end: (match.index ?? 0) + match[0].length,
-  }));
+function vesselSpans(
+  clause: string
+): Array<{ kind: VesselKind; start: number; end: number }> {
+  return [...clause.matchAll(new RegExp(VESSEL_TOKEN.source, "gi"))].map(
+    (match) => ({
+      kind: vesselKindOf(match[0]),
+      start: match.index ?? 0,
+      end: (match.index ?? 0) + match[0].length,
+    })
+  );
 }
 
 function rowNoteClaimsBothSides(note: string): boolean {
@@ -202,12 +245,19 @@ function clauseHasOnlySide(clause: string, side: SpatialSide): boolean {
 }
 
 /** The vessel a position word modifies: the next vessel before another position, else the previous one. */
-function vesselModifiedBySide(clause: string, side: SpatialSide): VesselKind | null {
-  const pos = new RegExp(SIDE_PATTERN[side].source, SIDE_PATTERN[side].flags).exec(clause);
+function vesselModifiedBySide(
+  clause: string,
+  side: SpatialSide
+): VesselKind | null {
+  const pos = new RegExp(
+    SIDE_PATTERN[side].source,
+    SIDE_PATTERN[side].flags
+  ).exec(clause);
   if (!pos || pos.index === undefined) return null;
   const posEnd = pos.index + pos[0].length;
   const vessels = vesselSpans(clause);
-  const anySide = /前方|前面|後方|后方|後面|后面|左邊|左边|左側|左侧|右邊|右边|右側|右侧|\b(?:front|back|left|right)\b/gi;
+  const anySide =
+    /前方|前面|後方|后方|後面|后面|左邊|左边|左側|左侧|右邊|右边|右側|右侧|\b(?:front|back|left|right)\b/gi;
   let nextSide = clause.length;
   for (const match of clause.matchAll(anySide)) {
     const at = match.index ?? 0;
@@ -216,15 +266,24 @@ function vesselModifiedBySide(clause: string, side: SpatialSide): VesselKind | n
       break;
     }
   }
-  const following = vessels.find(span => span.start >= posEnd && span.start < nextSide);
+  const following = vessels.find(
+    (span) => span.start >= posEnd && span.start < nextSide
+  );
   if (following) return following.kind;
-  const preceding = [...vessels].reverse().find(span => span.end <= (pos.index ?? 0));
+  const preceding = [...vessels]
+    .reverse()
+    .find((span) => span.end <= (pos.index ?? 0));
   return preceding?.kind ?? null;
 }
 
-function nearestFamilyVessel(clause: string, family: MilkFamily): VesselKind | null {
+function nearestFamilyVessel(
+  clause: string,
+  family: MilkFamily
+): VesselKind | null {
   if (!sameMilkFamilyClause(clause, family)) return null;
-  const marker = new RegExp(milkFamilyMarkers()[family].source, "i").exec(clause);
+  const marker = new RegExp(milkFamilyMarkers()[family].source, "i").exec(
+    clause
+  );
   if (!marker || marker.index === undefined) return null;
   const vessels = vesselSpans(clause);
   if (vessels.length === 0) return null;
@@ -232,19 +291,24 @@ function nearestFamilyVessel(clause: string, family: MilkFamily): VesselKind | n
   const anchorEnd = anchor + marker[0].length;
   const positioned = new Set(
     (["front", "back", "left", "right"] as const)
-      .map(side => vesselModifiedBySide(clause, side))
-      .filter((kind): kind is VesselKind => kind !== null),
+      .map((side) => vesselModifiedBySide(clause, side))
+      .filter((kind): kind is VesselKind => kind !== null)
   );
-  let best: { kind: VesselKind; distance: number; positioned: boolean } | null = null;
+  let best: { kind: VesselKind; distance: number; positioned: boolean } | null =
+    null;
   for (const span of vessels) {
-    const distance = anchorEnd <= span.start
-      ? span.start - anchorEnd
-      : span.end <= anchor ? anchor - span.end : 0;
+    const distance =
+      anchorEnd <= span.start
+        ? span.start - anchorEnd
+        : span.end <= anchor
+          ? anchor - span.end
+          : 0;
     const isPositioned = positioned.has(span.kind);
     // 「前方玻璃杯旁燕麥奶紙盒」: 前方 binds to the glass. The oat phrase owns the carton.
-    const better = !best
-      || (best.positioned && !isPositioned)
-      || (best.positioned === isPositioned && distance < best.distance);
+    const better =
+      !best ||
+      (best.positioned && !isPositioned) ||
+      (best.positioned === isPositioned && distance < best.distance);
     if (better) best = { kind: span.kind, distance, positioned: isPositioned };
   }
   return best?.kind ?? null;
@@ -262,7 +326,11 @@ function inferNoteVessels(food: ObservedFood): Set<VesselKind> {
     if (/[?？]/.test(clause)) continue;
     const referent = affirmativeDistinctReferent(clause);
     if (family === "generic") {
-      const kinds = new Set(vesselSpans(clause).map(span => span.kind).filter(kind => kind !== referent));
+      const kinds = new Set(
+        vesselSpans(clause)
+          .map((span) => span.kind)
+          .filter((kind) => kind !== referent)
+      );
       if (kinds.size === 1) found.add([...kinds][0]);
       continue;
     }
@@ -276,7 +344,8 @@ function inferNoteVessels(food: ObservedFood): Set<VesselKind> {
 function resolveGroupVessel(foods: readonly ObservedFood[]): GroupVessel {
   const identity = groupVesselFromOwnContainers(foods);
   if (identity !== "unknown") return identity;
-  const family = foods.map(milkFamily).find(value => value !== "generic") ?? "generic";
+  const family =
+    foods.map(milkFamily).find((value) => value !== "generic") ?? "generic";
   if (family === "generic") return "unknown";
   const inferred = new Set<VesselKind>();
   for (const food of foods) {
@@ -287,21 +356,43 @@ function resolveGroupVessel(foods: readonly ObservedFood[]): GroupVessel {
 
 /** 「同一杯」rejects a second serving. 「不是同一杯」is the contrast, so it stays. */
 function clauseDeniesSecondServing(clause: string): boolean {
-  if (/不是同一|並非同一|并非同一|並不是同一|并不是同一|not the same/i.test(clause)) return false;
-  return /同一(?:個|个|隻|只)?(?:杯|玻璃杯|盒|紙盒|纸盒|容器)|仍是同一|the same (?:glass|cup|carton|container)|same (?:glass|cup)/i.test(clause);
+  if (
+    /不是同一|並非同一|并非同一|並不是同一|并不是同一|not the same/i.test(
+      clause
+    )
+  )
+    return false;
+  return /同一(?:個|个|隻|只)?(?:杯|玻璃杯|盒|紙盒|纸盒|容器)|仍是同一|the same (?:glass|cup|carton|container)|same (?:glass|cup)/i.test(
+    clause
+  );
 }
 
 function secondServingKind(clause: string): VesselKind | "container" | null {
-  if (/另一(?:個|个)?(?:白色)?容器|另有一個(?:白色)?容器|another\s+(?:white\s+)?container|second\s+container/i.test(clause)) {
+  if (
+    /另一(?:個|个)?(?:白色)?容器|另有一個(?:白色)?容器|another\s+(?:white\s+)?container|second\s+container/i.test(
+      clause
+    )
+  ) {
     return "container";
   }
-  if (/另一(?:個|个|隻|只)?(?:玻璃杯|杯)|第二(?:個|个|隻|只)?(?:玻璃杯|杯)|another\s+(?:glass|cup)|second\s+(?:glass|cup)/i.test(clause)) {
+  if (
+    /另一(?:個|个|隻|只)?(?:玻璃杯|杯)|第二(?:個|个|隻|只)?(?:玻璃杯|杯)|another\s+(?:glass|cup)|second\s+(?:glass|cup)/i.test(
+      clause
+    )
+  ) {
     return "glass";
   }
-  if (/另一(?:個|个)?(?:紙盒|纸盒|盒|包)|第二(?:個|个)?(?:紙盒|纸盒|盒|包)|another\s+(?:carton|package)|second\s+(?:carton|package)/i.test(clause)) {
+  if (
+    /另一(?:個|个)?(?:紙盒|纸盒|盒|包)|第二(?:個|个)?(?:紙盒|纸盒|盒|包)|another\s+(?:carton|package)|second\s+(?:carton|package)/i.test(
+      clause
+    )
+  ) {
     return "carton";
   }
-  if (/另一(?:支|個|个)?(?:瓶|樽)|another\s+bottle|second\s+bottle/i.test(clause)) return "bottle";
+  if (
+    /另一(?:支|個|个)?(?:瓶|樽)|another\s+bottle|second\s+bottle/i.test(clause)
+  )
+    return "bottle";
   return null;
 }
 
@@ -310,13 +401,25 @@ function secondServingKind(clause: string): VesselKind | "container" | null {
  * 「另一個白色容器」counts. 「前方」and「後方同一杯」do not.
  * An untyped container does not invent a second carton for a known vessel.
  */
-function clauseNamesSecondServing(clause: string, family: MilkFamily, vessel: GroupVessel): boolean {
-  if (/[?？]/.test(clause) || !affirmativeCountEvidence(clause) || clauseDeniesSecondServing(clause)) return false;
+function clauseNamesSecondServing(
+  clause: string,
+  family: MilkFamily,
+  vessel: GroupVessel
+): boolean {
+  if (
+    /[?？]/.test(clause) ||
+    !affirmativeCountEvidence(clause) ||
+    clauseDeniesSecondServing(clause)
+  )
+    return false;
   const kind = secondServingKind(clause);
   if (!kind) return false;
-  if (vessel !== "unknown" && (kind === "container" || kind !== vessel)) return false;
+  if (vessel !== "unknown" && (kind === "container" || kind !== vessel))
+    return false;
   if (family === "generic") {
-    return !/燕麥|燕麦|豆漿|豆浆|豆奶|杏仁|椰奶|椰子|\b(?:oat|soy|almond|coconut)\b/i.test(clause);
+    return !/燕麥|燕麦|豆漿|豆浆|豆奶|杏仁|椰奶|椰子|\b(?:oat|soy|almond|coconut)\b/i.test(
+      clause
+    );
   }
   // 「另一杯」beside an oat carton is a different object. A second carton has
   // to name this milk family; an unlabelled 「另一盒」does not.
@@ -325,42 +428,62 @@ function clauseNamesSecondServing(clause: string, family: MilkFamily, vessel: Gr
   return found.length === 1 && found[0] === family;
 }
 
-function boundCountsForFamily(clause: string, bound: VesselKind, family: MilkFamily): boolean {
+function boundCountsForFamily(
+  clause: string,
+  bound: VesselKind,
+  family: MilkFamily
+): boolean {
   if (family === "generic") {
-    return !/燕麥|燕麦|豆漿|豆浆|豆奶|杏仁|椰奶|椰子|\b(?:oat|soy|almond|coconut)\b/i.test(clause);
+    return !/燕麥|燕麦|豆漿|豆浆|豆奶|杏仁|椰奶|椰子|\b(?:oat|soy|almond|coconut)\b/i.test(
+      clause
+    );
   }
   return nearestFamilyVessel(clause, family) === bound;
 }
 
 /** Front glass versus back carton is two servings. Front glass versus back glass is not. */
 function distinctPhysicalVesselPair(foods: readonly ObservedFood[]): boolean {
-  const family = foods.map(milkFamily).find(value => value !== "generic") ?? "generic";
-  const collect = (side: SpatialSide) => foods.flatMap(food => {
-    const note = food.notes ?? "";
-    if (rowNoteClaimsBothSides(note)) return [];
-    const kinds: VesselKind[] = [];
-    for (const clause of splitClauses(note)) {
-      if (!clauseHasOnlySide(clause, side)) continue;
-      if (/[?？]/.test(clause) || UNCERTAIN_DISTINCT.test(normalizeFoodName(clause))) continue;
-      if (clauseDeniesSecondServing(clause)) continue;
-      const bound = vesselModifiedBySide(clause, side);
-      if (!bound || !boundCountsForFamily(clause, bound, family)) continue;
-      kinds.push(bound);
-    }
-    return kinds;
-  });
-  const differs = (left: VesselKind[], right: VesselKind[]) => left.some(item => right.some(other => item !== other));
-  return differs(collect("front"), collect("back")) || differs(collect("left"), collect("right"));
+  const family =
+    foods.map(milkFamily).find((value) => value !== "generic") ?? "generic";
+  const collect = (side: SpatialSide) =>
+    foods.flatMap((food) => {
+      const note = food.notes ?? "";
+      if (rowNoteClaimsBothSides(note)) return [];
+      const kinds: VesselKind[] = [];
+      for (const clause of splitClauses(note)) {
+        if (!clauseHasOnlySide(clause, side)) continue;
+        if (
+          /[?？]/.test(clause) ||
+          UNCERTAIN_DISTINCT.test(normalizeFoodName(clause))
+        )
+          continue;
+        if (clauseDeniesSecondServing(clause)) continue;
+        const bound = vesselModifiedBySide(clause, side);
+        if (!bound || !boundCountsForFamily(clause, bound, family)) continue;
+        kinds.push(bound);
+      }
+      return kinds;
+    });
+  const differs = (left: VesselKind[], right: VesselKind[]) =>
+    left.some((item) => right.some((other) => item !== other));
+  return (
+    differs(collect("front"), collect("back")) ||
+    differs(collect("left"), collect("right"))
+  );
 }
 
 function spatialSideQualifies(
   clause: string,
   side: SpatialSide,
   family: MilkFamily,
-  vessel: GroupVessel,
+  vessel: GroupVessel
 ): boolean {
   if (!clauseHasOnlySide(clause, side)) return false;
-  if (/[?？]/.test(clause) || UNCERTAIN_DISTINCT.test(normalizeFoodName(clause))) return false;
+  if (
+    /[?？]/.test(clause) ||
+    UNCERTAIN_DISTINCT.test(normalizeFoodName(clause))
+  )
+    return false;
   if (clauseDeniesSecondServing(clause)) return false;
   const bound = vesselModifiedBySide(clause, side);
   if (vessel === "unknown") {
@@ -371,22 +494,31 @@ function spatialSideQualifies(
   }
   if (bound !== vessel) return false;
   const families = specificMilkFamilies(clause);
-  if (families.length > 1 || (families.length === 1 && families[0] !== family)) return false;
+  if (families.length > 1 || (families.length === 1 && families[0] !== family))
+    return false;
   const attributed = nearestFamilyVessel(clause, family);
   return attributed === null || attributed === vessel;
 }
 
 function opposedSpatialContainers(foods: readonly ObservedFood[]): boolean {
-  const family = foods.map(milkFamily).find(value => value !== "generic") ?? "generic";
+  const family =
+    foods.map(milkFamily).find((value) => value !== "generic") ?? "generic";
   const vessel = resolveGroupVessel(foods);
   const qualifies = (food: ObservedFood, side: SpatialSide) => {
     const note = food.notes ?? "";
     if (rowNoteClaimsBothSides(note)) return false;
-    return splitClauses(note).some(clause => spatialSideQualifies(clause, side, family, vessel));
+    return splitClauses(note).some((clause) =>
+      spatialSideQualifies(clause, side, family, vessel)
+    );
   };
   const opposed = (left: SpatialSide, right: SpatialSide) =>
-    foods.some((food, index) => qualifies(food, left)
-      && foods.some((other, otherIndex) => index !== otherIndex && qualifies(other, right)));
+    foods.some(
+      (food, index) =>
+        qualifies(food, left) &&
+        foods.some(
+          (other, otherIndex) => index !== otherIndex && qualifies(other, right)
+        )
+    );
   return opposed("front", "back") || opposed("left", "right");
 }
 
@@ -396,19 +528,31 @@ function anotherVesselKind(phrase: string): VesselKind {
   return "glass";
 }
 
-function namedSecondSameVessel(foods: readonly ObservedFood[], vessel: GroupVessel, family: MilkFamily): boolean {
-  return foods.some(food => splitClauses(food.notes ?? "").some(clause => {
-    if (!affirmativeCountEvidence(clause)) return false;
-    return [...clause.matchAll(new RegExp(ANOTHER_VESSEL.source, "gi"))].some(match => {
-      const kind = anotherVesselKind(match[0]);
-      if (vessel !== "unknown" && kind !== vessel) return false;
-      const following = clause.slice((match.index ?? 0) + match[0].length);
-      return sameMilkFamilyClause(following, family);
-    });
-  }));
+function namedSecondSameVessel(
+  foods: readonly ObservedFood[],
+  vessel: GroupVessel,
+  family: MilkFamily
+): boolean {
+  return foods.some((food) =>
+    splitClauses(food.notes ?? "").some((clause) => {
+      if (!affirmativeCountEvidence(clause)) return false;
+      return [...clause.matchAll(new RegExp(ANOTHER_VESSEL.source, "gi"))].some(
+        (match) => {
+          const kind = anotherVesselKind(match[0]);
+          if (vessel !== "unknown" && kind !== vessel) return false;
+          const following = clause.slice((match.index ?? 0) + match[0].length);
+          return sameMilkFamilyClause(following, family);
+        }
+      );
+    })
+  );
 }
 
-function clauseConfirmsDistinctVessel(clause: string, vessel: GroupVessel, family: MilkFamily): boolean {
+function clauseConfirmsDistinctVessel(
+  clause: string,
+  vessel: GroupVessel,
+  family: MilkFamily
+): boolean {
   const referent = affirmativeDistinctReferent(clause);
   if (referent === null || referent === "denied") return false;
   if (vessel === "unknown" || referent !== vessel) return false;
@@ -416,19 +560,27 @@ function clauseConfirmsDistinctVessel(clause: string, vessel: GroupVessel, famil
   return found.length === 0 || sameMilkFamilyClause(clause, family);
 }
 
-function distinctOpposedPositionsAcrossRows(foods: readonly ObservedFood[]): boolean {
+function distinctOpposedPositionsAcrossRows(
+  foods: readonly ObservedFood[]
+): boolean {
   return opposedSpatialContainers(foods);
 }
 
 function rowsAffirmSeparateSameVessel(foods: readonly ObservedFood[]): boolean {
-  const family = foods.map(milkFamily).find(value => value !== "generic") ?? "generic";
+  const family =
+    foods.map(milkFamily).find((value) => value !== "generic") ?? "generic";
   const vessel = resolveGroupVessel(foods);
-  const namedSecond = foods.some(food => splitClauses(food.notes ?? "").some(clause =>
-    clauseNamesSecondServing(clause, family, vessel)));
-  return namedSecondSameVessel(foods, vessel, family)
-    || opposedSpatialContainers(foods)
-    || distinctPhysicalVesselPair(foods)
-    || namedSecond;
+  const namedSecond = foods.some((food) =>
+    splitClauses(food.notes ?? "").some((clause) =>
+      clauseNamesSecondServing(clause, family, vessel)
+    )
+  );
+  return (
+    namedSecondSameVessel(foods, vessel, family) ||
+    opposedSpatialContainers(foods) ||
+    distinctPhysicalVesselPair(foods) ||
+    namedSecond
+  );
 }
 
 type MilkFamily = "oat" | "soy" | "almond" | "coconut" | "dairy" | "generic";
@@ -436,9 +588,16 @@ type MilkFamily = "oat" | "soy" | "almond" | "coconut" | "dairy" | "generic";
 export function isMilkDrink(food: ObservedFood): boolean {
   if (containerMilkNameKey(food)) return true;
   const text = normalizeFoodName(`${food.displayName} ${food.normalizedName}`);
-  if (/粥|麥片|麦片|布甸|布丁|奶茶|(?:^|\s)(?:tea|cereal|porridge|pudding)(?:$|\s)/.test(text)) return false;
-  if (/燕麥|燕麦/.test(text) && /奶|飲|milk|drink|beverage/.test(text)) return true;
-  if (/(?:^|\s)oat(?:$|\s)/.test(text) && /奶|milk|drink|beverage/.test(text)) return true;
+  if (
+    /粥|麥片|麦片|布甸|布丁|奶茶|(?:^|\s)(?:tea|cereal|porridge|pudding)(?:$|\s)/.test(
+      text
+    )
+  )
+    return false;
+  if (/燕麥|燕麦/.test(text) && /奶|飲|milk|drink|beverage/.test(text))
+    return true;
+  if (/(?:^|\s)oat(?:$|\s)/.test(text) && /奶|milk|drink|beverage/.test(text))
+    return true;
   return false;
 }
 
@@ -449,7 +608,11 @@ function milkFamily(food: ObservedFood): MilkFamily {
   if (/豆漿|豆奶|(?:^|\s)(?:soy|soya)(?:$|\s)/.test(text)) return "soy";
   if (/杏仁奶|(?:^|\s)almond milk(?:$|\s)/.test(text)) return "almond";
   if (/椰奶|(?:^|\s)coconut milk(?:$|\s)/.test(text)) return "coconut";
-  if (/全脂|低脂|脫脂|脱脂|鮮奶|(?:^|\s)(?:whole milk|fresh milk|skim milk|low-fat milk|low fat milk)(?:$|\s)/.test(text)) {
+  if (
+    /全脂|低脂|脫脂|脱脂|鮮奶|(?:^|\s)(?:whole milk|fresh milk|skim milk|low-fat milk|low fat milk)(?:$|\s)/.test(
+      text
+    )
+  ) {
     return "dairy";
   }
   return "generic";
@@ -459,24 +622,38 @@ function specificity(food: ObservedFood): number {
   const family = milkFamily(food);
   if (family === "generic") return 1;
   const text = normalizeFoodName(`${food.displayName} ${food.normalizedName}`);
-  if (/燕麥奶|燕麦奶|豆漿|杏仁奶|椰奶|(?:^|\s)(?:oat milk|soy milk|almond milk|coconut milk)(?:$|\s)/.test(text)) return 3;
+  if (
+    /燕麥奶|燕麦奶|豆漿|杏仁奶|椰奶|(?:^|\s)(?:oat milk|soy milk|almond milk|coconut milk)(?:$|\s)/.test(
+      text
+    )
+  )
+    return 3;
   return 2;
 }
 
 function compatibleFamilies(foods: readonly ObservedFood[]): boolean {
-  const specific = new Set(foods.map(milkFamily).filter((family) => family !== "generic"));
+  const specific = new Set(
+    foods.map(milkFamily).filter((family) => family !== "generic")
+  );
   return specific.size <= 1;
 }
 
 function rowStatements(foods: readonly ObservedFood[]): string[] {
-  return foods.flatMap(food => [
-    food.displayName, food.normalizedName, food.notes ?? "",
-    food.preparationMethod ?? "", ...(food.visibleIngredients ?? []),
+  return foods.flatMap((food) => [
+    food.displayName,
+    food.normalizedName,
+    food.notes ?? "",
+    food.preparationMethod ?? "",
+    ...(food.visibleIngredients ?? []),
     ...food.uncertaintyReasons,
   ]);
 }
 
-function evidenceStatements(analysis: FoodAnalysis, foods: readonly ObservedFood[], includeUnknown: boolean): string[] {
+function evidenceStatements(
+  analysis: FoodAnalysis,
+  foods: readonly ObservedFood[],
+  includeUnknown: boolean
+): string[] {
   return [
     ...rowStatements(foods),
     ...analysis.visibleEvidence,
@@ -486,7 +663,10 @@ function evidenceStatements(analysis: FoodAnalysis, foods: readonly ObservedFood
   ].map(normalizeFoodName);
 }
 
-function servingEvidence(analysis: FoodAnalysis, foods: readonly ObservedFood[]): string {
+function servingEvidence(
+  analysis: FoodAnalysis,
+  foods: readonly ObservedFood[]
+): string {
   return evidenceStatements(analysis, foods, true).join(" ");
 }
 
@@ -497,9 +677,9 @@ function servingEvidence(analysis: FoodAnalysis, foods: readonly ObservedFood[])
 function rowsShowDistinctContainers(foods: readonly ObservedFood[]): boolean {
   if (distinctPhysicalContainers(foods)) return true;
   const ownKinds = foods.map(rowOwnContainerKinds);
-  const hasCartonRow = ownKinds.some(kinds => kinds.has("carton"));
-  const hasGlassRow = ownKinds.some(kinds => kinds.has("glass"));
-  const hasBottleRow = ownKinds.some(kinds => kinds.has("bottle"));
+  const hasCartonRow = ownKinds.some((kinds) => kinds.has("carton"));
+  const hasGlassRow = ownKinds.some((kinds) => kinds.has("glass"));
+  const hasBottleRow = ownKinds.some((kinds) => kinds.has("bottle"));
   if (hasCartonRow && hasGlassRow) return true;
   if (hasBottleRow && hasGlassRow) return true;
   if (distinctOpposedPositionsAcrossRows(foods)) return true;
@@ -507,30 +687,53 @@ function rowsShowDistinctContainers(foods: readonly ObservedFood[]): boolean {
 }
 
 /** Meal text can suggest another container, but that is a question for the user. */
-function mealOnlySuggestsAnotherContainer(analysis: FoodAnalysis, foods: readonly ObservedFood[]): boolean {
+function mealOnlySuggestsAnotherContainer(
+  analysis: FoodAnalysis,
+  foods: readonly ObservedFood[]
+): boolean {
   if (rowsShowDistinctContainers(foods)) return false;
   const evidence = servingEvidence(analysis, foods);
-  return SEPARATE_CONTAINER.test(evidence)
-    || (CARTON.test(evidence) && GLASS.test(evidence))
-    || (BOTTLE.test(evidence) && GLASS.test(evidence));
+  return (
+    SEPARATE_CONTAINER.test(evidence) ||
+    (CARTON.test(evidence) && GLASS.test(evidence)) ||
+    (BOTTLE.test(evidence) && GLASS.test(evidence))
+  );
 }
 
 /** A question or negation about the same serving is not an affirmative observation. */
-function explicitlySameServing(analysis: FoodAnalysis, foods: readonly ObservedFood[]): boolean {
-  const statements = evidenceStatements(analysis, foods, false).filter(text => SAME_SERVING.test(text));
-  return statements.length > 0 && statements.every(text => !UNCERTAIN_SAME_SERVING.test(text));
+function explicitlySameServing(
+  analysis: FoodAnalysis,
+  foods: readonly ObservedFood[]
+): boolean {
+  const statements = evidenceStatements(analysis, foods, false).filter((text) =>
+    SAME_SERVING.test(text)
+  );
+  return (
+    statements.length > 0 &&
+    statements.every((text) => !UNCERTAIN_SAME_SERVING.test(text))
+  );
 }
 
-function uncertainSameServing(analysis: FoodAnalysis, foods: readonly ObservedFood[]): boolean {
-  return evidenceStatements(analysis, foods, true).some(text =>
-    SAME_SERVING.test(text) && UNCERTAIN_SAME_SERVING.test(text));
+function uncertainSameServing(
+  analysis: FoodAnalysis,
+  foods: readonly ObservedFood[]
+): boolean {
+  return evidenceStatements(analysis, foods, true).some(
+    (text) => SAME_SERVING.test(text) && UNCERTAIN_SAME_SERVING.test(text)
+  );
 }
 
-function rawEvidenceText(analysis: FoodAnalysis, foods: readonly ObservedFood[]): string[] {
+function rawEvidenceText(
+  analysis: FoodAnalysis,
+  foods: readonly ObservedFood[]
+): string[] {
   return [
-    ...foods.flatMap(food => [
-      food.displayName, food.normalizedName, food.notes ?? "",
-      food.preparationMethod ?? "", ...(food.visibleIngredients ?? []),
+    ...foods.flatMap((food) => [
+      food.displayName,
+      food.normalizedName,
+      food.notes ?? "",
+      food.preparationMethod ?? "",
+      ...(food.visibleIngredients ?? []),
       ...food.uncertaintyReasons,
     ]),
     ...analysis.visibleEvidence,
@@ -540,23 +743,40 @@ function rawEvidenceText(analysis: FoodAnalysis, foods: readonly ObservedFood[])
   ];
 }
 
-function negatedDistinctServing(analysis: FoodAnalysis, foods: readonly ObservedFood[]): boolean {
-  const family = foods.map(milkFamily).find(value => value !== "generic") ?? "generic";
+function negatedDistinctServing(
+  analysis: FoodAnalysis,
+  foods: readonly ObservedFood[]
+): boolean {
+  const family =
+    foods.map(milkFamily).find((value) => value !== "generic") ?? "generic";
   const vessel = resolveGroupVessel(foods);
   // Keep the source text. Normalizing first deletes ? and would make a question
   // look like an affirmative contrast.
-  return rawEvidenceText(analysis, foods).some(text =>
-    splitClauses(text).some(clause => clauseConfirmsDistinctVessel(clause, vessel, family)));
+  return rawEvidenceText(analysis, foods).some((text) =>
+    splitClauses(text).some((clause) =>
+      clauseConfirmsDistinctVessel(clause, vessel, family)
+    )
+  );
 }
 
-function questionedContainerEvidence(analysis: FoodAnalysis, foods: readonly ObservedFood[]): boolean {
-  return rawEvidenceText(analysis, foods).some(text =>
-    splitClauses(text).some(clause => {
-      const asks = /[?？]/.test(clause)
-        || UNCERTAIN_DISTINCT.test(clause)
-        || UNCERTAIN_DISTINCT.test(normalizeFoodName(clause));
-      return asks && /同一|不同|另一|第二|not the same|different|another|second/i.test(clause);
-    }));
+function questionedContainerEvidence(
+  analysis: FoodAnalysis,
+  foods: readonly ObservedFood[]
+): boolean {
+  return rawEvidenceText(analysis, foods).some((text) =>
+    splitClauses(text).some((clause) => {
+      const asks =
+        /[?？]/.test(clause) ||
+        UNCERTAIN_DISTINCT.test(clause) ||
+        UNCERTAIN_DISTINCT.test(normalizeFoodName(clause));
+      return (
+        asks &&
+        /同一|不同|另一|第二|not the same|different|another|second/i.test(
+          clause
+        )
+      );
+    })
+  );
 }
 
 /**
@@ -564,7 +784,9 @@ function questionedContainerEvidence(analysis: FoodAnalysis, foods: readonly Obs
  * even when the model never says 另一杯.
  */
 function distinctPhysicalContainers(foods: readonly ObservedFood[]): boolean {
-  const present = new Set(foods.flatMap(food => [...rowOwnContainerKinds(food)]));
+  const present = new Set(
+    foods.flatMap((food) => [...rowOwnContainerKinds(food)])
+  );
   const pairs = [
     ["carton", "glass"],
     ["bottle", "glass"],
@@ -593,10 +815,16 @@ function sameCanonicalKey(foods: readonly ObservedFood[]): boolean {
 }
 
 function pickKept(foods: readonly ObservedFood[]): ObservedFood {
-  return foods.reduce((kept, food) => (specificity(food) > specificity(kept) ? food : kept));
+  return foods.reduce((kept, food) =>
+    specificity(food) > specificity(kept) ? food : kept
+  );
 }
 
-function mergeMilkRows(analysis: FoodAnalysis, milkIndexes: readonly number[], milkFoods: readonly ObservedFood[]): FoodAnalysis {
+function mergeMilkRows(
+  analysis: FoodAnalysis,
+  milkIndexes: readonly number[],
+  milkFoods: readonly ObservedFood[]
+): FoodAnalysis {
   const drop = new Set(milkIndexes);
   const preferred = withMergeNotice(pickKept(milkFoods));
   let inserted = false;
@@ -616,12 +844,14 @@ function mergeMilkRows(analysis: FoodAnalysis, milkIndexes: readonly number[], m
 
 function markSuspectedDuplicates(
   analysis: FoodAnalysis,
-  milkIndexes: readonly number[],
+  milkIndexes: readonly number[]
 ): FoodAnalysis {
   const group = new Set(milkIndexes);
-  const preferred = milkIndexes.reduce((best, index) => (
-    specificity(analysis.foods[index]) > specificity(analysis.foods[best]) ? index : best
-  ));
+  const preferred = milkIndexes.reduce((best, index) =>
+    specificity(analysis.foods[index]) > specificity(analysis.foods[best])
+      ? index
+      : best
+  );
   return {
     ...analysis,
     foods: analysis.foods.map((food, index) => {
@@ -640,47 +870,72 @@ function markSuspectedDuplicates(
  * Generic "milk" may join an explicit family only when its container kind
  * points to exactly one such family; otherwise we avoid guessing its identity.
  */
-function candidateMilkGroups(foods: readonly ObservedFood[], milkIndexes: readonly number[]): number[][] {
-  type ContainerKind = "carton" | "bottle" | "glass" | "package" | "unknown" | "mixed";
+function candidateMilkGroups(
+  foods: readonly ObservedFood[],
+  milkIndexes: readonly number[]
+): number[][] {
+  type ContainerKind =
+    "carton" | "bottle" | "glass" | "package" | "unknown" | "mixed";
   const kind = (food: ObservedFood): ContainerKind => {
     // Identity fields can name two vessels. A note that mentions a carton
     // and a nearby glass must not: that would drop the row from its group.
     const own = rowOwnContainerKinds(food);
-    const identity = [...own].filter((item): item is VesselKind =>
-      item === "carton" || item === "bottle" || item === "glass");
+    const identity = [...own].filter(
+      (item): item is VesselKind =>
+        item === "carton" || item === "bottle" || item === "glass"
+    );
     if (identity.length > 1) return "mixed";
     if (identity.length === 1) return identity[0];
     const inferred = inferNoteVessels(food);
     if (inferred.size === 1) return [...inferred][0];
     return "unknown";
   };
-  const entries = milkIndexes.map(index => ({
-    index, family: milkFamily(foods[index]), kind: kind(foods[index]),
+  const entries = milkIndexes.map((index) => ({
+    index,
+    family: milkFamily(foods[index]),
+    kind: kind(foods[index]),
   }));
-  const resolved = entries.map(entry => {
+  const resolved = entries.map((entry) => {
     if (entry.family !== "generic") return { ...entry };
-    const eligible = new Set(entries.filter(other =>
-      other.family !== "generic" &&
-      entry.kind !== "unknown" &&
-      entry.kind !== "mixed" &&
-      other.kind === entry.kind
-    ).map(other => other.family));
-    return { ...entry, family: eligible.size === 1 ? [...eligible][0] : entry.family };
+    const eligible = new Set(
+      entries
+        .filter(
+          (other) =>
+            other.family !== "generic" &&
+            entry.kind !== "unknown" &&
+            entry.kind !== "mixed" &&
+            other.kind === entry.kind
+        )
+        .map((other) => other.family)
+    );
+    return {
+      ...entry,
+      family: eligible.size === 1 ? [...eligible][0] : entry.family,
+    };
   });
 
   const groups = new Map<string, number[]>();
   for (const entry of resolved) {
     // An unknown container can share the only concrete container kind in its
     // family; with multiple kinds it remains separate, not silently dropped.
-    const possibleKinds = new Set(resolved.filter(other =>
-      other.family === entry.family && other.kind !== "unknown" && other.kind !== "mixed"
-    ).map(other => other.kind));
-    const effectiveKind = entry.kind === "unknown" && possibleKinds.size === 1
-      ? [...possibleKinds][0] : entry.kind;
+    const possibleKinds = new Set(
+      resolved
+        .filter(
+          (other) =>
+            other.family === entry.family &&
+            other.kind !== "unknown" &&
+            other.kind !== "mixed"
+        )
+        .map((other) => other.kind)
+    );
+    const effectiveKind =
+      entry.kind === "unknown" && possibleKinds.size === 1
+        ? [...possibleKinds][0]
+        : entry.kind;
     const key = `${entry.family}:${effectiveKind}`;
     groups.set(key, [...(groups.get(key) ?? []), entry.index]);
   }
-  return [...groups.values()].filter(group => group.length >= 2);
+  return [...groups.values()].filter((group) => group.length >= 2);
 }
 
 /**
@@ -695,56 +950,92 @@ function candidateMilkGroups(foods: readonly ObservedFood[], milkIndexes: readon
  */
 function evidencedMilkCount(
   analysis: FoodAnalysis,
-  group: readonly ObservedFood[],
+  group: readonly ObservedFood[]
 ): number {
-  const family = group.map(milkFamily).find(value => value !== "generic") ?? "generic";
+  const family =
+    group.map(milkFamily).find((value) => value !== "generic") ?? "generic";
   const vessel = resolveGroupVessel(group);
   const number = (raw: string): number | null => {
     const value = normalizeFoodName(raw);
     if (/^[1-9]$/.test(value)) return Number(value);
     const names: Record<string, number> = {
-      一: 1, 二: 2, 兩: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9,
-      one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
+      一: 1,
+      二: 2,
+      兩: 2,
+      两: 2,
+      三: 3,
+      四: 4,
+      五: 5,
+      六: 6,
+      七: 7,
+      八: 8,
+      九: 9,
+      one: 1,
+      two: 2,
+      three: 3,
+      four: 4,
+      five: 5,
+      six: 6,
+      seven: 7,
+      eight: 8,
+      nine: 9,
     };
     return names[value] ?? null;
   };
-  const chineseUnit = vessel === "glass" ? "(?:玻璃杯|杯)" :
-    vessel === "bottle" ? "(?:瓶|樽)" : "(?:紙盒|纸盒|盒|包)";
-  const englishUnit = vessel === "glass" ? "glasses|cups?" :
-    vessel === "bottle" ? "bottles?" : "cartons?|packages?";
+  const chineseUnit =
+    vessel === "glass"
+      ? "(?:玻璃杯|杯)"
+      : vessel === "bottle"
+        ? "(?:瓶|樽)"
+        : "(?:紙盒|纸盒|盒|包)";
+  const englishUnit =
+    vessel === "glass"
+      ? "glasses|cups?"
+      : vessel === "bottle"
+        ? "bottles?"
+        : "cartons?|packages?";
   const quantity = new RegExp(
     `([一二兩两三四五六七八九1-9])\\s*(?:個|个|隻|只)?\\s*${chineseUnit}|\\b(one|two|three|four|five|six|seven|eight|nine|[1-9])\\s+(?:[a-z-]+\\s+){0,3}(?:${englishUnit})\\b`,
-    "gi",
+    "gi"
   );
-  const specificFamilies = (text: string): MilkFamily[] => specificMilkFamilies(text);
+  const specificFamilies = (text: string): MilkFamily[] =>
+    specificMilkFamilies(text);
 
   const perRowRaw = group.map(milkRowText);
   const statements = [
-    ...analysis.visibleEvidence, ...analysis.estimatedInformation,
-    ...analysis.uncertaintyReasons, ...analysis.unknownInformation,
+    ...analysis.visibleEvidence,
+    ...analysis.estimatedInformation,
+    ...analysis.uncertaintyReasons,
+    ...analysis.unknownInformation,
   ];
 
   // "another carton of oat milk" raises this group. "another glass" does not.
   // A position word counts only when it modifies this group's own vessel.
   const evidenceClauses = [
-    ...group.flatMap(food => splitClauses(food.notes ?? "")),
+    ...group.flatMap((food) => splitClauses(food.notes ?? "")),
     ...statements.flatMap(splitClauses),
   ];
-  const scopedDistinct = evidenceClauses.some(clause =>
-    clauseConfirmsDistinctVessel(clause, vessel, family));
-  const namedSecond = evidenceClauses.some(clause => clauseNamesSecondServing(clause, family, vessel));
-  const minimumCount = namedSecondSameVessel(group, vessel, family)
-    || opposedSpatialContainers(group)
-    || distinctPhysicalVesselPair(group)
-    || namedSecond
-    || scopedDistinct ? 2 : 1;
+  const scopedDistinct = evidenceClauses.some((clause) =>
+    clauseConfirmsDistinctVessel(clause, vessel, family)
+  );
+  const namedSecond = evidenceClauses.some((clause) =>
+    clauseNamesSecondServing(clause, family, vessel)
+  );
+  const minimumCount =
+    namedSecondSameVessel(group, vessel, family) ||
+    opposedSpatialContainers(group) ||
+    distinctPhysicalVesselPair(group) ||
+    namedSecond ||
+    scopedDistinct
+      ? 2
+      : 1;
 
   // Rows may repeat "一盒" because the model duplicated a serving. However,
   // an explicit two/three-plus count on an individual row is useful evidence
   // when it identifies this family and vessel.
   const countStatements = [
-    ...statements.map(value => ({ value, fromRow: false })),
-    ...perRowRaw.map(value => ({ value, fromRow: true })),
+    ...statements.map((value) => ({ value, fromRow: false })),
+    ...perRowRaw.map((value) => ({ value, fromRow: true })),
   ];
   const validCounts: number[] = [];
   for (const { value: raw, fromRow } of countStatements) {
@@ -752,40 +1043,50 @@ function evidencedMilkCount(
     // A negated clause must not erase an affirmative count in another clause,
     // and a question mark must still be visible to that decision.
     for (const clause of splitClauses(raw)) {
-    const value = clause.toLowerCase().replace(/\s+/g, " ").trim();
-    if (!affirmativeCountEvidence(clause) ||
-        /不止|超過|超过|more than|at least/i.test(value)) continue;
-    const matches = [...value.matchAll(quantity)];
-    for (const [offset, match] of matches.entries()) {
-      const count = number(match[1] ?? match[2]);
-      if (count === null || (fromRow && count === 1)) continue;
-      const start = match.index ?? 0;
-      const after = matches[offset + 1]?.index ?? value.length;
-      const beforePunctuation = value.lastIndexOf("，", start);
-      const beforeComma = value.lastIndexOf(",", start);
-      const beforePeriod = value.lastIndexOf("。", start);
-      const from = Math.max(beforePunctuation, beforeComma, beforePeriod) + 1;
-      const punctuationAfter = ["，", ",", "。", ";", "；"].map(p => value.indexOf(p, start))
-        .filter(x => x >= 0);
-      const to = Math.min(after, ...punctuationAfter, value.length);
-      // Bind count to the milk family immediately after the quantity when
-      // possible (「兩盒豆漿」 / "two cartons of soy milk"), otherwise to a
-      // uniquely named family immediately before it (「燕麥奶兩盒」).
-      // Never infer a milk family from another row's name or from a different
-      // family mentioned elsewhere in the overall meal.
-      const afterCount = value.slice(start + match[0].length, to);
-      const beforeCount = value.slice(from, start);
-      const afterFamilies = specificFamilies(match[0] + afterCount);
-      const beforeFamilies = specificFamilies(beforeCount);
-      const boundFamilies = afterFamilies.length > 0 ? afterFamilies : beforeFamilies;
-      if (boundFamilies.length !== 1 || boundFamilies[0] !== family) continue;
-      // When the count describes several drinks in a single clause, it cannot
-      // belong wholly to any one milk subgroup, even if that other milk type
-      // was omitted from the model's foods array.
-      if (specificFamilies(value.slice(from, to)).some(other => other !== family)
-          && matches.length === 1) continue;
-      validCounts.push(count);
-    }
+      const value = clause.toLowerCase().replace(/\s+/g, " ").trim();
+      if (
+        !affirmativeCountEvidence(clause) ||
+        /不止|超過|超过|more than|at least/i.test(value)
+      )
+        continue;
+      const matches = [...value.matchAll(quantity)];
+      for (const [offset, match] of matches.entries()) {
+        const count = number(match[1] ?? match[2]);
+        if (count === null || (fromRow && count === 1)) continue;
+        const start = match.index ?? 0;
+        const after = matches[offset + 1]?.index ?? value.length;
+        const beforePunctuation = value.lastIndexOf("，", start);
+        const beforeComma = value.lastIndexOf(",", start);
+        const beforePeriod = value.lastIndexOf("。", start);
+        const from = Math.max(beforePunctuation, beforeComma, beforePeriod) + 1;
+        const punctuationAfter = ["，", ",", "。", ";", "；"]
+          .map((p) => value.indexOf(p, start))
+          .filter((x) => x >= 0);
+        const to = Math.min(after, ...punctuationAfter, value.length);
+        // Bind count to the milk family immediately after the quantity when
+        // possible (「兩盒豆漿」 / "two cartons of soy milk"), otherwise to a
+        // uniquely named family immediately before it (「燕麥奶兩盒」).
+        // Never infer a milk family from another row's name or from a different
+        // family mentioned elsewhere in the overall meal.
+        const afterCount = value.slice(start + match[0].length, to);
+        const beforeCount = value.slice(from, start);
+        const afterFamilies = specificFamilies(match[0] + afterCount);
+        const beforeFamilies = specificFamilies(beforeCount);
+        const boundFamilies =
+          afterFamilies.length > 0 ? afterFamilies : beforeFamilies;
+        if (boundFamilies.length !== 1 || boundFamilies[0] !== family) continue;
+        // When the count describes several drinks in a single clause, it cannot
+        // belong wholly to any one milk subgroup, even if that other milk type
+        // was omitted from the model's foods array.
+        if (
+          specificFamilies(value.slice(from, to)).some(
+            (other) => other !== family
+          ) &&
+          matches.length === 1
+        )
+          continue;
+        validCounts.push(count);
+      }
     }
   }
   if (validCounts.length > 0) {
@@ -805,7 +1106,7 @@ function evidencedMilkCount(
 function selectConfirmedIndexes(
   indexes: readonly number[],
   foods: readonly ObservedFood[],
-  limit: number,
+  limit: number
 ): Set<number> {
   const ranked = indexes.slice().sort((left, right) => {
     const byEvidence = specificity(foods[right]) - specificity(foods[left]);
@@ -815,19 +1116,32 @@ function selectConfirmedIndexes(
   return new Set(ranked.slice(0, Math.max(0, limit)));
 }
 
-function dedupeMultipleMilkGroups(analysis: FoodAnalysis, milkIndexes: readonly number[]): FoodAnalysis {
+function dedupeMultipleMilkGroups(
+  analysis: FoodAnalysis,
+  milkIndexes: readonly number[]
+): FoodAnalysis {
   const groups = candidateMilkGroups(analysis.foods, milkIndexes);
   if (groups.length === 0) return analysis;
   const replacements = new Map<number, ObservedFood>();
   for (const indexes of groups) {
-    const group = indexes.map(index => analysis.foods[index]);
-    const confirmedLimit = Math.min(indexes.length, Math.max(1,
-      evidencedMilkCount(analysis, group)));
-    const confirmed = selectConfirmedIndexes(indexes, analysis.foods, confirmedLimit);
+    const group = indexes.map((index) => analysis.foods[index]);
+    const confirmedLimit = Math.min(
+      indexes.length,
+      Math.max(1, evidencedMilkCount(analysis, group))
+    );
+    const confirmed = selectConfirmedIndexes(
+      indexes,
+      analysis.foods,
+      confirmedLimit
+    );
     for (const index of indexes) {
       const cleared = releaseSuspect(analysis.foods[index]);
-      replacements.set(index, confirmed.has(index)
-        ? cleared : { ...cleared, suspectedDuplicateMilk: true });
+      replacements.set(
+        index,
+        confirmed.has(index)
+          ? cleared
+          : { ...cleared, suspectedDuplicateMilk: true }
+      );
     }
   }
   return {
@@ -844,25 +1158,37 @@ function dedupeMultipleMilkGroups(analysis: FoodAnalysis, milkIndexes: readonly 
  * lack that evidence, including a 杯 that appears only in meal text, stay on
  * screen for confirmation and do not count twice.
  */
-export function dedupeIdenticalContainerMilk(analysis: FoodAnalysis): FoodAnalysis {
+export function dedupeIdenticalContainerMilk(
+  analysis: FoodAnalysis
+): FoodAnalysis {
   if (!analysis || !Array.isArray(analysis.foods)) return analysis;
-  const milkIndexes = analysis.foods.flatMap((food, index) => (isMilkDrink(food) ? [index] : []));
+  const milkIndexes = analysis.foods.flatMap((food, index) =>
+    isMilkDrink(food) ? [index] : []
+  );
   const milkFoods = milkIndexes.map((index) => analysis.foods[index]);
-  if (milkIndexes.length >= 3) return dedupeMultipleMilkGroups(analysis, milkIndexes);
+  if (milkIndexes.length >= 3)
+    return dedupeMultipleMilkGroups(analysis, milkIndexes);
   // The original two-row deduper must also respect positive count evidence.
   // If the photo explicitly contains two or more distinct cartons, never
   // collapse both model rows into one just because the names and kinds match.
   // We do not invent missing rows when the photo has more than the AI found.
-  if (milkIndexes.length === 2 && compatibleFamilies(milkFoods)
-      && sameMilkContainer(milkFoods)
-      && evidencedMilkCount(analysis, milkFoods) >= 2) {
+  if (
+    milkIndexes.length === 2 &&
+    compatibleFamilies(milkFoods) &&
+    sameMilkContainer(milkFoods) &&
+    evidencedMilkCount(analysis, milkFoods) >= 2
+  ) {
     return analysis;
   }
   if (milkIndexes.length >= 2 && compatibleFamilies(milkFoods)) {
     const rowsAreDistinct = rowsShowDistinctContainers(milkFoods);
-    const mealOnlySeparate = mealOnlySuggestsAnotherContainer(analysis, milkFoods);
-    const uncertain = uncertainSameServing(analysis, milkFoods)
-      || questionedContainerEvidence(analysis, milkFoods);
+    const mealOnlySeparate = mealOnlySuggestsAnotherContainer(
+      analysis,
+      milkFoods
+    );
+    const uncertain =
+      uncertainSameServing(analysis, milkFoods) ||
+      questionedContainerEvidence(analysis, milkFoods);
     const negated = negatedDistinctServing(analysis, milkFoods);
     if (
       !rowsAreDistinct &&
@@ -870,10 +1196,13 @@ export function dedupeIdenticalContainerMilk(analysis: FoodAnalysis): FoodAnalys
       !uncertain &&
       !negated &&
       sameMilkContainer(milkFoods) &&
-      (explicitlySameServing(analysis, milkFoods) || sameCanonicalKey(milkFoods))
+      (explicitlySameServing(analysis, milkFoods) ||
+        sameCanonicalKey(milkFoods))
     ) {
-      if (milkFoods.every(food => rowNoteClaimsBothSides(food.notes ?? ""))
-          && evidencedMilkCount(analysis, milkFoods) < 2) {
+      if (
+        milkFoods.every((food) => rowNoteClaimsBothSides(food.notes ?? "")) &&
+        evidencedMilkCount(analysis, milkFoods) < 2
+      ) {
         return markSuspectedDuplicates(analysis, milkIndexes);
       }
       return mergeMilkRows(analysis, milkIndexes, milkFoods);
@@ -885,24 +1214,37 @@ export function dedupeIdenticalContainerMilk(analysis: FoodAnalysis): FoodAnalys
   // One model row may already have swallowed a second container. Do not
   // fabricate a split or portions; surface the existing add/split action.
   if (milkFoods.length === 1) {
-    const evidence = normalizeFoodName([
-      ...milkFoods.flatMap(food => [
-        food.displayName, food.normalizedName, food.notes ?? "",
-        food.preparationMethod ?? "", ...(food.visibleIngredients ?? []),
-      ]),
-      ...analysis.visibleEvidence,
-    ].join(" "));
+    const evidence = normalizeFoodName(
+      [
+        ...milkFoods.flatMap((food) => [
+          food.displayName,
+          food.normalizedName,
+          food.notes ?? "",
+          food.preparationMethod ?? "",
+          ...(food.visibleIngredients ?? []),
+        ]),
+        ...analysis.visibleEvidence,
+      ].join(" ")
+    );
     const cartonAndGlass = CARTON.test(evidence) && GLASS.test(evidence);
-    const multipleGlasses = /兩杯|兩隻杯|兩個杯|兩個玻璃杯|two glasses|two cups/.test(evidence) ||
+    const multipleGlasses =
+      /兩杯|兩隻杯|兩個杯|兩個玻璃杯|two glasses|two cups/.test(evidence) ||
       (/前方|前面|front/.test(evidence) && /後方|後面|back/.test(evidence));
-    if ((cartonAndGlass || multipleGlasses) && !explicitlySameServing(analysis, milkFoods)) {
+    if (
+      (cartonAndGlass || multipleGlasses) &&
+      !explicitlySameServing(analysis, milkFoods)
+    ) {
       return {
         ...analysis,
         foods: analysis.foods.map((food, index) =>
-          index === milkIndexes[0] ? withMergeNotice(food) : releaseSuspect(food)),
+          index === milkIndexes[0]
+            ? withMergeNotice(food)
+            : releaseSuspect(food)
+        ),
       };
     }
   }
-  if (!analysis.foods.some(food => food.suspectedDuplicateMilk === true)) return analysis;
+  if (!analysis.foods.some((food) => food.suspectedDuplicateMilk === true))
+    return analysis;
   return { ...analysis, foods: analysis.foods.map(releaseSuspect) };
 }
