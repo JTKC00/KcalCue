@@ -312,12 +312,27 @@ main#main-content:focus:not(:focus-visible) {
   font-weight: 600;
 }
 
+.date-input-field {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .date-input-wrap {
   position: relative;
   display: block;
   width: 100%;
   min-width: 0;
   max-width: 100%;
+}
+
+.date-input-error {
+  color: var(--sign);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.4;
 }
 
 .journal-shell .date-input-wrap input[type="text"] {
@@ -771,7 +786,7 @@ main#main-content:focus:not(:focus-visible) {
   font-weight: 700;
 }
 
-.journal-shell .date-filter .date-input-wrap {
+.journal-shell .date-filter .date-input-field {
   flex: 1 1 180px;
   width: auto;
 }
@@ -1484,6 +1499,7 @@ main#main-content:focus:not(:focus-visible) {
 .metadata-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
   gap: 10px;
 }
 
