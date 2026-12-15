@@ -18,6 +18,7 @@ import { newDraft, type MealRecord } from "@/lib/meals/types";
 const fixture = vi.hoisted(() => ({
   callback: null as null | ((user: { uid: string; email: string }) => void),
   list: vi.fn(),
+  save: vi.fn(),
   write: vi.fn(),
   preparePhoto: vi.fn(),
   sync: vi.fn(),
@@ -40,6 +41,7 @@ vi.mock("@/lib/meals/repository", () => ({
   RepositoryError: class extends Error {},
   MealRepository: class {
     list = fixture.list;
+    save = fixture.save;
     state = async (uid: string) => ({
       remote: await fixture.list(uid),
       jobs: [],
@@ -114,6 +116,7 @@ import { MealJournal } from "./meal-journal";
 import { PhotoPreparationError } from "@/lib/meals/photo";
 beforeEach(() => {
   fixture.list.mockReset();
+  fixture.save.mockReset();
   fixture.write.mockReset();
   fixture.preparePhoto.mockReset();
   fixture.sync.mockReset();
@@ -1161,6 +1164,86 @@ it("shows persistent inline error state for required and invalid Meal Editor dat
   expect(dateInput).not.toHaveAttribute("aria-describedby");
   expect(dateInput.validity.valid).toBe(true);
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("resets stale invalid DateInput text on same-day in-place draft switch and allows saving", async () => {
+  fixture.list.mockResolvedValue([]);
+  fixture.save.mockResolvedValue(undefined);
+  fixture.cachedDraft = {
+    ...newDraft(),
+    date: "2026-10-07",
+    photo: "data:image/jpeg;base64,ZmFrZQ==",
+    userId: "a",
+    updatedAt: "2026-10-07T00:00:00.000Z",
+    mutationId: crypto.randomUUID(),
+    items: createEditableFoodItems(demoFoodAnalysis.foods),
+  } as MealRecord;
+  render(<MealJournal initialProviderMode="live" />);
+  await act(async () =>
+    fixture.callback!({ uid: "a", email: "a@example.com" })
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "繼續草稿" }));
+
+  const beforeSwitch = screen.getByLabelText("日期") as HTMLInputElement;
+  fireEvent.change(beforeSwitch, { target: { value: "32/13/2026" } });
+  expect(beforeSwitch).toHaveAttribute("aria-invalid", "true");
+  expect(beforeSwitch.validity.valid).toBe(false);
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "請輸入有效日期（日/月/年，例如 29/11/2026）"
+  );
+
+  // Trigger an in-place same-day draft switch via openDraft
+  fireEvent.click(screen.getByRole("button", { name: "移除草稿圖片" }));
+
+  const afterSwitch = screen.getByLabelText("日期") as HTMLInputElement;
+  expect(afterSwitch).toHaveValue("07/10/2026");
+  expect(afterSwitch).not.toHaveAttribute("aria-invalid");
+  expect(afterSwitch).not.toHaveAttribute("aria-describedby");
+  expect(afterSwitch.validity.valid).toBe(true);
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "離線儲存餐點" }));
+  await waitFor(() => expect(fixture.save).toHaveBeenCalledTimes(1));
+});
+
+it("resets cleared required DateInput state on same-day in-place draft switch and allows saving", async () => {
+  fixture.list.mockResolvedValue([]);
+  fixture.save.mockResolvedValue(undefined);
+  fixture.cachedDraft = {
+    ...newDraft(),
+    date: "2026-10-07",
+    photo: "data:image/jpeg;base64,ZmFrZQ==",
+    userId: "a",
+    updatedAt: "2026-10-07T00:00:00.000Z",
+    mutationId: crypto.randomUUID(),
+    items: createEditableFoodItems(demoFoodAnalysis.foods),
+  } as MealRecord;
+  render(<MealJournal initialProviderMode="live" />);
+  await act(async () =>
+    fixture.callback!({ uid: "a", email: "a@example.com" })
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "繼續草稿" }));
+
+  const beforeSwitch = screen.getByLabelText("日期") as HTMLInputElement;
+  fireEvent.change(beforeSwitch, { target: { value: "" } });
+  expect(beforeSwitch).toHaveAttribute("aria-invalid", "true");
+  expect(beforeSwitch.validity.valid).toBe(false);
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "請輸入日期（日/月/年，例如 29/11/2026）"
+  );
+
+  // Trigger an in-place same-day draft switch via openDraft
+  fireEvent.click(screen.getByRole("button", { name: "移除草稿圖片" }));
+
+  const afterSwitch = screen.getByLabelText("日期") as HTMLInputElement;
+  expect(afterSwitch).toHaveValue("07/10/2026");
+  expect(afterSwitch).not.toHaveAttribute("aria-invalid");
+  expect(afterSwitch).not.toHaveAttribute("aria-describedby");
+  expect(afterSwitch.validity.valid).toBe(true);
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "離線儲存餐點" }));
+  await waitFor(() => expect(fixture.save).toHaveBeenCalledTimes(1));
 });
 
 it("links #meal-journal-note-error in #meal-journal-note aria-describedby only when exceeding 500 code points", async () => {
