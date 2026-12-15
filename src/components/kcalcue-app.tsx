@@ -2387,6 +2387,7 @@ export function KcalCueApp({ embedded, initialProviderMode, initialDraft, enrich
         <ResultView
           embedded={isEmbedded}
           analysis={analysis}
+          plantMilkContext={plantMilkContext}
           items={guardedItems}
           unitPortionMemory={unitPortionMemory}
           mode={activeMode}

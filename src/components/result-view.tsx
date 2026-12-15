@@ -16,7 +16,11 @@ import {
   type PortionPreset,
   type UnitPortionMemory,
 } from "@/lib/domain/editable-meal";
-import { mealPlantMilkContext, normalizeFoodName } from "@/lib/nutrition/canonical";
+import {
+  mealPlantMilkContext,
+  normalizeFoodName,
+  type MealPlantMilkContext,
+} from "@/lib/nutrition/canonical";
 import {
   displayMealCalories,
   roundRange,
@@ -35,6 +39,7 @@ import { mealCalories, type MealCalorieCorrection } from "@/lib/meals/calories";
 interface ResultViewProps {
   embedded?: boolean;
   analysis: FoodAnalysis | null;
+  plantMilkContext?: MealPlantMilkContext;
   items: EditableFoodItem[];
   unitPortionMemory?: UnitPortionMemory;
   mode: "live" | "demo" | "manual";
@@ -128,6 +133,7 @@ function excludedNutritionReasons(
 export function ResultView({
   embedded = false,
   analysis,
+  plantMilkContext,
   items,
   unitPortionMemory,
   mode,
@@ -149,7 +155,10 @@ export function ResultView({
 }: ResultViewProps) {
   const provider = useMemo(() => new LocalNutritionProvider(), []);
   const service = useMemo(() => new NutritionService(provider), [provider]);
-  const mealContext = useMemo(() => mealPlantMilkContext({ analysis }), [analysis]);
+  const mealContext = useMemo(
+    () => plantMilkContext ?? mealPlantMilkContext({ analysis }),
+    [analysis, plantMilkContext],
+  );
   const meal = useMemo(() => service.calculateMeal(items), [items, service]);
   const originalFoods = useMemo(
     () => new Map(createEditableFoodItems(analysis?.foods ?? []).map(food => [food.id, food])),
