@@ -2,16 +2,22 @@ import type { Firestore } from "firebase-admin/firestore";
 import { createHash } from "node:crypto";
 import { HttpError } from "@/lib/server/auth";
 import {
-  finalizePhotoAsset, isPersistablePhotoGeneration, isValidPhotoBucketName, MAX_PHOTO_JPEG_BYTES,
-  photoAssetRef, photoObjectKey, recordPhotoAssetDeletion, type PhotoAsset,
+  finalizePhotoAsset,
+  isPersistablePhotoGeneration,
+  isValidPhotoBucketName,
+  MAX_PHOTO_JPEG_BYTES,
+  photoAssetRef,
+  photoObjectKey,
+  recordPhotoAssetDeletion,
+  type PhotoAsset,
 } from "./photo-assets";
-import type { ExactPhotoObjectStore, PhotoBucketIdentity } from "./photo-object-store";
+import type {
+  ExactPhotoObjectStore,
+  PhotoBucketIdentity,
+} from "./photo-object-store";
 
 export type PhotoCleanupResult =
-  | "not_deleting"
-  | "awaiting_generation"
-  | "already_deleted"
-  | "deleted";
+  "not_deleting" | "awaiting_generation" | "already_deleted" | "deleted";
 
 export type DeletedPhotoReconcileResult =
   | "not_deleted"
@@ -27,18 +33,31 @@ export interface PhotoAbsenceProofOptions {
 
 const DEFAULT_ABSENCE_GRACE_MS = 5 * 60_000;
 
-async function checkedAsset(db: Firestore, uid: string, uploadId: string): Promise<PhotoAsset> {
+async function checkedAsset(
+  db: Firestore,
+  uid: string,
+  uploadId: string
+): Promise<PhotoAsset> {
   const snapshot = await photoAssetRef(db, uid, uploadId).get();
   if (!snapshot.exists) throw new HttpError(404, "photo_upload_not_found");
   const asset = snapshot.data();
   let expectedKey: string;
-  try { expectedKey = photoObjectKey(uid, asset?.mealId, uploadId); }
-  catch { throw new HttpError(503, "photo_registry_corrupt"); }
-  if (!asset || asset.ownerUid !== uid || asset.uploadId !== uploadId ||
-      !isValidPhotoBucketName(asset.bucketName) ||
-      asset.reservedBytes !== MAX_PHOTO_JPEG_BYTES ||
-      asset.objectKey !== expectedKey ||
-      !["uploading", "staged", "attached", "deleting", "deleted"].includes(asset.state))
+  try {
+    expectedKey = photoObjectKey(uid, asset?.mealId, uploadId);
+  } catch {
+    throw new HttpError(503, "photo_registry_corrupt");
+  }
+  if (
+    !asset ||
+    asset.ownerUid !== uid ||
+    asset.uploadId !== uploadId ||
+    !isValidPhotoBucketName(asset.bucketName) ||
+    asset.reservedBytes !== MAX_PHOTO_JPEG_BYTES ||
+    asset.objectKey !== expectedKey ||
+    !["uploading", "staged", "attached", "deleting", "deleted"].includes(
+      asset.state
+    )
+  )
     throw new HttpError(503, "photo_registry_corrupt");
   return asset as PhotoAsset;
 }
@@ -51,35 +70,49 @@ export async function cleanupKnownPhotoGeneration(
     Partial<Pick<ExactPhotoObjectStore, "verifyGenerationAbsent">>,
   uid: string,
   uploadId: string,
-  options?: { absenceProof?: PhotoBucketIdentity },
+  options?: { absenceProof?: PhotoBucketIdentity }
 ): Promise<PhotoCleanupResult> {
   const asset = await checkedAsset(db, uid, uploadId);
   if (asset.state === "deleted") return "already_deleted";
   if (asset.state !== "deleting") return "not_deleting";
   if (asset.generation === null) return "awaiting_generation";
-  if (typeof asset.generation !== "string" ||
-      !isPersistablePhotoGeneration(asset.generation))
+  if (
+    typeof asset.generation !== "string" ||
+    !isPersistablePhotoGeneration(asset.generation)
+  )
     throw new HttpError(503, "photo_registry_corrupt");
   try {
-    const result = await objects.deleteGeneration(asset.bucketName, asset.objectKey, asset.generation);
-    if (result !== "deleted") throw new HttpError(503, "photo_storage_unavailable");
+    const result = await objects.deleteGeneration(
+      asset.bucketName,
+      asset.objectKey,
+      asset.generation
+    );
+    if (result !== "deleted")
+      throw new HttpError(503, "photo_storage_unavailable");
   } catch (error) {
-    if (error instanceof HttpError &&
-        error.status === 503 &&
-        error.code === "photo_storage_unavailable" &&
-        options?.absenceProof &&
-        options.absenceProof.bucketName === asset.bucketName &&
-        objects.verifyGenerationAbsent) {
+    if (
+      error instanceof HttpError &&
+      error.status === 503 &&
+      error.code === "photo_storage_unavailable" &&
+      options?.absenceProof &&
+      options.absenceProof.bucketName === asset.bucketName &&
+      objects.verifyGenerationAbsent
+    ) {
       const absent = await objects.verifyGenerationAbsent(
-        asset.bucketName, asset.objectKey, asset.generation, options.absenceProof,
+        asset.bucketName,
+        asset.objectKey,
+        asset.generation,
+        options.absenceProof
       );
-      if (absent !== "absent") throw new HttpError(503, "photo_storage_unavailable");
+      if (absent !== "absent")
+        throw new HttpError(503, "photo_storage_unavailable");
     } else {
       throw error;
     }
   }
   await recordPhotoAssetDeletion(db, uid, uploadId, {
-    kind: "deleted_generation", bucketName: asset.bucketName,
+    kind: "deleted_generation",
+    bucketName: asset.bucketName,
     generation: asset.generation,
   });
   return "deleted";
@@ -92,13 +125,24 @@ export async function cleanupKnownPhotoGeneration(
 // mark the asset deleted and refund quota.
 export async function reconcileUnknownPhotoGenerationAndCleanup(
   db: Firestore,
-  objects: Pick<ExactPhotoObjectStore, "metadata" | "read" | "deleteGeneration"> &
-    Partial<Pick<ExactPhotoObjectStore, "verifyGenerationAbsent" | "verifyKeyAbsent">>,
+  objects: Pick<
+    ExactPhotoObjectStore,
+    "metadata" | "read" | "deleteGeneration"
+  > &
+    Partial<
+      Pick<ExactPhotoObjectStore, "verifyGenerationAbsent" | "verifyKeyAbsent">
+    >,
   uid: string,
   uploadId: string,
-  options?: PhotoAbsenceProofOptions,
+  options?: PhotoAbsenceProofOptions
 ): Promise<PhotoCleanupResult> {
-  const first = await cleanupKnownPhotoGeneration(db, objects, uid, uploadId, options);
+  const first = await cleanupKnownPhotoGeneration(
+    db,
+    objects,
+    uid,
+    uploadId,
+    options
+  );
   if (first !== "awaiting_generation") return first;
   const asset = await checkedAsset(db, uid, uploadId);
   if (asset.state === "deleted") return "already_deleted";
@@ -111,19 +155,25 @@ export async function reconcileUnknownPhotoGenerationAndCleanup(
   } catch (error) {
     const graceMs = options?.absenceGraceMs ?? DEFAULT_ABSENCE_GRACE_MS;
     const nowMs = options?.nowMs ?? Date.now();
-    if (error instanceof HttpError &&
-        error.status === 503 &&
-        error.code === "photo_storage_unavailable" &&
-        options?.absenceProof &&
-        options.absenceProof.bucketName === asset.bucketName &&
-        objects.verifyKeyAbsent &&
-        asset.expiresAt.toMillis() + graceMs <= nowMs) {
+    if (
+      error instanceof HttpError &&
+      error.status === 503 &&
+      error.code === "photo_storage_unavailable" &&
+      options?.absenceProof &&
+      options.absenceProof.bucketName === asset.bucketName &&
+      objects.verifyKeyAbsent &&
+      asset.expiresAt.toMillis() + graceMs <= nowMs
+    ) {
       const absent = await objects.verifyKeyAbsent(
-        asset.bucketName, asset.objectKey, options.absenceProof,
+        asset.bucketName,
+        asset.objectKey,
+        options.absenceProof
       );
-      if (absent !== "absent") throw new HttpError(503, "photo_storage_unavailable");
+      if (absent !== "absent")
+        throw new HttpError(503, "photo_storage_unavailable");
       await recordPhotoAssetDeletion(db, uid, uploadId, {
-        kind: "object_absent", bucketName: asset.bucketName,
+        kind: "object_absent",
+        bucketName: asset.bucketName,
       });
       return "deleted";
     }
@@ -131,10 +181,19 @@ export async function reconcileUnknownPhotoGenerationAndCleanup(
   }
   if (stored.inputSha256 !== asset.inputSha256)
     throw new HttpError(409, "photo_object_conflict");
-  const bytes = await objects.read(asset.bucketName, asset.objectKey, stored.generation);
-  if (bytes.byteLength !== stored.size || bytes.byteLength < 3 ||
-      bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff ||
-      createHash("sha256").update(bytes).digest("hex") !== stored.jpegSha256)
+  const bytes = await objects.read(
+    asset.bucketName,
+    asset.objectKey,
+    stored.generation
+  );
+  if (
+    bytes.byteLength !== stored.size ||
+    bytes.byteLength < 3 ||
+    bytes[0] !== 0xff ||
+    bytes[1] !== 0xd8 ||
+    bytes[2] !== 0xff ||
+    createHash("sha256").update(bytes).digest("hex") !== stored.jpegSha256
+  )
     throw new HttpError(409, "photo_object_conflict");
   await finalizePhotoAsset(db, uid, uploadId, {
     bucketName: asset.bucketName,
@@ -154,11 +213,16 @@ export async function reconcileUnknownPhotoGenerationAndCleanup(
 // that this immutable key will stay empty.
 export async function reconcileDeletedPhotoAsset(
   db: Firestore,
-  objects: Pick<ExactPhotoObjectStore, "metadata" | "read" | "deleteGeneration"> &
-    Partial<Pick<ExactPhotoObjectStore, "verifyGenerationAbsent" | "verifyKeyAbsent">>,
+  objects: Pick<
+    ExactPhotoObjectStore,
+    "metadata" | "read" | "deleteGeneration"
+  > &
+    Partial<
+      Pick<ExactPhotoObjectStore, "verifyGenerationAbsent" | "verifyKeyAbsent">
+    >,
   uid: string,
   uploadId: string,
-  options?: { absenceProof?: PhotoBucketIdentity },
+  options?: { absenceProof?: PhotoBucketIdentity }
 ): Promise<DeletedPhotoReconcileResult> {
   const asset = await checkedAsset(db, uid, uploadId);
   if (asset.state !== "deleted") return "not_deleted";
@@ -166,16 +230,21 @@ export async function reconcileDeletedPhotoAsset(
   try {
     stored = await objects.metadata(asset.bucketName, asset.objectKey);
   } catch (error) {
-    if (error instanceof HttpError &&
-        error.status === 503 &&
-        error.code === "photo_storage_unavailable" &&
-        options?.absenceProof &&
-        options.absenceProof.bucketName === asset.bucketName &&
-        objects.verifyKeyAbsent) {
+    if (
+      error instanceof HttpError &&
+      error.status === 503 &&
+      error.code === "photo_storage_unavailable" &&
+      options?.absenceProof &&
+      options.absenceProof.bucketName === asset.bucketName &&
+      objects.verifyKeyAbsent
+    ) {
       const absent = await objects.verifyKeyAbsent(
-        asset.bucketName, asset.objectKey, options.absenceProof,
+        asset.bucketName,
+        asset.objectKey,
+        options.absenceProof
       );
-      if (absent !== "absent") throw new HttpError(503, "photo_storage_unavailable");
+      if (absent !== "absent")
+        throw new HttpError(503, "photo_storage_unavailable");
       return "confirmed_absent";
     }
     throw error;
@@ -184,10 +253,19 @@ export async function reconcileDeletedPhotoAsset(
     throw new HttpError(503, "photo_deleted_generation_present");
   if (stored.inputSha256 !== asset.inputSha256)
     throw new HttpError(409, "photo_object_conflict");
-  const bytes = await objects.read(asset.bucketName, asset.objectKey, stored.generation);
-  if (bytes.byteLength !== stored.size || bytes.byteLength < 3 ||
-      bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff ||
-      createHash("sha256").update(bytes).digest("hex") !== stored.jpegSha256)
+  const bytes = await objects.read(
+    asset.bucketName,
+    asset.objectKey,
+    stored.generation
+  );
+  if (
+    bytes.byteLength !== stored.size ||
+    bytes.byteLength < 3 ||
+    bytes[0] !== 0xff ||
+    bytes[1] !== 0xd8 ||
+    bytes[2] !== 0xff ||
+    createHash("sha256").update(bytes).digest("hex") !== stored.jpegSha256
+  )
     throw new HttpError(409, "photo_object_conflict");
   const finalized = await finalizePhotoAsset(db, uid, uploadId, {
     bucketName: asset.bucketName,
@@ -198,12 +276,26 @@ export async function reconcileDeletedPhotoAsset(
     height: stored.height,
     byteSize: stored.size,
   });
-  if (finalized.state === "deleted" && finalized.generation === stored.generation)
+  if (
+    finalized.state === "deleted" &&
+    finalized.generation === stored.generation
+  )
     return "already_reconciled";
-  if (finalized.state !== "deleting" || finalized.generation !== stored.generation)
+  if (
+    finalized.state !== "deleting" ||
+    finalized.generation !== stored.generation
+  )
     throw new HttpError(409, "photo_object_conflict");
-  const result = await cleanupKnownPhotoGeneration(db, objects, uid, uploadId, options);
+  const result = await cleanupKnownPhotoGeneration(
+    db,
+    objects,
+    uid,
+    uploadId,
+    options
+  );
   if (result !== "deleted" && result !== "already_deleted")
     throw new HttpError(503, "photo_cleanup_incomplete");
-  return result === "deleted" ? "deleted_late_generation" : "already_reconciled";
+  return result === "deleted"
+    ? "deleted_late_generation"
+    : "already_reconciled";
 }

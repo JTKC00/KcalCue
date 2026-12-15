@@ -1,8 +1,16 @@
 /** @vitest-environment node */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createLiveAnalysisAdmission, createUserWorkAdmission } from "./live-analysis-admission";
-import { ANALYZE_RATE_LIMIT, PHOTO_PREPARATION_RATE_LIMIT, clearRateLimitStore, consumeRateLimit } from "./rate-limit";
+import {
+  createLiveAnalysisAdmission,
+  createUserWorkAdmission,
+} from "./live-analysis-admission";
+import {
+  ANALYZE_RATE_LIMIT,
+  PHOTO_PREPARATION_RATE_LIMIT,
+  clearRateLimitStore,
+  consumeRateLimit,
+} from "./rate-limit";
 
 describe("Live analysis admission", () => {
   beforeEach(() => {
@@ -36,7 +44,8 @@ describe("Live analysis admission", () => {
   it("does not charge concurrent rejections, and an old release cannot unlock newer work", () => {
     const acquire = createLiveAnalysisAdmission();
     const firstRelease = acquire("user-a");
-    for (let attempt = 0; attempt < 10; attempt++) expect(acquire("user-a")).toBeNull();
+    for (let attempt = 0; attempt < 10; attempt++)
+      expect(acquire("user-a")).toBeNull();
     expect(acquire("user-b")).toBeTypeOf("function");
     firstRelease?.();
     const secondRelease = acquire("user-a");
@@ -80,7 +89,8 @@ describe("Live analysis admission", () => {
   it("keeps all in-flight users at capacity even after their buckets refill", () => {
     const acquire = createLiveAnalysisAdmission();
     const firstRelease = acquire("busy-0");
-    for (let user = 1; user < 5_000; user++) expect(acquire(`busy-${user}`)).toBeTypeOf("function");
+    for (let user = 1; user < 5_000; user++)
+      expect(acquire(`busy-${user}`)).toBeTypeOf("function");
     vi.advanceTimersByTime(60_000);
     expect(acquire("new-user")).toBeNull();
     expect(acquire("busy-0")).toBeNull();
@@ -92,14 +102,19 @@ describe("Live analysis admission", () => {
   it("preserves exhausted UID quota despite public IP bucket churn", () => {
     const acquire = createLiveAnalysisAdmission();
     for (let attempt = 0; attempt < 5; attempt++) acquire("user-a")?.();
-    for (let ip = 0; ip < 10_000; ip++) consumeRateLimit(`analyze:ip-${ip}`, ANALYZE_RATE_LIMIT);
+    for (let ip = 0; ip < 10_000; ip++)
+      consumeRateLimit(`analyze:ip-${ip}`, ANALYZE_RATE_LIMIT);
     expect(acquire("user-a")).toBeNull();
     expect(acquire("user-b")).toBeTypeOf("function");
   });
 
   it("keeps photo preparation quota separate from public IP bucket eviction", () => {
     const acquire = createUserWorkAdmission(PHOTO_PREPARATION_RATE_LIMIT);
-    for (let attempt = 0; attempt < PHOTO_PREPARATION_RATE_LIMIT.limit; attempt++)
+    for (
+      let attempt = 0;
+      attempt < PHOTO_PREPARATION_RATE_LIMIT.limit;
+      attempt++
+    )
       acquire("photo-user")?.();
     for (let ip = 0; ip < 10_000; ip++)
       consumeRateLimit(`analyze:ip-${ip}`, ANALYZE_RATE_LIMIT);

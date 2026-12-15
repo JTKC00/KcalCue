@@ -31,7 +31,7 @@ export async function reserveHourlyUsdaCall(
   db: Firestore,
   uid: string,
   now = Date.now(),
-  limits: HourlyUsdaQuotaLimits = HOURLY_USDA_QUOTA,
+  limits: HourlyUsdaQuotaLimits = HOURLY_USDA_QUOTA
 ): Promise<HourlyUsdaAdmission> {
   if (
     typeof uid !== "string" ||

@@ -1,4 +1,7 @@
-import type { AnalysisProvenanceMetadata, AnalysisProvenance } from "@/lib/domain/analysis-provenance";
+import type {
+  AnalysisProvenanceMetadata,
+  AnalysisProvenance,
+} from "@/lib/domain/analysis-provenance";
 
 export const provenanceMetadata: AnalysisProvenanceMetadata = {
   provider: "openai",
@@ -8,4 +11,7 @@ export const provenanceMetadata: AnalysisProvenanceMetadata = {
   analysisVersion: "food-vision-v1",
   analyzedAt: "2026-09-26T10:00:00.000Z",
 };
-export const provenance: AnalysisProvenance = { ...provenanceMetadata, source: "client-reported" };
+export const provenance: AnalysisProvenance = {
+  ...provenanceMetadata,
+  source: "client-reported",
+};

@@ -21,28 +21,46 @@ let uploadingCount = 0;
 
 export async function POST(
   request: Request,
-  context: { params: Promise<{ id: string; uploadId: string }> },
+  context: { params: Promise<{ id: string; uploadId: string }> }
 ) {
   try {
     const { db, storage, user } = await authenticated(request);
     const policy = readPhotoUploadPolicy();
-    if (!policy.uploadsEnabled) throw new HttpError(503, "photo_uploads_disabled");
+    if (!policy.uploadsEnabled)
+      throw new HttpError(503, "photo_uploads_disabled");
     const { id, uploadId } = await context.params;
-    if (!z.uuid().safeParse(id).success || !z.uuid().safeParse(uploadId).success)
+    if (
+      !z.uuid().safeParse(id).success ||
+      !z.uuid().safeParse(uploadId).success
+    )
       throw new HttpError(400, "invalid_request");
     const credential = storage.app.options.credential;
     if (!credential) throw new HttpError(503, "photo_storage_unavailable");
 
     if (uploadingCount >= MAX_CONCURRENT_PHOTO_UPLOADS) {
-      return Response.json({ error: { code: "rate_limited" } }, {
-        status: 429, headers: { "Retry-After": "10", "Cache-Control": "private, no-store" },
-      });
+      return Response.json(
+        { error: { code: "rate_limited" } },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": "10",
+            "Cache-Control": "private, no-store",
+          },
+        }
+      );
     }
     const release = acquirePhotoUpload(user.id);
     if (!release) {
-      return Response.json({ error: { code: "rate_limited" } }, {
-        status: 429, headers: { "Retry-After": "10", "Cache-Control": "private, no-store" },
-      });
+      return Response.json(
+        { error: { code: "rate_limited" } },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": "10",
+            "Cache-Control": "private, no-store",
+          },
+        }
+      );
     }
 
     uploadingCount++;
@@ -50,7 +68,9 @@ export async function POST(
       let data: FormData;
       try {
         const body = await readBoundedRequestBody(request, 11 * 1024 * 1024);
-        data = await new Response(body, { headers: request.headers }).formData();
+        data = await new Response(body, {
+          headers: request.headers,
+        }).formData();
       } catch (error) {
         throw error instanceof RequestBodyTooLargeError
           ? new HttpError(413, "file_too_large")
@@ -78,7 +98,7 @@ export async function POST(
         },
         stored,
         policy,
-        request.signal,
+        request.signal
       );
 
       return Response.json(
@@ -93,7 +113,7 @@ export async function POST(
             "Cache-Control": "private, no-store",
             "X-Content-Type-Options": "nosniff",
           },
-        },
+        }
       );
     } finally {
       uploadingCount--;

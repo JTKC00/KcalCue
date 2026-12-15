@@ -48,19 +48,19 @@ The app already provides Today/history/editing, range estimates, per-account Ind
 
 Runtime: Node **24.15.0**, matching the declared engine range. Dependencies installed from the tracked lockfile in the isolated worktree.
 
-| Gate | Result | Scope |
-|---|---|---|
-| Lint / typecheck / diff whitespace | PASS | Full repository |
-| Unit/integration | 225/225 PASS, 26 files | Includes 7 new component races and 3 outbox regressions |
-| Deterministic nutrition evaluation | 47/47 cases PASS | Included in unit suite; standalone command also run |
-| Firestore emulator | 8/8 PASS | Java 21, demo-kcalcue, isolated port 8198; actual transactions, conflict/retry/tombstone and account/rules checks |
-| Production build | PASS | Next.js production build in E2E harness; synthetic public Firebase config |
-| Browser E2E | 6/6 PASS | Chromium 375×812; synthetic Auth/cloud; real public photo preview with mocked analysis, correction, save, reload, history, Today total equality, edit and delete |
-| Independent bot | PASS for repaired local scope | Separate agent authored seven behavior tests: baseline 7/7 FAIL, fixed 7/7 PASS; reviewed product diff and separately reran final E2E (6/6 PASS, 14.2 seconds) |
-| Production read-only | PASS for limited probes | `/api/status` 200; anonymous `/api/meals?since=empty` 401; Cloud Run revision below |
-| Production authenticated real-image flow | PARTIAL overall | Five real-photo cases, actual six-record GET, edit, all scoped deletes and empty reload were later verified; vision quality and full failure matrix remain open |
-| Production mobile layout | Limited observation | QA mobile 375×812 Today/History screenshots after cleanup; physical-device use and full interaction matrix not verified |
-| Physical phone / installed PWA | NOT RUN | Desktop viewport/emulator cannot establish physical-device acceptance |
+| Gate                                     | Result                        | Scope                                                                                                                                                            |
+| ---------------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lint / typecheck / diff whitespace       | PASS                          | Full repository                                                                                                                                                  |
+| Unit/integration                         | 225/225 PASS, 26 files        | Includes 7 new component races and 3 outbox regressions                                                                                                          |
+| Deterministic nutrition evaluation       | 47/47 cases PASS              | Included in unit suite; standalone command also run                                                                                                              |
+| Firestore emulator                       | 8/8 PASS                      | Java 21, demo-kcalcue, isolated port 8198; actual transactions, conflict/retry/tombstone and account/rules checks                                                |
+| Production build                         | PASS                          | Next.js production build in E2E harness; synthetic public Firebase config                                                                                        |
+| Browser E2E                              | 6/6 PASS                      | Chromium 375×812; synthetic Auth/cloud; real public photo preview with mocked analysis, correction, save, reload, history, Today total equality, edit and delete |
+| Independent bot                          | PASS for repaired local scope | Separate agent authored seven behavior tests: baseline 7/7 FAIL, fixed 7/7 PASS; reviewed product diff and separately reran final E2E (6/6 PASS, 14.2 seconds)   |
+| Production read-only                     | PASS for limited probes       | `/api/status` 200; anonymous `/api/meals?since=empty` 401; Cloud Run revision below                                                                              |
+| Production authenticated real-image flow | PARTIAL overall               | Five real-photo cases, actual six-record GET, edit, all scoped deletes and empty reload were later verified; vision quality and full failure matrix remain open  |
+| Production mobile layout                 | Limited observation           | QA mobile 375×812 Today/History screenshots after cleanup; physical-device use and full interaction matrix not verified                                          |
+| Physical phone / installed PWA           | NOT RUN                       | Desktop viewport/emulator cannot establish physical-device acceptance                                                                                            |
 
 Production readback: project `gen-lang-client-0116641325`, Cloud Run `kcalcue` in `asia-east1`, ready revision `kcalcue-00005-blk` at 100% traffic, max instances 1, concurrency 4, request timeout 120 seconds. These values were read without exposing environment variables or credentials. The deployed source artifact was not equated to clean Git main; pre-existing local deployment work remains uncommitted and untouched.
 

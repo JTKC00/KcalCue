@@ -28,7 +28,9 @@ export function createPublicBodyAdmission(settings: Config = config) {
   const buckets = new Map<PublicBodyRoute, Bucket>();
   let inFlight = 0;
 
-  return function acquire(route: PublicBodyRoute):
+  return function acquire(
+    route: PublicBodyRoute
+  ):
     | { release: () => void; retryAfterSeconds?: never }
     | { release?: never; retryAfterSeconds: number } {
     if (inFlight >= settings.maxConcurrent) return { retryAfterSeconds: 5 };
@@ -36,12 +38,19 @@ export function createPublicBodyAdmission(settings: Config = config) {
     const now = Date.now();
     const { limit, windowMs } = settings.routes[route];
     const previous = buckets.get(route);
-    const tokens = Math.min(limit,
+    const tokens = Math.min(
+      limit,
       (previous?.tokens ?? limit) +
-      Math.max(0, now - (previous?.updatedAt ?? now)) * limit / windowMs);
+        (Math.max(0, now - (previous?.updatedAt ?? now)) * limit) / windowMs
+    );
     if (tokens < 1) {
       buckets.set(route, { tokens, updatedAt: now });
-      return { retryAfterSeconds: Math.max(1, Math.ceil((1 - tokens) * windowMs / limit / 1000)) };
+      return {
+        retryAfterSeconds: Math.max(
+          1,
+          Math.ceil(((1 - tokens) * windowMs) / limit / 1000)
+        ),
+      };
     }
 
     buckets.set(route, { tokens: tokens - 1, updatedAt: now });

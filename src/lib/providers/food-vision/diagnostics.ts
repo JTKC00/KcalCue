@@ -37,7 +37,11 @@ const REDACTED = "[redacted]";
 
 export function sanitizeDiagnosticMessage(message: string): string {
   let sanitized = message;
-  for (const name of ["OPENAI_API_KEY", "GEMINI_API_KEY", "NUTRITION_API_KEY"]) {
+  for (const name of [
+    "OPENAI_API_KEY",
+    "GEMINI_API_KEY",
+    "NUTRITION_API_KEY",
+  ]) {
     const secret = process.env[name];
     if (typeof secret === "string" && secret.length >= 8) {
       sanitized = sanitized.split(secret).join(REDACTED);
@@ -124,7 +128,9 @@ export function extractOpenAIErrorDetails(error: unknown): {
   };
 }
 
-export function logFoodVisionDiagnostic(diagnostic: FoodVisionDiagnostic): void {
+export function logFoodVisionDiagnostic(
+  diagnostic: FoodVisionDiagnostic
+): void {
   const safeFields: Record<string, string | number | null> = {
     stage: diagnostic.stage,
     errorClass: diagnostic.errorClass,
@@ -148,13 +154,17 @@ function safeUsageModel(value: unknown): string | null {
   if (typeof value !== "string") return null;
   // Log only known public families, not arbitrary provider/config strings or
   // fine-tuned model IDs that may contain private account identifiers.
-  const match = /^(gpt-(?:5\.6-(?:luna|terra|sol)|6-(?:luna|sol|astra))|gemini-3\.8-flash)(?:-\d{4}-\d{2}-\d{2})?$/.exec(value);
+  const match =
+    /^(gpt-(?:5\.6-(?:luna|terra|sol)|6-(?:luna|sol|astra))|gemini-3\.8-flash)(?:-\d{4}-\d{2}-\d{2})?$/.exec(
+      value
+    );
   return match?.[1] ?? null;
 }
 
 function safeTokenCount(value: unknown): number | null {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
-    ? value : null;
+    ? value
+    : null;
 }
 
 /** Provider billing observability only; never log an image, food or user identifier. */
@@ -166,11 +176,14 @@ export function logFoodVisionUsage(event: FoodVisionUsage): void {
       reportedModel: safeUsageModel(event.reportedModel),
       analysisVersion: event.analysisVersion,
       inputTokens: safeTokenCount(event.usage.input_tokens),
-      cachedInputTokens: safeTokenCount(event.usage.input_tokens_details?.cached_tokens),
+      cachedInputTokens: safeTokenCount(
+        event.usage.input_tokens_details?.cached_tokens
+      ),
       outputTokens: safeTokenCount(event.usage.output_tokens),
       totalTokens: safeTokenCount(event.usage.total_tokens),
       foodVisionMs: Number.isFinite(event.foodVisionMs)
-        ? Math.max(0, Math.round(event.foodVisionMs)) : null,
+        ? Math.max(0, Math.round(event.foodVisionMs))
+        : null,
     });
   } catch {
     // Telemetry must never turn a paid, successful analysis into a retry.

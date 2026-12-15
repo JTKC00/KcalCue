@@ -35,8 +35,15 @@ export async function POST(request: Request) {
     }
     const parsed = bodySchema.safeParse(json);
     if (!parsed.success) throw new HttpError(400, "invalid_request");
-    const registryState = await readPhotoRegistryStatus(db, user.id, parsed.data);
-    return Response.json({ registryState }, { headers: { "Cache-Control": "private, no-store" } });
+    const registryState = await readPhotoRegistryStatus(
+      db,
+      user.id,
+      parsed.data
+    );
+    return Response.json(
+      { registryState },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
   } catch (error) {
     return apiError(error);
   }

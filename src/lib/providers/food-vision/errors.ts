@@ -20,7 +20,7 @@ export class FoodVisionError extends Error {
   constructor(
     public readonly code: FoodVisionErrorCode,
     message: string,
-    options?: FoodVisionErrorOptions,
+    options?: FoodVisionErrorOptions
   ) {
     super(message, options);
     this.name = "FoodVisionError";

@@ -1,6 +1,7 @@
 import type { FoodCategory } from "./types";
 
-export type DishAliasScript = "traditional" | "simplified" | "english" | "variant";
+export type DishAliasScript =
+  "traditional" | "simplified" | "english" | "variant";
 
 export interface DishAlias {
   text: string;
@@ -35,7 +36,10 @@ interface DishInput {
   variant?: string[];
 }
 
-function aliasList(texts: string[] | undefined, script: DishAliasScript): DishAlias[] {
+function aliasList(
+  texts: string[] | undefined,
+  script: DishAliasScript
+): DishAlias[] {
   return (texts ?? []).map((text) => ({ text, script }));
 }
 
@@ -139,14 +143,44 @@ export const DISH_IDENTITIES: readonly DishIdentity[] = [
     familyId: "rice-plate",
     traditional: ["雞扒飯", "炸雞飯"],
     simplified: ["鸡扒饭", "炸鸡饭"],
-    english: ["chicken steak rice", "chicken cutlet rice", "chicken chop rice", "fried chicken rice"],
+    english: [
+      "chicken steak rice",
+      "chicken cutlet rice",
+      "chicken chop rice",
+      "fried chicken rice",
+    ],
   }),
   dish({
     id: "chicken-rice",
     familyId: "rice-plate",
-    traditional: ["雞肉飯", "雞飯", "雞腿飯", "雞髀飯", "烤雞飯", "燒雞飯", "雞胸飯", "手撕雞飯"],
-    simplified: ["鸡肉饭", "鸡饭", "鸡腿饭", "鸡髀饭", "烤鸡饭", "烧鸡饭", "鸡胸饭", "手撕鸡饭"],
-    variant: ["雞脾飯", "鸡脾饭", "雞肉白飯", "鸡肉白饭", "雞肉配白飯", "雞肉配飯"],
+    traditional: [
+      "雞肉飯",
+      "雞飯",
+      "雞腿飯",
+      "雞髀飯",
+      "烤雞飯",
+      "燒雞飯",
+      "雞胸飯",
+      "手撕雞飯",
+    ],
+    simplified: [
+      "鸡肉饭",
+      "鸡饭",
+      "鸡腿饭",
+      "鸡髀饭",
+      "烤鸡饭",
+      "烧鸡饭",
+      "鸡胸饭",
+      "手撕鸡饭",
+    ],
+    variant: [
+      "雞脾飯",
+      "鸡脾饭",
+      "雞肉白飯",
+      "鸡肉白饭",
+      "雞肉配白飯",
+      "雞肉配飯",
+    ],
     english: [
       "chicken rice",
       "chicken and rice",
@@ -317,7 +351,13 @@ export const DISH_IDENTITIES: readonly DishIdentity[] = [
     familyId: "cha-chaan-teng-noodles",
     traditional: ["河粉", "湯河", "湯河粉"],
     simplified: ["河粉", "汤河", "汤河粉"],
-    english: ["ho fun", "hor fun", "ho fun soup", "hor fun soup", "flat rice noodle soup"],
+    english: [
+      "ho fun",
+      "hor fun",
+      "ho fun soup",
+      "hor fun soup",
+      "flat rice noodle soup",
+    ],
   }),
   dish({
     id: "shrimp-wonton-noodle-soup",
@@ -479,7 +519,13 @@ export const DISH_IDENTITIES: readonly DishIdentity[] = [
     resolverCanonicalName: "sandwich",
     traditional: ["三文治", "火腿三文治", "雞蛋三文治", "吞拿魚三文治"],
     variant: ["三明治", "蛋治", "腿蛋治"],
-    english: ["sandwich", "sandwiches", "ham sandwich", "egg sandwich", "tuna sandwich"],
+    english: [
+      "sandwich",
+      "sandwiches",
+      "ham sandwich",
+      "egg sandwich",
+      "tuna sandwich",
+    ],
   }),
   dish({
     id: "bolognese",
@@ -511,7 +557,13 @@ export const DISH_IDENTITIES: readonly DishIdentity[] = [
     nutritionCanonicalName: "siu-mei-rice",
     traditional: ["叉燒飯", "叉燒白飯", "燒味飯", "燒鴨飯"],
     simplified: ["叉烧饭", "叉烧白饭", "烧味饭", "烧鸭饭"],
-    english: ["char siu rice", "cha siu rice", "char siu with rice", "siu mei rice", "roast duck rice"],
+    english: [
+      "char siu rice",
+      "cha siu rice",
+      "char siu with rice",
+      "siu mei rice",
+      "roast duck rice",
+    ],
   }),
   dish({
     id: "wonton-noodle-soup",
@@ -526,7 +578,12 @@ export const DISH_IDENTITIES: readonly DishIdentity[] = [
     nutritionCanonicalName: "noodle-soup",
     traditional: ["湯麵", "清湯麵"],
     simplified: ["汤面", "清汤面"],
-    english: ["noodle soup", "soup noodles", "noodles in soup", "noodles in broth"],
+    english: [
+      "noodle soup",
+      "soup noodles",
+      "noodles in soup",
+      "noodles in broth",
+    ],
   }),
   dish({
     id: "udon-noodle-soup",

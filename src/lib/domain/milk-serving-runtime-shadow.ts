@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { foodAnalysisSchema, type FoodAnalysis } from "@/lib/domain/food-analysis";
+import {
+  foodAnalysisSchema,
+  type FoodAnalysis,
+} from "@/lib/domain/food-analysis";
 import {
   MAX_OBSERVED_ROWS,
   SERVING_CONTRACT_VERSION,
@@ -38,7 +41,8 @@ import {
  */
 
 export const QA_SERVING_SHADOW_ENV = "KCALCUE_QA_SERVING_SHADOW" as const;
-export const QA_SHADOW_ALLOWED_EMAILS_ENV = "KCALCUE_QA_SHADOW_ALLOWED_EMAILS" as const;
+export const QA_SHADOW_ALLOWED_EMAILS_ENV =
+  "KCALCUE_QA_SHADOW_ALLOWED_EMAILS" as const;
 export const TRIAL_ALLOWED_EMAILS_ENV = "KCALCUE_ALLOWED_EMAILS" as const;
 export const MAX_QA_SHADOW_ALLOWED_EMAILS = 10;
 export const RUNTIME_SHADOW_SCENE_ID = "runtime-shadow-scene" as const;
@@ -54,8 +58,7 @@ export interface RuntimeShadowEligibilityContext {
 }
 
 export type RuntimeShadowEligibilityResult =
-  | { eligible: true }
-  | { eligible: false; reason: "disabled" | "ineligible" };
+  { eligible: true } | { eligible: false; reason: "disabled" | "ineligible" };
 
 export interface RuntimeShadowAdapterInput extends RuntimeShadowEligibilityContext {
   /**
@@ -75,17 +78,17 @@ export interface RuntimeShadowAdapterInput extends RuntimeShadowEligibilityConte
 
 export type RuntimeShadowExecutionResult =
   | {
-    executed: false;
-    skippedReason: "disabled" | "ineligible";
-    diagnostic: null;
-    durationMs: 0;
-  }
+      executed: false;
+      skippedReason: "disabled" | "ineligible";
+      diagnostic: null;
+      durationMs: 0;
+    }
   | {
-    executed: true;
-    skippedReason: null;
-    diagnostic: PublicShadowComparisonDiagnostic;
-    durationMs: number;
-  };
+      executed: true;
+      skippedReason: null;
+      diagnostic: PublicShadowComparisonDiagnostic;
+      durationMs: number;
+    };
 
 export interface RuntimeShadowMemoryCounters {
   eligible: number;
@@ -126,7 +129,9 @@ export function resetRuntimeShadowMemoryCounters(): void {
  * Any other value (`undefined`, `""`, `"0"`, `"true"`, `"yes"`, `"qa_shadow"`, whitespace)
  * leaves runtime shadow disabled.
  */
-export function qaServingShadowEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+export function qaServingShadowEnabled(
+  env: NodeJS.ProcessEnv = process.env
+): boolean {
   return env[QA_SERVING_SHADOW_ENV] === "1";
 }
 
@@ -134,25 +139,36 @@ function parseValidatedEmailAllowlist(raw: unknown): string[] | null {
   if (typeof raw !== "string" || raw.trim().length === 0) {
     return null;
   }
-  const parts = raw.split(",").map(entry => entry.trim());
+  const parts = raw.split(",").map((entry) => entry.trim());
   if (
     parts.length === 0 ||
     parts.length > MAX_QA_SHADOW_ALLOWED_EMAILS ||
-    parts.some(part => part.length === 0 || !emailEntrySchema.safeParse(part).success)
+    parts.some(
+      (part) => part.length === 0 || !emailEntrySchema.safeParse(part).success
+    )
   ) {
     return null;
   }
-  return Array.from(new Set(parts.map(part => part.toLowerCase()))).sort();
+  return Array.from(new Set(parts.map((part) => part.toLowerCase()))).sort();
 }
 
-export function parseAllowedQaEmails(env: NodeJS.ProcessEnv = process.env): string[] | null {
-  const qaEmails = parseValidatedEmailAllowlist(env[QA_SHADOW_ALLOWED_EMAILS_ENV]);
+export function parseAllowedQaEmails(
+  env: NodeJS.ProcessEnv = process.env
+): string[] | null {
+  const qaEmails = parseValidatedEmailAllowlist(
+    env[QA_SHADOW_ALLOWED_EMAILS_ENV]
+  );
   if (qaEmails === null || qaEmails.length === 0) {
     return null;
   }
   if (env[TRIAL_ALLOWED_EMAILS_ENV] !== undefined) {
-    const trialEmails = parseValidatedEmailAllowlist(env[TRIAL_ALLOWED_EMAILS_ENV]);
-    if (trialEmails === null || !qaEmails.every(email => trialEmails.includes(email))) {
+    const trialEmails = parseValidatedEmailAllowlist(
+      env[TRIAL_ALLOWED_EMAILS_ENV]
+    );
+    if (
+      trialEmails === null ||
+      !qaEmails.every((email) => trialEmails.includes(email))
+    ) {
       return null;
     }
   }
@@ -169,12 +185,18 @@ export function parseAllowedQaEmails(env: NodeJS.ProcessEnv = process.env): stri
  */
 export function isQaShadowPrincipalEligible(
   context: { userId?: unknown; userEmail?: unknown },
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv = process.env
 ): boolean {
-  if (typeof context.userId !== "string" || context.userId.trim().length === 0) {
+  if (
+    typeof context.userId !== "string" ||
+    context.userId.trim().length === 0
+  ) {
     return false;
   }
-  if (typeof context.userEmail !== "string" || context.userEmail.trim().length === 0) {
+  if (
+    typeof context.userEmail !== "string" ||
+    context.userEmail.trim().length === 0
+  ) {
     return false;
   }
   const trimmedEmail = context.userEmail.trim();
@@ -190,7 +212,7 @@ export function isQaShadowPrincipalEligible(
 
 export function evaluateRuntimeShadowEligibility(
   context: RuntimeShadowEligibilityContext,
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv = process.env
 ): RuntimeShadowEligibilityResult {
   if (!qaServingShadowEnabled(env)) {
     return { eligible: false, reason: "disabled" };
@@ -224,10 +246,12 @@ function deepFreeze<T>(value: T): T {
 function createDetachedFrozenAnalysis(analysis: FoodAnalysis): FoodAnalysis {
   const cloned: FoodAnalysis = {
     analysisStatus: analysis.analysisStatus,
-    foods: analysis.foods.map(food => ({
+    foods: analysis.foods.map((food) => ({
       ...food,
       uncertaintyReasons: [...food.uncertaintyReasons],
-      ...(food.visibleIngredients ? { visibleIngredients: [...food.visibleIngredients] } : {}),
+      ...(food.visibleIngredients
+        ? { visibleIngredients: [...food.visibleIngredients] }
+        : {}),
     })),
     uncertaintyReasons: [...analysis.uncertaintyReasons],
     visibleEvidence: [...analysis.visibleEvidence],
@@ -238,7 +262,11 @@ function createDetachedFrozenAnalysis(analysis: FoodAnalysis): FoodAnalysis {
 }
 
 function hasPostDeduplicationMarkers(rawAnalysis: unknown): boolean {
-  if (!rawAnalysis || typeof rawAnalysis !== "object" || Array.isArray(rawAnalysis)) {
+  if (
+    !rawAnalysis ||
+    typeof rawAnalysis !== "object" ||
+    Array.isArray(rawAnalysis)
+  ) {
     return false;
   }
   const foods = (rawAnalysis as { foods?: unknown }).foods;
@@ -246,18 +274,18 @@ function hasPostDeduplicationMarkers(rawAnalysis: unknown): boolean {
     return false;
   }
   return foods.some(
-    food =>
+    (food) =>
       food !== null &&
       typeof food === "object" &&
       !Array.isArray(food) &&
       ((food as Record<string, unknown>).duplicateMilkNotice !== undefined ||
-        (food as Record<string, unknown>).suspectedDuplicateMilk !== undefined),
+        (food as Record<string, unknown>).suspectedDuplicateMilk !== undefined)
   );
 }
 
 function buildFallbackFailureDiagnostic(
   outcomeReason: "invalid_contract" | "execution_failure",
-  failureStage: ShadowFailureStage,
+  failureStage: ShadowFailureStage
 ): PublicShadowComparisonDiagnostic {
   return publicShadowComparisonDiagnosticSchema.parse({
     diagnosticVersion: PUBLIC_SHADOW_DIAGNOSTIC_VERSION,
@@ -275,7 +303,9 @@ function buildFallbackFailureDiagnostic(
   });
 }
 
-function recordDiagnosticCounters(diagnostic: PublicShadowComparisonDiagnostic): void {
+function recordDiagnosticCounters(
+  diagnostic: PublicShadowComparisonDiagnostic
+): void {
   if (
     diagnostic.outcomeKind === "investigation_required" &&
     (diagnostic.outcomeReason === "invalid_contract" ||
@@ -311,14 +341,14 @@ function recordDiagnosticCounters(diagnostic: PublicShadowComparisonDiagnostic):
  * Never logs raw food text, notes, evidence claims, user IDs, emails, tokens, or photos.
  */
 export function logMilkServingShadowDiagnostic(
-  diagnostic: PublicShadowComparisonDiagnostic,
+  diagnostic: PublicShadowComparisonDiagnostic
 ): void {
   const validated = publicShadowComparisonDiagnosticSchema.parse(diagnostic);
   console.error(RUNTIME_SHADOW_LOG_TAG, validated);
 }
 
 export function runMilkServingRuntimeShadow(
-  input: RuntimeShadowAdapterInput,
+  input: RuntimeShadowAdapterInput
 ): RuntimeShadowExecutionResult {
   const env = input?.env ?? process.env;
   const eligibility = evaluateRuntimeShadowEligibility(
@@ -327,7 +357,7 @@ export function runMilkServingRuntimeShadow(
       userId: input?.userId,
       userEmail: input?.userEmail,
     },
-    env,
+    env
   );
 
   if (!eligibility.eligible) {
@@ -347,23 +377,37 @@ export function runMilkServingRuntimeShadow(
 
   try {
     const rawAnalysis = input.rawAnalysis;
-    if (!rawAnalysis || typeof rawAnalysis !== "object" || Array.isArray(rawAnalysis)) {
+    if (
+      !rawAnalysis ||
+      typeof rawAnalysis !== "object" ||
+      Array.isArray(rawAnalysis)
+    ) {
       diagnostic = buildFallbackFailureDiagnostic("invalid_contract", "input");
     } else {
-      const encodedBytes = Buffer.byteLength(JSON.stringify(rawAnalysis), "utf8");
+      const encodedBytes = Buffer.byteLength(
+        JSON.stringify(rawAnalysis),
+        "utf8"
+      );
       const rawFoods = (rawAnalysis as { foods?: unknown }).foods;
-      const exceedsFoodCap = Array.isArray(rawFoods) && rawFoods.length > MAX_OBSERVED_ROWS;
+      const exceedsFoodCap =
+        Array.isArray(rawFoods) && rawFoods.length > MAX_OBSERVED_ROWS;
 
       if (
         encodedBytes > MAX_RUNTIME_SHADOW_ENCODED_BYTES ||
         exceedsFoodCap ||
         hasPostDeduplicationMarkers(rawAnalysis)
       ) {
-        diagnostic = buildFallbackFailureDiagnostic("invalid_contract", "input");
+        diagnostic = buildFallbackFailureDiagnostic(
+          "invalid_contract",
+          "input"
+        );
       } else {
         const parsed = foodAnalysisSchema.safeParse(rawAnalysis);
         if (!parsed.success || parsed.data.foods.length > MAX_OBSERVED_ROWS) {
-          diagnostic = buildFallbackFailureDiagnostic("invalid_contract", "input");
+          diagnostic = buildFallbackFailureDiagnostic(
+            "invalid_contract",
+            "input"
+          );
         } else {
           const detachedAnalysis = createDetachedFrozenAnalysis(parsed.data);
           const compare = input.comparator ?? compareMilkServingShadow;
@@ -380,7 +424,7 @@ export function runMilkServingRuntimeShadow(
       error instanceof ServingContractError || error instanceof z.ZodError;
     diagnostic = buildFallbackFailureDiagnostic(
       isContractError ? "invalid_contract" : "execution_failure",
-      "engine",
+      "engine"
     );
   }
 

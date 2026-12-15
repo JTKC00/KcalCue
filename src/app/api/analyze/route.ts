@@ -16,9 +16,7 @@ import {
 } from "@/lib/providers/food-vision/diagnostics";
 import { FoodVisionError } from "@/lib/providers/food-vision/errors";
 import { createFoodVisionProvider } from "@/lib/providers/food-vision/factory";
-import {
-  detectSupportedImageMimeType,
-} from "@/lib/providers/food-vision/types";
+import { detectSupportedImageMimeType } from "@/lib/providers/food-vision/types";
 import { getOpenAIServerConfig } from "@/lib/server/env";
 import {
   ANALYZE_RATE_LIMIT,
@@ -79,11 +77,16 @@ export async function POST(request: Request) {
   let visionStartedAt: number | null = null;
   let visionMode: string | undefined;
   let analysisProvenance: AnalysisProvenanceMetadata | null = null;
-  const onMetadata = (metadata: AnalysisProvenanceMetadata) => { analysisProvenance = metadata; };
+  const onMetadata = (metadata: AnalysisProvenanceMetadata) => {
+    analysisProvenance = metadata;
+  };
 
   try {
     const ip = clientIpFromHeaders(request.headers);
-    if (ip !== "unknown" && !consumeRateLimit(`analyze:ip:${ip}`, ANALYZE_RATE_LIMIT).allowed) {
+    if (
+      ip !== "unknown" &&
+      !consumeRateLimit(`analyze:ip:${ip}`, ANALYZE_RATE_LIMIT).allowed
+    ) {
       return rateLimitedResponse();
     }
 
@@ -95,16 +98,21 @@ export async function POST(request: Request) {
     let formData: FormData;
     try {
       const bytes = await readBoundedRequestBody(request, MAX_MULTIPART_BYTES);
-      formData = await new Response(bytes, { headers: request.headers }).formData();
+      formData = await new Response(bytes, {
+        headers: request.headers,
+      }).formData();
     } catch (error) {
-      if (ip === "unknown" && !consumeRateLimit("analyze:anonymous", ANALYZE_RATE_LIMIT).allowed) {
+      if (
+        ip === "unknown" &&
+        !consumeRateLimit("analyze:anonymous", ANALYZE_RATE_LIMIT).allowed
+      ) {
         return rateLimitedResponse();
       }
       return error instanceof RequestBodyTooLargeError
         ? errorResponse("file_too_large", 413)
         : error instanceof RequestBodyTimeoutError
           ? errorResponse("network_timeout", 408)
-        : errorResponse("invalid_file", 400);
+          : errorResponse("invalid_file", 400);
     } finally {
       bodyAdmission.release();
     }
@@ -130,14 +138,20 @@ export async function POST(request: Request) {
         }
       }
       visionStartedAt = performance.now();
-      const analysis = preparePhotoMilkAnalysis(await provider.analyzeImage(
-        {
-          data: "",
-          mimeType: "image/jpeg",
-        },
-        { signal: request.signal, onMetadata },
-      ));
-      return NextResponse.json({ analysis, analysisProvenance, mode: provider.mode });
+      const analysis = preparePhotoMilkAnalysis(
+        await provider.analyzeImage(
+          {
+            data: "",
+            mimeType: "image/jpeg",
+          },
+          { signal: request.signal, onMetadata }
+        )
+      );
+      return NextResponse.json({
+        analysis,
+        analysisProvenance,
+        mode: provider.mode,
+      });
     }
 
     let userId: string;
@@ -146,10 +160,16 @@ export async function POST(request: Request) {
     try {
       const { user, db } = await authenticated(request);
       userId = user.id;
-      userEmail = "email" in user && typeof user.email === "string" ? user.email : undefined;
+      userEmail =
+        "email" in user && typeof user.email === "string"
+          ? user.email
+          : undefined;
       userDb = db;
     } catch (error) {
-      if (ip === "unknown" && !consumeRateLimit("analyze:anonymous", ANALYZE_RATE_LIMIT).allowed) {
+      if (
+        ip === "unknown" &&
+        !consumeRateLimit("analyze:anonymous", ANALYZE_RATE_LIMIT).allowed
+      ) {
         return rateLimitedResponse();
       }
       return apiError(error);
@@ -189,18 +209,29 @@ export async function POST(request: Request) {
       });
     }
     const attemptId = formData.get("attemptId");
-    if (attemptId !== null &&
+    if (
+      attemptId !== null &&
       (typeof attemptId !== "string" ||
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(attemptId))) {
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+          attemptId
+        ))
+    ) {
       if (!allowPreAdmissionReject(ip, userId)) return rateLimitedResponse();
       return errorResponse("invalid_request", 400);
     }
-    const attempt = attemptId === null ? undefined : {
-      id: attemptId.toLowerCase(),
-      // Salt the fingerprint by verified account so it cannot correlate photos
-      // across users; neither the photo nor AI output enters quota storage.
-      imageDigest: createHash("sha256").update(userId).update("\0").update(bytes).digest("hex"),
-    };
+    const attempt =
+      attemptId === null
+        ? undefined
+        : {
+            id: attemptId.toLowerCase(),
+            // Salt the fingerprint by verified account so it cannot correlate photos
+            // across users; neither the photo nor AI output enters quota storage.
+            imageDigest: createHash("sha256")
+              .update(userId)
+              .update("\0")
+              .update(bytes)
+              .digest("hex"),
+          };
     const release = acquireLiveAnalysis(userId);
     if (!release) {
       return rateLimitedResponse();
@@ -209,7 +240,13 @@ export async function POST(request: Request) {
     try {
       let admission;
       try {
-        admission = await reserveDailyLiveAnalysis(userDb, userId, undefined, undefined, attempt);
+        admission = await reserveDailyLiveAnalysis(
+          userDb,
+          userId,
+          undefined,
+          undefined,
+          attempt
+        );
       } catch (error) {
         // If quota storage is unavailable, do not invoke a paid provider.
         console.error("[kcalcue:analysis-quota]", {
@@ -218,8 +255,12 @@ export async function POST(request: Request) {
         return errorResponse("service_unavailable", 503);
       }
       if (admission.duplicate)
-        return errorResponse(admission.duplicate === "same" ? "analysis_outcome_unknown" : "invalid_request",
-          admission.duplicate === "same" ? 409 : 400);
+        return errorResponse(
+          admission.duplicate === "same"
+            ? "analysis_outcome_unknown"
+            : "invalid_request",
+          admission.duplicate === "same" ? 409 : 400
+        );
       if (!admission.allowed) {
         const limited = rateLimitedJsonResponse(admission.retryAfterSeconds);
         return NextResponse.json(limited.body, {
@@ -233,7 +274,7 @@ export async function POST(request: Request) {
           data: bytes.toString("base64"),
           mimeType: detectedMimeType,
         },
-        { signal: request.signal, onMetadata },
+        { signal: request.signal, onMetadata }
       );
       const analysis = preparePhotoMilkAnalysis(rawAnalysis);
       try {
@@ -246,7 +287,11 @@ export async function POST(request: Request) {
       } catch {
         // Non-authoritative shadow execution must never affect the live response.
       }
-      return NextResponse.json({ analysis, analysisProvenance, mode: provider.mode });
+      return NextResponse.json({
+        analysis,
+        analysisProvenance,
+        mode: provider.mode,
+      });
     } finally {
       release();
     }

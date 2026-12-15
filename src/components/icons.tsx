@@ -118,7 +118,6 @@ export function CheckIcon(props: IconProps) {
   );
 }
 
-
 export function HomeIcon(props: IconProps) {
   return (
     <BaseIcon {...props}>

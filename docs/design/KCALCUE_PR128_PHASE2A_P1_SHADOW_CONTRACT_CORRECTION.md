@@ -53,12 +53,12 @@ may catch a validation error and substitute an empty successful plan.
 
 V1 summary names remain compatible:
 
-| Field | Meaning |
-| --- | --- |
-| supportedServingCount | Sum of multiplicities of all non-dismissed slots, including pending |
+| Field                 | Meaning                                                                |
+| --------------------- | ---------------------------------------------------------------------- |
+| supportedServingCount | Sum of multiplicities of all non-dismissed slots, including pending    |
 | confirmedServingCount | Number of accounting units (`confirmed.length`), not physical servings |
-| pendingSlotCount | Number of pending slots, not their physical multiplicity |
-| unresolvedGroupCount | Number of unresolved groups; not additive physical servings |
+| pendingSlotCount      | Number of pending slots, not their physical multiplicity               |
+| unresolvedGroupCount  | Number of unresolved groups; not additive physical servings            |
 
 Do not compare `supportedServingCount` to `confirmedServingCount` as equal units.
 One-to-one ownership plus matching multiplicities bounds confirmed physical
@@ -98,13 +98,19 @@ Illustrative types below require strict discriminated runtime schemas in a later
 authorized phase. They are not exported runtime contracts in this correction.
 
 ```ts
-type Known<T> = { state: "known"; value: T } |
-  { state: "unknown"; reason: "not_observed" | "unbound" | "unsupported_reference" };
+type Known<T> =
+  | { state: "known"; value: T }
+  | {
+      state: "unknown";
+      reason: "not_observed" | "unbound" | "unsupported_reference";
+    };
 type Range = { min: number; max: number };
 type Nutrients = { kcal: Range; protein: Range; carbs: Range; fat: Range };
 type PortionMeaning = {
   purpose: "personal" | "aggregate_consumed";
-  amount: Range; unit: PortionUnit; multiplicity: number;
+  amount: Range;
+  unit: PortionUnit;
+  multiplicity: number;
 };
 type PrivateComparisonFacts = {
   observedMilkRows: number;
@@ -130,11 +136,19 @@ type PrivateComparisonFacts = {
 };
 type Comparison =
   | { kind: "semantically_equivalent" }
-  | { kind: "investigation_required";
-      reason: "invalid_contract" | "semantic_difference" | "execution_failure" }
-  | { kind: "uncomparable_without_user_decision";
-      reason: "unknown_binding" | "unknown_portion" | "unknown_profile" |
-        "pending_state" | "unsupported_reference" };
+  | {
+      kind: "investigation_required";
+      reason: "invalid_contract" | "semantic_difference" | "execution_failure";
+    }
+  | {
+      kind: "uncomparable_without_user_decision";
+      reason:
+        | "unknown_binding"
+        | "unknown_portion"
+        | "unknown_profile"
+        | "pending_state"
+        | "unsupported_reference";
+    };
 ```
 
 `PrivateServingBinding` is a worker-internal relation between the original
@@ -282,15 +296,15 @@ nutrition, Firebase or quota call is permitted in any worker design.
 
 Worker budget proposal, to be validated before any runtime integration:
 
-| Resource | Hard policy |
-| --- | --- |
-| Input | Existing schema text bounds, <=12 foods, <=256 KiB encoded payload; reject excess, no truncation |
-| Pool | One executing job, <=2 queued jobs; non-blocking admission, drop on saturation |
-| CPU/memory | Dedicated <=1 vCPU, process/container memory cap 128 MiB; no inherited secrets, credentials, network clients or user files |
-| Lifetime | Parent-enforced wall timeout 500 ms from admission (queue included); CPU cap 250 ms; terminate process on overrun |
-| Cancellation | Request cancellation before response/enqueue cancels capture; QA-run cancellation kills queued/running jobs; supervisor always clears buffers |
-| Output | One bounded enum outcome <=1 KiB; no raw facts returned; worker memory destroyed between jobs |
-| Cleanup | Kill and reap on timeout/crash/cancel; release slot once; zeroize/release references; no temp files/core dumps; bounded restart, no automatic job retry |
+| Resource     | Hard policy                                                                                                                                             |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Input        | Existing schema text bounds, <=12 foods, <=256 KiB encoded payload; reject excess, no truncation                                                        |
+| Pool         | One executing job, <=2 queued jobs; non-blocking admission, drop on saturation                                                                          |
+| CPU/memory   | Dedicated <=1 vCPU, process/container memory cap 128 MiB; no inherited secrets, credentials, network clients or user files                              |
+| Lifetime     | Parent-enforced wall timeout 500 ms from admission (queue included); CPU cap 250 ms; terminate process on overrun                                       |
+| Cancellation | Request cancellation before response/enqueue cancels capture; QA-run cancellation kills queued/running jobs; supervisor always clears buffers           |
+| Output       | One bounded enum outcome <=1 KiB; no raw facts returned; worker memory destroyed between jobs                                                           |
+| Cleanup      | Kill and reap on timeout/crash/cancel; release slot once; zeroize/release references; no temp files/core dumps; bounded restart, no automatic job retry |
 
 These are engineering limits, not measured latency guarantees. Local resource
 stress and hosted enforcement are future mandatory gates. If a platform cannot
@@ -325,14 +339,14 @@ not every attempted command. This is deliberate: rejected decisions have no stat
 effect or revision, and a pure engine has no durable attempt registry. Preserving
 this policy avoids inventing state or changing the accepted protocol in this gate.
 
-| Input | Required result |
-| --- | --- |
-| New ID, correct digest/revision, valid command/target | Accept once; revision +1 |
-| Same accepted ID, exactly same complete body | Idempotent no-op, including original expected revision |
-| Same accepted ID, changed command, target, digest or expected revision | `decision_id_conflict`; no mutation/revision |
-| Rejected ID reused with corrected or changed body | Re-evaluate normally; may accept; rejection did not reserve ID |
-| New ID with stale digest/revision | Reject, no mutation/revision |
-| Unknown target or unsupported undo | Reject; undo has no accepted representation |
+| Input                                                                  | Required result                                                |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------- |
+| New ID, correct digest/revision, valid command/target                  | Accept once; revision +1                                       |
+| Same accepted ID, exactly same complete body                           | Idempotent no-op, including original expected revision         |
+| Same accepted ID, changed command, target, digest or expected revision | `decision_id_conflict`; no mutation/revision                   |
+| Rejected ID reused with corrected or changed body                      | Re-evaluate normally; may accept; rejection did not reserve ID |
+| New ID with stale digest/revision                                      | Reject, no mutation/revision                                   |
+| Unknown target or unsupported undo                                     | Reject; undo has no accepted representation                    |
 
 The full canonical decision envelope defines replay equality. The engine checks
 accepted-ID replay before current revision admission; a genuine exact replay

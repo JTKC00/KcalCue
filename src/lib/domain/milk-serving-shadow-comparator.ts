@@ -71,9 +71,11 @@ import type { NutritionProfile } from "@/lib/nutrition/types";
  * persistence, or external providers in this phase.
  */
 
-export const SHADOW_COMPARATOR_VERSION = "milk-serving-shadow-comparator-1" as const;
+export const SHADOW_COMPARATOR_VERSION =
+  "milk-serving-shadow-comparator-1" as const;
 export const SHADOW_CATALOG_VERSION = "kcalcue-local-catalog-1" as const;
-export const PUBLIC_SHADOW_DIAGNOSTIC_VERSION = "milk-serving-shadow-diagnostic-1" as const;
+export const PUBLIC_SHADOW_DIAGNOSTIC_VERSION =
+  "milk-serving-shadow-diagnostic-1" as const;
 export const NUTRIENT_COMPARISON_TOLERANCE = 1e-6 as const;
 
 export const unknownReasonCodes = [
@@ -128,7 +130,8 @@ export const catalogReferenceAssumptions = [
   "usda_fndds_oat_milk_generic_reference",
   "usda_sr_legacy_unsweetened_soy_milk_reference",
 ] as const;
-export type CatalogReferenceAssumption = (typeof catalogReferenceAssumptions)[number];
+export type CatalogReferenceAssumption =
+  (typeof catalogReferenceAssumptions)[number];
 
 export interface VerifiedCatalogReference {
   servingProfileId: ServingProfileId;
@@ -232,20 +235,20 @@ export type ShadowFailureStage = (typeof shadowFailureStages)[number];
 
 export type ShadowComparisonOutcome =
   | {
-    kind: "semantically_equivalent";
-  }
+      kind: "semantically_equivalent";
+    }
   | {
-    kind: "investigation_required";
-    reason: "invalid_contract" | "semantic_difference" | "execution_failure";
-    failureStage?: ShadowFailureStage;
-    differences: readonly SemanticDifferenceCode[];
-    uncomparableReasons: readonly UncomparableReasonCode[];
-  }
+      kind: "investigation_required";
+      reason: "invalid_contract" | "semantic_difference" | "execution_failure";
+      failureStage?: ShadowFailureStage;
+      differences: readonly SemanticDifferenceCode[];
+      uncomparableReasons: readonly UncomparableReasonCode[];
+    }
   | {
-    kind: "uncomparable_without_user_decision";
-    reason: UncomparableReasonCode;
-    uncomparableReasons: readonly UncomparableReasonCode[];
-  };
+      kind: "uncomparable_without_user_decision";
+      reason: UncomparableReasonCode;
+      uncomparableReasons: readonly UncomparableReasonCode[];
+    };
 
 export interface ShadowComparisonResult {
   comparatorVersion: typeof SHADOW_COMPARATOR_VERSION;
@@ -343,10 +346,12 @@ function knownSchema<T extends z.ZodTypeAny>(valueSchema: T) {
   ]);
 }
 
-const finiteNonNegativeRangeSchema = z.strictObject({
-  min: z.number().finite().min(0),
-  max: z.number().finite().min(0),
-}).refine(range => range.min <= range.max + 1e-12, "min must not exceed max");
+const finiteNonNegativeRangeSchema = z
+  .strictObject({
+    min: z.number().finite().min(0),
+    max: z.number().finite().min(0),
+  })
+  .refine((range) => range.min <= range.max + 1e-12, "min must not exceed max");
 
 export const shadowNutrientsSchema = z.strictObject({
   kcal: finiteNonNegativeRangeSchema,
@@ -355,15 +360,18 @@ export const shadowNutrientsSchema = z.strictObject({
   fat: finiteNonNegativeRangeSchema,
 });
 
-export const portionMeaningSchema = z.strictObject({
-  purpose: z.enum(["personal", "aggregate_consumed"]),
-  amount: finiteNonNegativeRangeSchema,
-  unit: z.enum(portionUnits),
-  multiplicity: z.number().int().min(1).max(9),
-}).refine(
-  portion => portion.purpose === "aggregate_consumed" || portion.multiplicity === 1,
-  "personal portion must have multiplicity 1",
-);
+export const portionMeaningSchema = z
+  .strictObject({
+    purpose: z.enum(["personal", "aggregate_consumed"]),
+    amount: finiteNonNegativeRangeSchema,
+    unit: z.enum(portionUnits),
+    multiplicity: z.number().int().min(1).max(9),
+  })
+  .refine(
+    (portion) =>
+      portion.purpose === "aggregate_consumed" || portion.multiplicity === 1,
+    "personal portion must have multiplicity 1"
+  );
 
 export const verifiedCatalogReferenceSchema = z.strictObject({
   servingProfileId: z.enum(["whole", "low-fat", "oat", "soy"]),
@@ -376,244 +384,358 @@ export const verifiedCatalogReferenceSchema = z.strictObject({
 export const privateServingBindingSchema = z.strictObject({
   relation: z.enum(bindingRelations),
   observationRowIds: z.array(z.string().min(1)).min(1).max(MAX_OBSERVED_ROWS),
-  observationSemanticKeys: z.array(z.string().min(1)).min(1).max(MAX_OBSERVED_ROWS),
+  observationSemanticKeys: z
+    .array(z.string().min(1))
+    .min(1)
+    .max(MAX_OBSERVED_ROWS),
 });
 
-export const shadowUnitProjectionSchema = z.strictObject({
-  binding: knownSchema(privateServingBindingSchema),
-  portion: knownSchema(portionMeaningSchema),
-  profile: knownSchema(verifiedCatalogReferenceSchema),
-  includedInConfirmedSubtotal: z.boolean(),
-  nutrients: knownSchema(shadowNutrientsSchema),
-}).superRefine((unit, ctx) => {
-  if (unit.includedInConfirmedSubtotal) {
-    if (unit.portion.state !== "known" || unit.profile.state !== "known" || unit.nutrients.state !== "known") {
+export const shadowUnitProjectionSchema = z
+  .strictObject({
+    binding: knownSchema(privateServingBindingSchema),
+    portion: knownSchema(portionMeaningSchema),
+    profile: knownSchema(verifiedCatalogReferenceSchema),
+    includedInConfirmedSubtotal: z.boolean(),
+    nutrients: knownSchema(shadowNutrientsSchema),
+  })
+  .superRefine((unit, ctx) => {
+    if (unit.includedInConfirmedSubtotal) {
+      if (
+        unit.portion.state !== "known" ||
+        unit.profile.state !== "known" ||
+        unit.nutrients.state !== "known"
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "unit included in confirmed subtotal must have known portion, profile, and nutrients",
+        });
+      }
+    }
+  });
+
+export const shadowNonMilkSummarySchema = z
+  .strictObject({
+    unitCount: z.number().int().min(0).max(MAX_OBSERVED_ROWS),
+    includedCount: z.number().int().min(0).max(MAX_OBSERVED_ROWS),
+    subtotal: knownSchema(shadowNutrientsSchema),
+  })
+  .refine(
+    (item) => item.includedCount <= item.unitCount,
+    "includedCount cannot exceed unitCount"
+  );
+
+export const shadowSideProjectionSchema = z
+  .strictObject({
+    observedMilkRows: z.number().int().min(0).max(MAX_OBSERVED_ROWS),
+    physicalServingCount: knownSchema(
+      z
+        .number()
+        .int()
+        .min(0)
+        .max(MAX_OBSERVED_ROWS * 9)
+    ),
+    confirmedUnitCount: z
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_OBSERVED_ROWS * 9),
+    confirmedPhysicalServingCount: knownSchema(
+      z
+        .number()
+        .int()
+        .min(0)
+        .max(MAX_OBSERVED_ROWS * 9)
+    ),
+    supportedPhysicalServingCount: knownSchema(
+      z
+        .number()
+        .int()
+        .min(0)
+        .max(MAX_OBSERVED_ROWS * 9)
+    ),
+    pendingSlotCount: knownSchema(
+      z
+        .number()
+        .int()
+        .min(0)
+        .max(MAX_OBSERVED_ROWS * 9)
+    ),
+    pendingPhysicalServingCount: knownSchema(
+      z
+        .number()
+        .int()
+        .min(0)
+        .max(MAX_OBSERVED_ROWS * 9)
+    ),
+    unresolvedGroupCount: knownSchema(
+      z
+        .number()
+        .int()
+        .min(0)
+        .max(MAX_OBSERVED_ROWS * 9)
+    ),
+    units: z.array(shadowUnitProjectionSchema).max(MAX_OBSERVED_ROWS * 9),
+    confirmedSubtotal: knownSchema(shadowNutrientsSchema),
+    fullMilkNutrition: knownSchema(shadowNutrientsSchema),
+    coverage: knownSchema(z.enum(mealCoverages)),
+    coverageDenominator: knownSchema(
+      z
+        .number()
+        .int()
+        .min(0)
+        .max(MAX_OBSERVED_ROWS * 10)
+    ),
+    unresolved: z.boolean(),
+    hasExclusiveOrConflictHypothesis: z.boolean(),
+    nonMilk: shadowNonMilkSummarySchema,
+  })
+  .superRefine((side, ctx) => {
+    const includedUnits = side.units.filter(
+      (unit) => unit.includedInConfirmedSubtotal
+    );
+    if (includedUnits.length > side.confirmedUnitCount) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "unit included in confirmed subtotal must have known portion, profile, and nutrients",
+        message: "included unit count cannot exceed confirmedUnitCount",
       });
     }
-  }
-});
-
-export const shadowNonMilkSummarySchema = z.strictObject({
-  unitCount: z.number().int().min(0).max(MAX_OBSERVED_ROWS),
-  includedCount: z.number().int().min(0).max(MAX_OBSERVED_ROWS),
-  subtotal: knownSchema(shadowNutrientsSchema),
-}).refine(item => item.includedCount <= item.unitCount, "includedCount cannot exceed unitCount");
-
-export const shadowSideProjectionSchema = z.strictObject({
-  observedMilkRows: z.number().int().min(0).max(MAX_OBSERVED_ROWS),
-  physicalServingCount: knownSchema(z.number().int().min(0).max(MAX_OBSERVED_ROWS * 9)),
-  confirmedUnitCount: z.number().int().min(0).max(MAX_OBSERVED_ROWS * 9),
-  confirmedPhysicalServingCount: knownSchema(z.number().int().min(0).max(MAX_OBSERVED_ROWS * 9)),
-  supportedPhysicalServingCount: knownSchema(z.number().int().min(0).max(MAX_OBSERVED_ROWS * 9)),
-  pendingSlotCount: knownSchema(z.number().int().min(0).max(MAX_OBSERVED_ROWS * 9)),
-  pendingPhysicalServingCount: knownSchema(z.number().int().min(0).max(MAX_OBSERVED_ROWS * 9)),
-  unresolvedGroupCount: knownSchema(z.number().int().min(0).max(MAX_OBSERVED_ROWS * 9)),
-  units: z.array(shadowUnitProjectionSchema).max(MAX_OBSERVED_ROWS * 9),
-  confirmedSubtotal: knownSchema(shadowNutrientsSchema),
-  fullMilkNutrition: knownSchema(shadowNutrientsSchema),
-  coverage: knownSchema(z.enum(mealCoverages)),
-  coverageDenominator: knownSchema(z.number().int().min(0).max(MAX_OBSERVED_ROWS * 10)),
-  unresolved: z.boolean(),
-  hasExclusiveOrConflictHypothesis: z.boolean(),
-  nonMilk: shadowNonMilkSummarySchema,
-}).superRefine((side, ctx) => {
-  const includedUnits = side.units.filter(unit => unit.includedInConfirmedSubtotal);
-  if (includedUnits.length > side.confirmedUnitCount) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: "included unit count cannot exceed confirmedUnitCount",
-    });
-  }
-  if (side.unresolved && side.fullMilkNutrition.state === "known") {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: "unresolved side projection cannot claim known fullMilkNutrition",
-    });
-  }
-  if (side.pendingSlotCount.state === "known" && side.pendingSlotCount.value > 0 && side.fullMilkNutrition.state === "known") {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: "side projection with pending slots cannot claim known fullMilkNutrition",
-    });
-  }
-});
+    if (side.unresolved && side.fullMilkNutrition.state === "known") {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message:
+          "unresolved side projection cannot claim known fullMilkNutrition",
+      });
+    }
+    if (
+      side.pendingSlotCount.state === "known" &&
+      side.pendingSlotCount.value > 0 &&
+      side.fullMilkNutrition.state === "known"
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message:
+          "side projection with pending slots cannot claim known fullMilkNutrition",
+      });
+    }
+  });
 
 export const shadowComparisonOutcomeSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("semantically_equivalent"),
   }),
-  z.strictObject({
-    kind: z.literal("investigation_required"),
-    reason: z.enum(["invalid_contract", "semantic_difference", "execution_failure"]),
-    failureStage: z.enum(shadowFailureStages).optional(),
-    differences: z.array(z.enum(semanticDifferenceCodes)),
-    uncomparableReasons: z.array(z.enum(uncomparableReasonCodes)),
-  }).superRefine((outcome, ctx) => {
-    if (outcome.reason === "semantic_difference" && outcome.differences.length === 0) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "semantic_difference outcome must list at least one SemanticDifferenceCode",
-      });
-    }
-    if (outcome.reason === "semantic_difference" && outcome.failureStage !== undefined) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "semantic_difference outcome must not specify failureStage",
-      });
-    }
-    if (outcome.reason !== "semantic_difference" && !outcome.failureStage) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "invalid_contract and execution_failure outcomes must specify failureStage",
-      });
-    }
-  }),
-  z.strictObject({
-    kind: z.literal("uncomparable_without_user_decision"),
-    reason: z.enum(uncomparableReasonCodes),
-    uncomparableReasons: z.array(z.enum(uncomparableReasonCodes)).min(1),
-  }).superRefine((outcome, ctx) => {
-    if (!outcome.uncomparableReasons.includes(outcome.reason)) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "primary uncomparable reason must be present in uncomparableReasons",
-      });
-    }
-  }),
+  z
+    .strictObject({
+      kind: z.literal("investigation_required"),
+      reason: z.enum([
+        "invalid_contract",
+        "semantic_difference",
+        "execution_failure",
+      ]),
+      failureStage: z.enum(shadowFailureStages).optional(),
+      differences: z.array(z.enum(semanticDifferenceCodes)),
+      uncomparableReasons: z.array(z.enum(uncomparableReasonCodes)),
+    })
+    .superRefine((outcome, ctx) => {
+      if (
+        outcome.reason === "semantic_difference" &&
+        outcome.differences.length === 0
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "semantic_difference outcome must list at least one SemanticDifferenceCode",
+        });
+      }
+      if (
+        outcome.reason === "semantic_difference" &&
+        outcome.failureStage !== undefined
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "semantic_difference outcome must not specify failureStage",
+        });
+      }
+      if (outcome.reason !== "semantic_difference" && !outcome.failureStage) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "invalid_contract and execution_failure outcomes must specify failureStage",
+        });
+      }
+    }),
+  z
+    .strictObject({
+      kind: z.literal("uncomparable_without_user_decision"),
+      reason: z.enum(uncomparableReasonCodes),
+      uncomparableReasons: z.array(z.enum(uncomparableReasonCodes)).min(1),
+    })
+    .superRefine((outcome, ctx) => {
+      if (!outcome.uncomparableReasons.includes(outcome.reason)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "primary uncomparable reason must be present in uncomparableReasons",
+        });
+      }
+    }),
 ]);
 
-export const shadowComparisonResultSchema = z.strictObject({
-  comparatorVersion: z.literal(SHADOW_COMPARATOR_VERSION),
-  contractVersion: z.literal(SERVING_CONTRACT_VERSION),
-  engineVersion: z.literal(SERVING_ENGINE_VERSION),
-  grammarVersion: z.literal(SERVING_GRAMMAR_VERSION),
-  catalogVersion: z.literal(SHADOW_CATALOG_VERSION),
-  sceneId: z.string().min(1).max(200).refine(value => value.trim().length > 0, "sceneId must not be whitespace"),
-  outcome: shadowComparisonOutcomeSchema,
-  legacy: shadowSideProjectionSchema.nullable(),
-  shadow: shadowSideProjectionSchema.nullable(),
-}).superRefine((result, ctx) => {
-  if (result.outcome.kind === "semantically_equivalent") {
-    if (!result.legacy || !result.shadow) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "semantically_equivalent result requires non-null legacy and shadow projections",
-      });
+export const shadowComparisonResultSchema = z
+  .strictObject({
+    comparatorVersion: z.literal(SHADOW_COMPARATOR_VERSION),
+    contractVersion: z.literal(SERVING_CONTRACT_VERSION),
+    engineVersion: z.literal(SERVING_ENGINE_VERSION),
+    grammarVersion: z.literal(SERVING_GRAMMAR_VERSION),
+    catalogVersion: z.literal(SHADOW_CATALOG_VERSION),
+    sceneId: z
+      .string()
+      .min(1)
+      .max(200)
+      .refine(
+        (value) => value.trim().length > 0,
+        "sceneId must not be whitespace"
+      ),
+    outcome: shadowComparisonOutcomeSchema,
+    legacy: shadowSideProjectionSchema.nullable(),
+    shadow: shadowSideProjectionSchema.nullable(),
+  })
+  .superRefine((result, ctx) => {
+    if (result.outcome.kind === "semantically_equivalent") {
+      if (!result.legacy || !result.shadow) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "semantically_equivalent result requires non-null legacy and shadow projections",
+        });
+        return;
+      }
+      if (
+        result.legacy.unresolved ||
+        result.shadow.unresolved ||
+        result.legacy.hasExclusiveOrConflictHypothesis ||
+        result.shadow.hasExclusiveOrConflictHypothesis
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "semantically_equivalent result cannot have unresolved or conflicting servings on either side",
+        });
+      }
+      if (
+        result.legacy.fullMilkNutrition.state !== "known" ||
+        result.shadow.fullMilkNutrition.state !== "known" ||
+        result.legacy.confirmedSubtotal.state !== "known" ||
+        result.shadow.confirmedSubtotal.state !== "known" ||
+        result.legacy.physicalServingCount.state !== "known" ||
+        result.shadow.physicalServingCount.state !== "known" ||
+        result.legacy.confirmedPhysicalServingCount.state !== "known" ||
+        result.shadow.confirmedPhysicalServingCount.state !== "known" ||
+        result.legacy.supportedPhysicalServingCount.state !== "known" ||
+        result.shadow.supportedPhysicalServingCount.state !== "known" ||
+        result.legacy.pendingSlotCount.state !== "known" ||
+        result.shadow.pendingSlotCount.state !== "known" ||
+        result.legacy.pendingPhysicalServingCount.state !== "known" ||
+        result.shadow.pendingPhysicalServingCount.state !== "known" ||
+        result.legacy.unresolvedGroupCount.state !== "known" ||
+        result.shadow.unresolvedGroupCount.state !== "known" ||
+        result.legacy.coverage.state !== "known" ||
+        result.shadow.coverage.state !== "known"
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "semantically_equivalent result requires all core counts, nutrients, and coverage to be known",
+        });
+      } else if (
+        result.legacy.pendingSlotCount.value !== 0 ||
+        result.shadow.pendingSlotCount.value !== 0 ||
+        result.legacy.pendingPhysicalServingCount.value !== 0 ||
+        result.shadow.pendingPhysicalServingCount.value !== 0 ||
+        result.legacy.unresolvedGroupCount.value !== 0 ||
+        result.shadow.unresolvedGroupCount.value !== 0
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "semantically_equivalent result requires zero pending slots and zero unresolved groups",
+        });
+      }
+      const allUnits = [...result.legacy.units, ...result.shadow.units];
+      if (
+        allUnits.some(
+          (unit) =>
+            unit.binding.state !== "known" ||
+            unit.portion.state !== "known" ||
+            unit.profile.state !== "known" ||
+            unit.nutrients.state !== "known" ||
+            !unit.includedInConfirmedSubtotal
+        )
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "semantically_equivalent result requires every unit to have known binding, portion, profile, and nutrients",
+        });
+      }
       return;
     }
+
+    if (result.outcome.kind === "uncomparable_without_user_decision") {
+      if (!result.legacy || !result.shadow) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "uncomparable_without_user_decision result requires non-null legacy and shadow projections",
+        });
+      }
+      return;
+    }
+
+    if (result.outcome.reason === "semantic_difference") {
+      if (!result.legacy || !result.shadow) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "semantic_difference result requires non-null legacy and shadow projections",
+        });
+      }
+      return;
+    }
+
     if (
-      result.legacy.unresolved ||
-      result.shadow.unresolved ||
-      result.legacy.hasExclusiveOrConflictHypothesis ||
-      result.shadow.hasExclusiveOrConflictHypothesis
+      result.outcome.failureStage === "input" &&
+      (result.legacy !== null || result.shadow !== null)
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "semantically_equivalent result cannot have unresolved or conflicting servings on either side",
+        message:
+          "input failure stage must have null legacy and shadow projections",
       });
     }
     if (
-      result.legacy.fullMilkNutrition.state !== "known" ||
-      result.shadow.fullMilkNutrition.state !== "known" ||
-      result.legacy.confirmedSubtotal.state !== "known" ||
-      result.shadow.confirmedSubtotal.state !== "known" ||
-      result.legacy.physicalServingCount.state !== "known" ||
-      result.shadow.physicalServingCount.state !== "known" ||
-      result.legacy.confirmedPhysicalServingCount.state !== "known" ||
-      result.shadow.confirmedPhysicalServingCount.state !== "known" ||
-      result.legacy.supportedPhysicalServingCount.state !== "known" ||
-      result.shadow.supportedPhysicalServingCount.state !== "known" ||
-      result.legacy.pendingSlotCount.state !== "known" ||
-      result.shadow.pendingSlotCount.state !== "known" ||
-      result.legacy.pendingPhysicalServingCount.state !== "known" ||
-      result.shadow.pendingPhysicalServingCount.state !== "known" ||
-      result.legacy.unresolvedGroupCount.state !== "known" ||
-      result.shadow.unresolvedGroupCount.state !== "known" ||
-      result.legacy.coverage.state !== "known" ||
-      result.shadow.coverage.state !== "known"
+      (result.outcome.failureStage === "engine" ||
+        result.outcome.failureStage === "output") &&
+      result.shadow !== null
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "semantically_equivalent result requires all core counts, nutrients, and coverage to be known",
-      });
-    } else if (
-      result.legacy.pendingSlotCount.value !== 0 ||
-      result.shadow.pendingSlotCount.value !== 0 ||
-      result.legacy.pendingPhysicalServingCount.value !== 0 ||
-      result.shadow.pendingPhysicalServingCount.value !== 0 ||
-      result.legacy.unresolvedGroupCount.value !== 0 ||
-      result.shadow.unresolvedGroupCount.value !== 0
-    ) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "semantically_equivalent result requires zero pending slots and zero unresolved groups",
+        message:
+          "engine and output failure stages must have null shadow projection",
       });
     }
-    const allUnits = [...result.legacy.units, ...result.shadow.units];
-    if (
-      allUnits.some(
-        unit =>
-          unit.binding.state !== "known" ||
-          unit.portion.state !== "known" ||
-          unit.profile.state !== "known" ||
-          unit.nutrients.state !== "known" ||
-          !unit.includedInConfirmedSubtotal,
-      )
-    ) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "semantically_equivalent result requires every unit to have known binding, portion, profile, and nutrients",
-      });
-    }
-    return;
-  }
+  });
 
-  if (result.outcome.kind === "uncomparable_without_user_decision") {
-    if (!result.legacy || !result.shadow) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "uncomparable_without_user_decision result requires non-null legacy and shadow projections",
-      });
-    }
-    return;
-  }
-
-  if (result.outcome.reason === "semantic_difference") {
-    if (!result.legacy || !result.shadow) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "semantic_difference result requires non-null legacy and shadow projections",
-      });
-    }
-    return;
-  }
-
-  if (result.outcome.failureStage === "input" && (result.legacy !== null || result.shadow !== null)) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: "input failure stage must have null legacy and shadow projections",
-    });
-  }
-  if (
-    (result.outcome.failureStage === "engine" || result.outcome.failureStage === "output") &&
-    result.shadow !== null
-  ) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: "engine and output failure stages must have null shadow projection",
-    });
-  }
-});
-
-export function validateShadowComparisonResult(value: unknown): ShadowComparisonResult {
+export function validateShadowComparisonResult(
+  value: unknown
+): ShadowComparisonResult {
   const parsed = shadowComparisonResultSchema.safeParse(value);
   if (!parsed.success) {
     throw new ServingContractError(
       "invalid shadow comparison result",
-      parsed.error.issues.map(issue => `${issue.path.join(".") || "<root>"}: ${issue.message}`),
+      parsed.error.issues.map(
+        (issue) => `${issue.path.join(".") || "<root>"}: ${issue.message}`
+      )
     );
   }
   return parsed.data;
@@ -621,56 +743,89 @@ export function validateShadowComparisonResult(value: unknown): ShadowComparison
 
 export const publicShadowComparisonCountersSchema = z.strictObject({
   observedMilkRows: z.number().int().min(0).max(MAX_OBSERVED_ROWS).nullable(),
-  legacyConfirmedUnits: z.number().int().min(0).max(MAX_OBSERVED_ROWS * 9).nullable(),
-  shadowConfirmedUnits: z.number().int().min(0).max(MAX_OBSERVED_ROWS * 9).nullable(),
-  legacyPendingSlots: z.number().int().min(0).max(MAX_OBSERVED_ROWS * 9).nullable(),
-  shadowPendingSlots: z.number().int().min(0).max(MAX_OBSERVED_ROWS * 9).nullable(),
-  legacyUnresolvedGroups: z.number().int().min(0).max(MAX_OBSERVED_ROWS * 9).nullable(),
-  shadowUnresolvedGroups: z.number().int().min(0).max(MAX_OBSERVED_ROWS * 9).nullable(),
+  legacyConfirmedUnits: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_OBSERVED_ROWS * 9)
+    .nullable(),
+  shadowConfirmedUnits: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_OBSERVED_ROWS * 9)
+    .nullable(),
+  legacyPendingSlots: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_OBSERVED_ROWS * 9)
+    .nullable(),
+  shadowPendingSlots: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_OBSERVED_ROWS * 9)
+    .nullable(),
+  legacyUnresolvedGroups: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_OBSERVED_ROWS * 9)
+    .nullable(),
+  shadowUnresolvedGroups: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_OBSERVED_ROWS * 9)
+    .nullable(),
 });
 
-export const publicShadowComparisonDiagnosticSchema = z.strictObject({
-  diagnosticVersion: z.literal(PUBLIC_SHADOW_DIAGNOSTIC_VERSION),
-  comparatorVersion: z.literal(SHADOW_COMPARATOR_VERSION),
-  contractVersion: z.literal(SERVING_CONTRACT_VERSION),
-  engineVersion: z.literal(SERVING_ENGINE_VERSION),
-  grammarVersion: z.literal(SERVING_GRAMMAR_VERSION),
-  catalogVersion: z.literal(SHADOW_CATALOG_VERSION),
-  outcomeKind: z.enum([
-    "semantically_equivalent",
-    "investigation_required",
-    "uncomparable_without_user_decision",
-  ]),
-  outcomeReason: z.enum([
-    "equivalent",
-    "invalid_contract",
-    "semantic_difference",
-    "execution_failure",
-    ...uncomparableReasonCodes,
-  ]),
-  failureStage: z.enum(shadowFailureStages).nullable(),
-  differences: z.array(z.enum(semanticDifferenceCodes)),
-  uncomparableReasons: z.array(z.enum(uncomparableReasonCodes)),
-  counters: publicShadowComparisonCountersSchema.nullable(),
-}).superRefine((diag, ctx) => {
-  if (
-    diag.outcomeKind === "investigation_required" &&
-    (diag.outcomeReason === "invalid_contract" || diag.outcomeReason === "execution_failure")
-  ) {
-    if (!diag.failureStage) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "failure diagnostic must specify failureStage",
-      });
+export const publicShadowComparisonDiagnosticSchema = z
+  .strictObject({
+    diagnosticVersion: z.literal(PUBLIC_SHADOW_DIAGNOSTIC_VERSION),
+    comparatorVersion: z.literal(SHADOW_COMPARATOR_VERSION),
+    contractVersion: z.literal(SERVING_CONTRACT_VERSION),
+    engineVersion: z.literal(SERVING_ENGINE_VERSION),
+    grammarVersion: z.literal(SERVING_GRAMMAR_VERSION),
+    catalogVersion: z.literal(SHADOW_CATALOG_VERSION),
+    outcomeKind: z.enum([
+      "semantically_equivalent",
+      "investigation_required",
+      "uncomparable_without_user_decision",
+    ]),
+    outcomeReason: z.enum([
+      "equivalent",
+      "invalid_contract",
+      "semantic_difference",
+      "execution_failure",
+      ...uncomparableReasonCodes,
+    ]),
+    failureStage: z.enum(shadowFailureStages).nullable(),
+    differences: z.array(z.enum(semanticDifferenceCodes)),
+    uncomparableReasons: z.array(z.enum(uncomparableReasonCodes)),
+    counters: publicShadowComparisonCountersSchema.nullable(),
+  })
+  .superRefine((diag, ctx) => {
+    if (
+      diag.outcomeKind === "investigation_required" &&
+      (diag.outcomeReason === "invalid_contract" ||
+        diag.outcomeReason === "execution_failure")
+    ) {
+      if (!diag.failureStage) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "failure diagnostic must specify failureStage",
+        });
+      }
+      if (diag.counters !== null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "failure diagnostic must not carry successful counters",
+        });
+      }
     }
-    if (diag.counters !== null) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "failure diagnostic must not carry successful counters",
-      });
-    }
-  }
-});
+  });
 
 /**
  * Redacted, allowlisted public diagnostic projection (`toPublicShadowComparisonDiagnostic`).
@@ -680,34 +835,40 @@ export const publicShadowComparisonDiagnosticSchema = z.strictObject({
  * names/notes/evidence text, portion amounts, and nutrient values.
  */
 export function toPublicShadowComparisonDiagnostic(
-  result: ShadowComparisonResult,
+  result: ShadowComparisonResult
 ): PublicShadowComparisonDiagnostic {
   const validated = validateShadowComparisonResult(result);
   const { outcome, legacy, shadow } = validated;
 
   const isFailure =
     outcome.kind === "investigation_required" &&
-    (outcome.reason === "invalid_contract" || outcome.reason === "execution_failure");
+    (outcome.reason === "invalid_contract" ||
+      outcome.reason === "execution_failure");
 
   const counters: PublicShadowComparisonCounters | null = isFailure
     ? null
     : {
-      observedMilkRows: shadow?.observedMilkRows ?? legacy?.observedMilkRows ?? null,
-      legacyConfirmedUnits: legacy ? legacy.confirmedUnitCount : null,
-      shadowConfirmedUnits: shadow ? shadow.confirmedUnitCount : null,
-      legacyPendingSlots:
-        legacy && legacy.pendingSlotCount.state === "known" ? legacy.pendingSlotCount.value : null,
-      shadowPendingSlots:
-        shadow && shadow.pendingSlotCount.state === "known" ? shadow.pendingSlotCount.value : null,
-      legacyUnresolvedGroups:
-        legacy && legacy.unresolvedGroupCount.state === "known"
-          ? legacy.unresolvedGroupCount.value
-          : null,
-      shadowUnresolvedGroups:
-        shadow && shadow.unresolvedGroupCount.state === "known"
-          ? shadow.unresolvedGroupCount.value
-          : null,
-    };
+        observedMilkRows:
+          shadow?.observedMilkRows ?? legacy?.observedMilkRows ?? null,
+        legacyConfirmedUnits: legacy ? legacy.confirmedUnitCount : null,
+        shadowConfirmedUnits: shadow ? shadow.confirmedUnitCount : null,
+        legacyPendingSlots:
+          legacy && legacy.pendingSlotCount.state === "known"
+            ? legacy.pendingSlotCount.value
+            : null,
+        shadowPendingSlots:
+          shadow && shadow.pendingSlotCount.state === "known"
+            ? shadow.pendingSlotCount.value
+            : null,
+        legacyUnresolvedGroups:
+          legacy && legacy.unresolvedGroupCount.state === "known"
+            ? legacy.unresolvedGroupCount.value
+            : null,
+        shadowUnresolvedGroups:
+          shadow && shadow.unresolvedGroupCount.state === "known"
+            ? shadow.unresolvedGroupCount.value
+            : null,
+      };
 
   if (outcome.kind === "semantically_equivalent") {
     return publicShadowComparisonDiagnosticSchema.parse({
@@ -764,16 +925,19 @@ export function toPublicShadowComparisonDiagnostic(
 // ---------------------------------------------------------------------------
 
 const CATALOG_BY_ID = new Map<string, NutritionProfile>(
-  localNutritionProfiles.map(profile => [profile.id, profile]),
+  localNutritionProfiles.map((profile) => [profile.id, profile])
 );
 
-const SUPPORTED_MILK_PORTION_UNITS: ReadonlySet<PortionUnit> = new Set<PortionUnit>(["ml", "g"]);
+const SUPPORTED_MILK_PORTION_UNITS: ReadonlySet<PortionUnit> =
+  new Set<PortionUnit>(["ml", "g"]);
 
 function isSupportedMilkPortionUnit(unit: PortionUnit): boolean {
   return SUPPORTED_MILK_PORTION_UNITS.has(unit);
 }
 
-const VERIFIED_REFERENCES: Readonly<Record<ServingProfileId, VerifiedCatalogReference>> = {
+const VERIFIED_REFERENCES: Readonly<
+  Record<ServingProfileId, VerifiedCatalogReference>
+> = {
   whole: {
     servingProfileId: "whole",
     catalogId: "whole-milk",
@@ -805,7 +969,7 @@ const VERIFIED_REFERENCES: Readonly<Record<ServingProfileId, VerifiedCatalogRefe
 };
 
 export function resolveCatalogReferenceByServingProfile(
-  profileId: ServingProfileId,
+  profileId: ServingProfileId
 ): Known<VerifiedCatalogReference> {
   const ref = VERIFIED_REFERENCES[profileId];
   const catalogProfile = CATALOG_BY_ID.get(ref.catalogId);
@@ -816,12 +980,14 @@ export function resolveCatalogReferenceByServingProfile(
 }
 
 export function resolveCatalogReferenceByCatalogId(
-  catalogId: string,
+  catalogId: string
 ): Known<VerifiedCatalogReference> {
   if (catalogId === "whole-milk") return known(VERIFIED_REFERENCES.whole);
-  if (catalogId === "low-fat-milk") return known(VERIFIED_REFERENCES["low-fat"]);
+  if (catalogId === "low-fat-milk")
+    return known(VERIFIED_REFERENCES["low-fat"]);
   if (catalogId === "oat-milk") return known(VERIFIED_REFERENCES.oat);
-  if (catalogId === "unsweetened-soy-milk") return known(VERIFIED_REFERENCES.soy);
+  if (catalogId === "unsweetened-soy-milk")
+    return known(VERIFIED_REFERENCES.soy);
   return unknownValue("unsupported_reference");
 }
 
@@ -834,12 +1000,27 @@ function zeroNutrients(): ShadowNutrients {
   };
 }
 
-function addNutrients(left: ShadowNutrients, right: ShadowNutrients): ShadowNutrients {
+function addNutrients(
+  left: ShadowNutrients,
+  right: ShadowNutrients
+): ShadowNutrients {
   return {
-    kcal: { min: left.kcal.min + right.kcal.min, max: left.kcal.max + right.kcal.max },
-    protein: { min: left.protein.min + right.protein.min, max: left.protein.max + right.protein.max },
-    carbs: { min: left.carbs.min + right.carbs.min, max: left.carbs.max + right.carbs.max },
-    fat: { min: left.fat.min + right.fat.min, max: left.fat.max + right.fat.max },
+    kcal: {
+      min: left.kcal.min + right.kcal.min,
+      max: left.kcal.max + right.kcal.max,
+    },
+    protein: {
+      min: left.protein.min + right.protein.min,
+      max: left.protein.max + right.protein.max,
+    },
+    carbs: {
+      min: left.carbs.min + right.carbs.min,
+      max: left.carbs.max + right.carbs.max,
+    },
+    fat: {
+      min: left.fat.min + right.fat.min,
+      max: left.fat.max + right.fat.max,
+    },
   };
 }
 
@@ -852,12 +1033,16 @@ function addNutrients(left: ShadowNutrients, right: ShadowNutrients): ShadowNutr
  */
 function calculateUnitNutrients(
   portion: PortionMeaning,
-  reference: VerifiedCatalogReference,
+  reference: VerifiedCatalogReference
 ): Known<ShadowNutrients> {
   const profile = CATALOG_BY_ID.get(reference.catalogId);
   if (!profile) return unknownValue("unsupported_reference");
   const gramsPerUnit = profile.gramsPerUnit[portion.unit];
-  if (typeof gramsPerUnit !== "number" || !Number.isFinite(gramsPerUnit) || gramsPerUnit <= 0) {
+  if (
+    typeof gramsPerUnit !== "number" ||
+    !Number.isFinite(gramsPerUnit) ||
+    gramsPerUnit <= 0
+  ) {
     return unknownValue("unsupported_reference");
   }
   const grams = {
@@ -880,7 +1065,9 @@ function sortedUnique<T extends string>(items: readonly T[]): T[] {
 function cloneFood(food: ObservedFood): ObservedFood {
   return {
     ...food,
-    ...(food.visibleIngredients ? { visibleIngredients: [...food.visibleIngredients] } : {}),
+    ...(food.visibleIngredients
+      ? { visibleIngredients: [...food.visibleIngredients] }
+      : {}),
     uncertaintyReasons: [...food.uncertaintyReasons],
   };
 }
@@ -898,13 +1085,15 @@ function cloneFoodAnalysis(analysis: FoodAnalysis): FoodAnalysis {
 
 function makeBinding(
   relation: BindingRelation,
-  rows: readonly ObservedFoodRow[],
+  rows: readonly ObservedFoodRow[]
 ): PrivateServingBinding {
-  const sortedRows = [...rows].sort((a, b) => (a.rowId < b.rowId ? -1 : a.rowId > b.rowId ? 1 : 0));
+  const sortedRows = [...rows].sort((a, b) =>
+    a.rowId < b.rowId ? -1 : a.rowId > b.rowId ? 1 : 0
+  );
   return {
     relation,
-    observationRowIds: sortedRows.map(row => row.rowId),
-    observationSemanticKeys: sortedRows.map(row => row.semanticKey),
+    observationRowIds: sortedRows.map((row) => row.rowId),
+    observationSemanticKeys: sortedRows.map((row) => row.semanticKey),
   };
 }
 
@@ -916,7 +1105,9 @@ function unitSortKey(unit: ShadowUnitProjection): string {
 // Non-milk projection helper (shared read-only catalog evaluation)
 // ---------------------------------------------------------------------------
 
-function projectNonMilkFoods(foods: readonly EditableFoodItem[]): ShadowNonMilkSummary {
+function projectNonMilkFoods(
+  foods: readonly EditableFoodItem[]
+): ShadowNonMilkSummary {
   if (foods.length === 0) {
     return {
       unitCount: 0,
@@ -925,11 +1116,16 @@ function projectNonMilkFoods(foods: readonly EditableFoodItem[]): ShadowNonMilkS
     };
   }
   const provider = new LocalNutritionProvider();
-  const matches = foods.map(food => (hasKnownPortion(food) ? provider.resolve(food) : null));
+  const matches = foods.map((food) =>
+    hasKnownPortion(food) ? provider.resolve(food) : null
+  );
   let subtotal = zeroNutrients();
   let includedCount = 0;
   for (let index = 0; index < foods.length; index += 1) {
-    const calculated = calculateFoodNutrition(foods[index], matches[index] ?? null);
+    const calculated = calculateFoodNutrition(
+      foods[index],
+      matches[index] ?? null
+    );
     if (calculated.includedInTotal && calculated.ranges) {
       includedCount += 1;
       subtotal = addNutrients(subtotal, {
@@ -943,7 +1139,10 @@ function projectNonMilkFoods(foods: readonly EditableFoodItem[]): ShadowNonMilkS
   return {
     unitCount: foods.length,
     includedCount,
-    subtotal: includedCount === foods.length ? known(subtotal) : unknownValue("not_observed"),
+    subtotal:
+      includedCount === foods.length
+        ? known(subtotal)
+        : unknownValue("not_observed"),
   };
 }
 
@@ -952,20 +1151,30 @@ function projectNonMilkFoods(foods: readonly EditableFoodItem[]): ShadowNonMilkS
 // ---------------------------------------------------------------------------
 
 const VALID_USER_MILK_TYPE_CHOICES: ReadonlySet<string> = new Set<string>(
-  PHOTO_MILK_CHOICES.map(entry => entry.id),
+  PHOTO_MILK_CHOICES.map((entry) => entry.id)
 );
 
 function validateUserMilkTypeChoices(
-  choices: unknown,
+  choices: unknown
 ): Readonly<Record<string, UserMilkTypeChoice>> {
   if (choices === undefined) return {};
-  if (typeof choices !== "object" || choices === null || Array.isArray(choices)) {
-    throw new ServingContractError("userMilkTypeChoices must be a plain object");
+  if (
+    typeof choices !== "object" ||
+    choices === null ||
+    Array.isArray(choices)
+  ) {
+    throw new ServingContractError(
+      "userMilkTypeChoices must be a plain object"
+    );
   }
   const validated: Record<string, UserMilkTypeChoice> = {};
-  for (const [key, value] of Object.entries(choices as Record<string, unknown>)) {
+  for (const [key, value] of Object.entries(
+    choices as Record<string, unknown>
+  )) {
     if (typeof key !== "string" || key.trim().length === 0) {
-      throw new ServingContractError("userMilkTypeChoices key must be a non-empty string");
+      throw new ServingContractError(
+        "userMilkTypeChoices key must be a non-empty string"
+      );
     }
     if (typeof value !== "string" || !VALID_USER_MILK_TYPE_CHOICES.has(value)) {
       throw new ServingContractError(`invalid userMilkTypeChoice for ${key}`);
@@ -977,10 +1186,12 @@ function validateUserMilkTypeChoices(
 
 function applyLegacyMilkChoice(
   item: EditableFoodItem,
-  choice: UserMilkTypeChoice,
+  choice: UserMilkTypeChoice
 ): EditableFoodItem {
   if (!VALID_USER_MILK_TYPE_CHOICES.has(choice)) {
-    throw new ServingContractError(`invalid userMilkTypeChoice: ${String(choice)}`);
+    throw new ServingContractError(
+      `invalid userMilkTypeChoice: ${String(choice)}`
+    );
   }
   if (choice === "other") {
     return {
@@ -989,12 +1200,12 @@ function applyLegacyMilkChoice(
       otherMilkNotice: PHOTO_MILK_OTHER_REASON,
     };
   }
-  const option = PHOTO_MILK_CHOICES.find(entry => entry.id === choice);
+  const option = PHOTO_MILK_CHOICES.find((entry) => entry.id === choice);
   if (!option || option.id === "other") return item;
   return renameFoodItem(
     { ...item, userMilkTypeChoice: option.id },
     option.displayName,
-    item,
+    item
   );
 }
 
@@ -1004,7 +1215,7 @@ function applyLegacyMilkChoice(
  * no single supported catalog profile in `localNutritionProfiles`.
  */
 function hasBlendedMilkIdentity(
-  food: Pick<ObservedFood, "displayName" | "normalizedName">,
+  food: Pick<ObservedFood, "displayName" | "normalizedName">
 ): boolean {
   const text = `${food.displayName} ${food.normalizedName}`.toLowerCase();
   const families = new Set<string>();
@@ -1012,15 +1223,30 @@ function hasBlendedMilkIdentity(
   if (/豆漿|豆浆|豆奶|\bsoya?\b|soymilk/u.test(text)) families.add("soy");
   if (/杏仁|\balmond\b/u.test(text)) families.add("almond");
   if (/椰奶|椰子|\bcoconut\b/u.test(text)) families.add("coconut");
-  if (/脫脂|脱脂|\bskim(?:med)?\b|\bnonfat\b|\bfat[-\s]?free\b/u.test(text)) families.add("skim");
-  if (/低脂|減脂|减脂|\blow[-\s]?fat\b|\breduced[-\s]?fat\b|\bsemi[-\s]?skimmed\b/u.test(text)) families.add("low-fat");
-  if (/全脂|鮮奶|鲜奶|\bwhole\s*milk\b|\bfull[-\s]?cream\b|\bfresh\s*milk\b/u.test(text)) families.add("whole");
+  if (/脫脂|脱脂|\bskim(?:med)?\b|\bnonfat\b|\bfat[-\s]?free\b/u.test(text))
+    families.add("skim");
+  if (
+    /低脂|減脂|减脂|\blow[-\s]?fat\b|\breduced[-\s]?fat\b|\bsemi[-\s]?skimmed\b/u.test(
+      text
+    )
+  )
+    families.add("low-fat");
+  if (
+    /全脂|鮮奶|鲜奶|\bwhole\s*milk\b|\bfull[-\s]?cream\b|\bfresh\s*milk\b/u.test(
+      text
+    )
+  )
+    families.add("whole");
 
-  const hasUncertaintyDisjunction = /可能|或者|還是|或是|抑或|\bor\b|\bmaybe\b|\bwhether\b/u.test(text);
+  const hasUncertaintyDisjunction =
+    /可能|或者|還是|或是|抑或|\bor\b|\bmaybe\b|\bwhether\b/u.test(text);
   if (families.size >= 2 && !hasUncertaintyDisjunction) {
     return true;
   }
-  if (families.size >= 1 && /混合|混和|\bblend(?:ed)?\b|\bmix(?:ed)?\b/u.test(text)) {
+  if (
+    families.size >= 1 &&
+    /混合|混和|\bblend(?:ed)?\b|\bmix(?:ed)?\b/u.test(text)
+  ) {
     return true;
   }
   return false;
@@ -1042,11 +1268,20 @@ function legacyMilkUnsupportedFamily(food: EditableFoodItem): boolean {
     return true;
   }
   const text = `${food.displayName} ${food.normalizedName}`.toLowerCase();
-  return /脫脂|脱脂|杏仁|椰奶|椰子|朱古力|巧克力|skim|nonfat|fat[-\s]?free|almond|coconut|chocolate/.test(text);
+  return /脫脂|脱脂|杏仁|椰奶|椰子|朱古力|巧克力|skim|nonfat|fat[-\s]?free|almond|coconut|chocolate/.test(
+    text
+  );
 }
 
-function legacyPortionAndFamilyAgree(left: ObservedFood, right: ObservedFood): boolean {
-  if (left.portionMin !== right.portionMin || left.portionMax !== right.portionMax || left.unit !== right.unit) {
+function legacyPortionAndFamilyAgree(
+  left: ObservedFood,
+  right: ObservedFood
+): boolean {
+  if (
+    left.portionMin !== right.portionMin ||
+    left.portionMax !== right.portionMax ||
+    left.unit !== right.unit
+  ) {
     return false;
   }
   const familyTag = (food: ObservedFood): string => {
@@ -1056,14 +1291,22 @@ function legacyPortionAndFamilyAgree(left: ObservedFood, right: ObservedFood): b
     if (/杏仁|\balmond\b/.test(text)) return "almond";
     if (/椰奶|椰子|\bcoconut\b/.test(text)) return "coconut";
     if (/脫脂|脱脂|skim|nonfat|fat[-\s]?free/.test(text)) return "skim";
-    if (/低脂|減脂|减脂|low[-\s]?fat|reduced[-\s]?fat|semi[-\s]?skimmed/.test(text)) return "low-fat";
+    if (
+      /低脂|減脂|减脂|low[-\s]?fat|reduced[-\s]?fat|semi[-\s]?skimmed/.test(
+        text
+      )
+    )
+      return "low-fat";
     if (/全脂|鮮奶|鲜奶|whole milk|fresh milk/.test(text)) return "whole";
     return "generic";
   };
   return familyTag(left) === familyTag(right);
 }
 
-function legacySingleRowHasMultiServingCue(food: ObservedFood, analysis: FoodAnalysis): boolean {
+function legacySingleRowHasMultiServingCue(
+  food: ObservedFood,
+  analysis: FoodAnalysis
+): boolean {
   if (food.duplicateMilkNotice === MERGED_DUPLICATE_MILK_NOTICE) return true;
   const text = [
     food.displayName,
@@ -1072,7 +1315,9 @@ function legacySingleRowHasMultiServingCue(food: ObservedFood, analysis: FoodAna
     food.preparationMethod ?? "",
     ...analysis.visibleEvidence,
   ].join(" ");
-  return /(?:[二兩两三四五六七八九2-9]|two|three|four|five|six|seven|eight|nine)\s*(?:個|个|隻|只)?\s*(?:玻璃杯|杯|紙盒|纸盒|盒|包|瓶|樽|glasses|cups?|cartons?|packages?|bottles?)/i.test(text);
+  return /(?:[二兩两三四五六七八九2-9]|two|three|four|five|six|seven|eight|nine)\s*(?:個|个|隻|只)?\s*(?:玻璃杯|杯|紙盒|纸盒|盒|包|瓶|樽|glasses|cups?|cartons?|packages?|bottles?)/i.test(
+    text
+  );
 }
 
 /**
@@ -1083,12 +1328,13 @@ function legacySingleRowHasMultiServingCue(food: ObservedFood, analysis: FoodAna
 function legacyCandidateMilkGroups(
   foods: readonly ObservedFood[],
   milkIndexes: readonly number[],
-  mergedTwoIntoOne: boolean,
+  mergedTwoIntoOne: boolean
 ): number[][] {
   if (milkIndexes.length < 2 || mergedTwoIntoOne) return [];
   if (milkIndexes.length === 2) return [[...milkIndexes]];
 
-  type LegacyFamily = "oat" | "soy" | "almond" | "coconut" | "dairy" | "generic";
+  type LegacyFamily =
+    "oat" | "soy" | "almond" | "coconut" | "dairy" | "generic";
   type LegacyVessel = "carton" | "bottle" | "glass";
   type LegacyContainerKind = LegacyVessel | "package" | "unknown" | "mixed";
 
@@ -1104,12 +1350,13 @@ function legacyCandidateMilkGroups(
       .join(" ")
       .toLowerCase();
     if (/燕麥奶|燕麦奶|(?:^|\s)oat milk(?:$|\s)/.test(text)) return "oat";
-    if (/豆漿|豆浆|豆奶|(?:^|\s)soy(?:a)? milk(?:$|\s)/.test(text)) return "soy";
+    if (/豆漿|豆浆|豆奶|(?:^|\s)soy(?:a)? milk(?:$|\s)/.test(text))
+      return "soy";
     if (/杏仁奶|(?:^|\s)almond milk(?:$|\s)/.test(text)) return "almond";
     if (/椰奶|(?:^|\s)coconut milk(?:$|\s)/.test(text)) return "coconut";
     if (
       /全脂|低脂|脫脂|脱脂|鮮奶|鲜奶|(?:^|\s)(?:whole milk|fresh milk|skim milk|low-fat milk|low fat milk)(?:$|\s)/.test(
-        text,
+        text
       )
     ) {
       return "dairy";
@@ -1126,9 +1373,21 @@ function legacyCandidateMilkGroups(
       .join(" ")
       .toLowerCase();
     const kinds = new Set<LegacyVessel>();
-    if (/紙盒|纸盒|紙包|纸包|利樂|利乐|carton|一盒|盒裝|盒装/.test(identityText)) kinds.add("carton");
-    if (/瓶子|玻璃樽|一瓶|一樽|瓶裝|瓶装|(?:^|\s)bottle(?:$|\s)/.test(identityText)) kinds.add("bottle");
-    if (/玻璃杯|杯裝|杯装|另一(?:個|个|隻|只)?杯|第二(?:個|个|隻|只)?杯|(?<!同)一杯|(?:^|\s)(?:glass|cup)(?:$|\s)/.test(identityText)) {
+    if (
+      /紙盒|纸盒|紙包|纸包|利樂|利乐|carton|一盒|盒裝|盒装/.test(identityText)
+    )
+      kinds.add("carton");
+    if (
+      /瓶子|玻璃樽|一瓶|一樽|瓶裝|瓶装|(?:^|\s)bottle(?:$|\s)/.test(
+        identityText
+      )
+    )
+      kinds.add("bottle");
+    if (
+      /玻璃杯|杯裝|杯装|另一(?:個|个|隻|只)?杯|第二(?:個|个|隻|只)?杯|(?<!同)一杯|(?:^|\s)(?:glass|cup)(?:$|\s)/.test(
+        identityText
+      )
+    ) {
       kinds.add("glass");
     }
     return kinds;
@@ -1138,14 +1397,21 @@ function legacyCandidateMilkGroups(
     const found = new Set<LegacyVessel>();
     const clauses = (food.notes ?? "")
       .split(/[，,。；;!！]/)
-      .map(clause => clause.trim())
+      .map((clause) => clause.trim())
       .filter(Boolean);
     for (const clause of clauses) {
       if (/[?？]/.test(clause)) continue;
       const kinds = new Set<LegacyVessel>();
-      if (/carton|package|紙盒|纸盒|紙包|纸包|利樂|利乐|盒裝|盒装/i.test(clause)) kinds.add("carton");
+      if (
+        /carton|package|紙盒|纸盒|紙包|纸包|利樂|利乐|盒裝|盒装/i.test(clause)
+      )
+        kinds.add("carton");
       if (/bottle|瓶|樽/i.test(clause)) kinds.add("bottle");
-      if (/玻璃杯|杯子|杯裝|杯装|\bglass\b|\bcup\b|另一(?:個|个|隻|只)?杯|第二(?:個|个|隻|只)?杯/i.test(clause)) {
+      if (
+        /玻璃杯|杯子|杯裝|杯装|\bglass\b|\bcup\b|另一(?:個|个|隻|只)?杯|第二(?:個|个|隻|只)?杯/i.test(
+          clause
+        )
+      ) {
         kinds.add("glass");
       }
       if (kinds.size === 1) {
@@ -1164,26 +1430,29 @@ function legacyCandidateMilkGroups(
     return "unknown";
   };
 
-  const entries = milkIndexes.map(index => ({
+  const entries = milkIndexes.map((index) => ({
     index,
     family: familyOfFood(foods[index]),
     kind: kindOfFood(foods[index]),
   }));
 
-  const resolved = entries.map(entry => {
+  const resolved = entries.map((entry) => {
     if (entry.family !== "generic") return { ...entry };
     const eligible = new Set(
       entries
         .filter(
-          other =>
+          (other) =>
             other.family !== "generic" &&
             entry.kind !== "unknown" &&
             entry.kind !== "mixed" &&
-            other.kind === entry.kind,
+            other.kind === entry.kind
         )
-        .map(other => other.family),
+        .map((other) => other.family)
     );
-    return { ...entry, family: eligible.size === 1 ? [...eligible][0] : entry.family };
+    return {
+      ...entry,
+      family: eligible.size === 1 ? [...eligible][0] : entry.family,
+    };
   });
 
   const groups = new Map<string, number[]>();
@@ -1191,54 +1460,79 @@ function legacyCandidateMilkGroups(
     const possibleKinds = new Set(
       resolved
         .filter(
-          other =>
+          (other) =>
             other.family === entry.family &&
             other.kind !== "unknown" &&
-            other.kind !== "mixed",
+            other.kind !== "mixed"
         )
-        .map(other => other.kind),
+        .map((other) => other.kind)
     );
     const effectiveKind =
-      entry.kind === "unknown" && possibleKinds.size === 1 ? [...possibleKinds][0] : entry.kind;
+      entry.kind === "unknown" && possibleKinds.size === 1
+        ? [...possibleKinds][0]
+        : entry.kind;
     const key = `${entry.family}:${effectiveKind}`;
     groups.set(key, [...(groups.get(key) ?? []), entry.index]);
   }
-  return [...groups.values()].filter(group => group.length >= 2);
+  return [...groups.values()].filter((group) => group.length >= 2);
 }
 
 export function projectLegacyMilkShadow(
   analysis: FoodAnalysis,
-  options: ShadowLegacyOptions = {},
+  options: ShadowLegacyOptions = {}
 ): ShadowSideProjection {
-  if (typeof options !== "object" || options === null || Array.isArray(options)) {
+  if (
+    typeof options !== "object" ||
+    options === null ||
+    Array.isArray(options)
+  ) {
     throw new ServingContractError("legacy shadow options must be an object");
   }
   if (
     options.sceneId !== undefined &&
-    (typeof options.sceneId !== "string" || options.sceneId.trim().length === 0 || options.sceneId.length > 200)
+    (typeof options.sceneId !== "string" ||
+      options.sceneId.trim().length === 0 ||
+      options.sceneId.length > 200)
   ) {
-    throw new ServingContractError("sceneId must be a non-empty string of at most 200 characters");
+    throw new ServingContractError(
+      "sceneId must be a non-empty string of at most 200 characters"
+    );
   }
   const sceneId = options.sceneId ? options.sceneId.trim() : "shadow-scene";
   const choices = validateUserMilkTypeChoices(options.userMilkTypeChoices);
 
   const parsedAnalysis = foodAnalysisSchema.safeParse(analysis);
-  if (!parsedAnalysis.success || parsedAnalysis.data.foods.length > MAX_OBSERVED_ROWS) {
-    throw new ServingContractError("invalid FoodAnalysis supplied to projectLegacyMilkShadow");
+  if (
+    !parsedAnalysis.success ||
+    parsedAnalysis.data.foods.length > MAX_OBSERVED_ROWS
+  ) {
+    throw new ServingContractError(
+      "invalid FoodAnalysis supplied to projectLegacyMilkShadow"
+    );
   }
 
   const clonedInput = cloneFoodAnalysis(parsedAnalysis.data);
-  const interpreted = interpretServingEvidence({ sceneId, analysis: clonedInput });
+  const interpreted = interpretServingEvidence({
+    sceneId,
+    analysis: clonedInput,
+  });
   const rowByOriginalIndex = new Map<number, ObservedFoodRow>(
-    interpreted.rows.map(row => [row.originalIndex, row]),
+    interpreted.rows.map((row) => [row.originalIndex, row])
   );
 
-  const rawMilkIndices = clonedInput.foods.flatMap((food, index) => (isMilkDrink(food) ? [index] : []));
+  const rawMilkIndices = clonedInput.foods.flatMap((food, index) =>
+    isMilkDrink(food) ? [index] : []
+  );
   const prepared = preparePhotoMilkAnalysis(clonedInput);
-  const editableAll = assignEntrySource(createEditableFoodItems(prepared.foods), prepared);
+  const editableAll = assignEntrySource(
+    createEditableFoodItems(prepared.foods),
+    prepared
+  );
 
   // Determine how `dedupeIdenticalContainerMilk` mapped raw indices to prepared rows.
-  const mergedTwoIntoOne = prepared.foods.length < clonedInput.foods.length && rawMilkIndices.length === 2;
+  const mergedTwoIntoOne =
+    prepared.foods.length < clonedInput.foods.length &&
+    rawMilkIndices.length === 2;
 
   // Map each prepared index to the raw index(es) that produced it.
   const preparedRawIndices: number[][] = [];
@@ -1263,52 +1557,61 @@ export function projectLegacyMilkShadow(
   // Apply optional user milk type choices (keyed by canonical rowId or semanticKey).
   const chosenItems = editableAll.map((item, prepIndex) => {
     const rawIdxs = preparedRawIndices[prepIndex] ?? [];
-    const rawRows = rawIdxs.map(idx => rowByOriginalIndex.get(idx)).filter((r): r is ObservedFoodRow => r !== undefined);
+    const rawRows = rawIdxs
+      .map((idx) => rowByOriginalIndex.get(idx))
+      .filter((r): r is ObservedFoodRow => r !== undefined);
     const matchedChoice = rawRows
-      .map(row => choices[row.rowId] ?? choices[row.semanticKey])
+      .map((row) => choices[row.rowId] ?? choices[row.semanticKey])
       .find((value): value is UserMilkTypeChoice => value !== undefined);
     return matchedChoice ? applyLegacyMilkChoice(item, matchedChoice) : item;
   });
 
   const provider = new LocalNutritionProvider();
   const mealContext = mealPlantMilkContext({ analysis: prepared });
-  const matches = chosenItems.map(food =>
+  const matches = chosenItems.map((food) =>
     provider.resolve(
       {
         ...food,
         portionMin: food.portionMin ?? 1,
         portionMax: food.portionMax ?? 1,
       },
-      mealContext,
-    ),
+      mealContext
+    )
   );
   const calculatedFoods = chosenItems.map((food, index) =>
-    calculateFoodNutrition(food, hasKnownPortion(food) ? (matches[index] ?? null) : null),
+    calculateFoodNutrition(
+      food,
+      hasKnownPortion(food) ? (matches[index] ?? null) : null
+    )
   );
   const calculatedMeal = calculateMealNutrition(calculatedFoods);
 
   // Detect which candidate duplicate group(s) actually had a `suspectedDuplicateMilk` tie-break.
   const suspectedIndicesInPrepared = new Set<number>();
   chosenItems.forEach((item, index) => {
-    if (item.suspectedDuplicateMilk === true) suspectedIndicesInPrepared.add(index);
+    if (item.suspectedDuplicateMilk === true)
+      suspectedIndicesInPrepared.add(index);
   });
 
   const candidateGroups = legacyCandidateMilkGroups(
     clonedInput.foods,
     rawMilkIndices,
-    mergedTwoIntoOne,
+    mergedTwoIntoOne
   );
   const ambiguousDuplicateRawIndices = new Set<number>();
   let ambiguousDuplicateGroupCount = 0;
   for (const group of candidateGroups) {
-    if (group.some(rawIdx => suspectedIndicesInPrepared.has(rawIdx))) {
+    if (group.some((rawIdx) => suspectedIndicesInPrepared.has(rawIdx))) {
       ambiguousDuplicateGroupCount += 1;
       for (const rawIdx of group) {
         ambiguousDuplicateRawIndices.add(rawIdx);
       }
     }
   }
-  if (suspectedIndicesInPrepared.size > 0 && ambiguousDuplicateGroupCount === 0) {
+  if (
+    suspectedIndicesInPrepared.size > 0 &&
+    ambiguousDuplicateGroupCount === 0
+  ) {
     ambiguousDuplicateGroupCount = 1;
     for (const rawIdx of suspectedIndicesInPrepared) {
       ambiguousDuplicateRawIndices.add(rawIdx);
@@ -1333,7 +1636,7 @@ export function projectLegacyMilkShadow(
 
     const rawIdxs = preparedRawIndices[prepIndex] ?? [];
     const rawRows = rawIdxs
-      .map(idx => rowByOriginalIndex.get(idx))
+      .map((idx) => rowByOriginalIndex.get(idx))
       .filter((row): row is ObservedFoodRow => row !== undefined);
     const match = matches[prepIndex] ?? null;
 
@@ -1351,17 +1654,21 @@ export function projectLegacyMilkShadow(
       }
     } else if (
       item.suspectedDuplicateMilk === true ||
-      rawIdxs.some(idx => ambiguousDuplicateRawIndices.has(idx))
+      rawIdxs.some((idx) => ambiguousDuplicateRawIndices.has(idx))
     ) {
       // Scoped strictly to the candidate duplicate group that had a suspectedDuplicateMilk
       // tie-break; unrelated milk servings in other groups preserve their known binding.
       binding = unknownValue("unbound");
-    } else if (rawRows.length === 1 && legacySingleRowHasMultiServingCue(item, clonedInput)) {
+    } else if (
+      rawRows.length === 1 &&
+      legacySingleRowHasMultiServingCue(item, clonedInput)
+    ) {
       // Single row that swallowed multiple containers or describes an aggregate count:
       // provenance to the single raw observation is known, or if it has merge notice it is unbound.
-      binding = item.duplicateMilkNotice === MERGED_DUPLICATE_MILK_NOTICE
-        ? unknownValue("unbound")
-        : known(makeBinding("single_observation", rawRows));
+      binding =
+        item.duplicateMilkNotice === MERGED_DUPLICATE_MILK_NOTICE
+          ? unknownValue("unbound")
+          : known(makeBinding("single_observation", rawRows));
     } else {
       binding = known(makeBinding("single_observation", rawRows));
     }
@@ -1378,11 +1685,11 @@ export function projectLegacyMilkShadow(
 
     const portion: Known<PortionMeaning> = hasPortion
       ? known({
-        purpose: "personal",
-        amount: { min: item.portionMin!, max: item.portionMax! },
-        unit: item.unit,
-        multiplicity: 1,
-      })
+          purpose: "personal",
+          amount: { min: item.portionMin!, max: item.portionMax! },
+          unit: item.unit,
+          multiplicity: 1,
+        })
       : unsupportedUnit
         ? unknownValue("unsupported_reference")
         : unknownValue("not_observed");
@@ -1395,7 +1702,8 @@ export function projectLegacyMilkShadow(
       const suspectedUnsupported =
         unsupportedFamily ||
         unsupportedUnit ||
-        (portion.state === "unknown" && portion.reason === "unsupported_reference");
+        (portion.state === "unknown" &&
+          portion.reason === "unsupported_reference");
       if (suspectedUnsupported) {
         hasUnsupportedPendingUnit = true;
       }
@@ -1413,7 +1721,8 @@ export function projectLegacyMilkShadow(
       continue;
     }
     const matchedProfileId = match?.profile?.id ?? null;
-    const unitConversionMissing = match?.coverageReason === "UNIT_CONVERSION_MISSING";
+    const unitConversionMissing =
+      match?.coverageReason === "UNIT_CONVERSION_MISSING";
 
     // When unit conversion is missing on whole/oat/soy, resolver sets profile: null
     // with coverageReason === "UNIT_CONVERSION_MISSING". Recover the intended catalog
@@ -1429,7 +1738,7 @@ export function projectLegacyMilkShadow(
           portionMin: 1,
           portionMax: 1,
         },
-        mealContext,
+        mealContext
       );
       if (mlProbe?.profile?.id) {
         profile = resolveCatalogReferenceByCatalogId(mlProbe.profile.id);
@@ -1448,7 +1757,10 @@ export function projectLegacyMilkShadow(
       confirmedUnitCount += 1;
       const nutrients = calculateUnitNutrients(portion.value, profile.value);
       if (nutrients.state === "known") {
-        confirmedSubtotalValue = addNutrients(confirmedSubtotalValue, nutrients.value);
+        confirmedSubtotalValue = addNutrients(
+          confirmedSubtotalValue,
+          nutrients.value
+        );
         units.push({
           binding,
           portion,
@@ -1469,8 +1781,10 @@ export function projectLegacyMilkShadow(
     } else {
       pendingCount += 1;
       const pendingUnsupported =
-        (profile.state === "unknown" && profile.reason === "unsupported_reference") ||
-        (portion.state === "unknown" && portion.reason === "unsupported_reference") ||
+        (profile.state === "unknown" &&
+          profile.reason === "unsupported_reference") ||
+        (portion.state === "unknown" &&
+          portion.reason === "unsupported_reference") ||
         unsupportedUnit;
       if (pendingUnsupported) {
         hasUnsupportedPendingUnit = true;
@@ -1487,22 +1801,35 @@ export function projectLegacyMilkShadow(
     }
   }
 
-  units.sort((left, right) => (unitSortKey(left) < unitSortKey(right) ? -1 : unitSortKey(left) > unitSortKey(right) ? 1 : 0));
+  units.sort((left, right) =>
+    unitSortKey(left) < unitSortKey(right)
+      ? -1
+      : unitSortKey(left) > unitSortKey(right)
+        ? 1
+        : 0
+  );
 
   const hasSuspectedDuplicates = suspectedIndicesInPrepared.size > 0;
   const singleRowMultiCue =
     rawMilkIndices.length === 1 &&
-    chosenItems.some(item => isMilkDrink(item) && legacySingleRowHasMultiServingCue(item, clonedInput));
+    chosenItems.some(
+      (item) =>
+        isMilkDrink(item) &&
+        legacySingleRowHasMultiServingCue(item, clonedInput)
+    );
   const mergeHadConflict =
     mergedTwoIntoOne &&
     rawMilkIndices.length === 2 &&
-    !legacyPortionAndFamilyAgree(clonedInput.foods[rawMilkIndices[0]], clonedInput.foods[rawMilkIndices[1]]);
+    !legacyPortionAndFamilyAgree(
+      clonedInput.foods[rawMilkIndices[0]],
+      clonedInput.foods[rawMilkIndices[1]]
+    );
 
   const physicalCountKnown =
     !hasSuspectedDuplicates &&
     !singleRowMultiCue &&
     !mergeHadConflict &&
-    units.every(unit => unit.binding.state === "known");
+    units.every((unit) => unit.binding.state === "known");
 
   const totalPreparedMilkRows = confirmedUnitCount + pendingCount;
   const physicalServingCount: Known<number> =
@@ -1528,7 +1855,8 @@ export function projectLegacyMilkShadow(
         ? known(pendingCount)
         : unknownValue("not_observed");
 
-  const unresolved = hasSuspectedDuplicates || pendingCount > 0 || hasUnsupportedConfirmedUnit;
+  const unresolved =
+    hasSuspectedDuplicates || pendingCount > 0 || hasUnsupportedConfirmedUnit;
 
   const unresolvedGroupCount: Known<number> = hasSuspectedDuplicates
     ? known(ambiguousDuplicateGroupCount)
@@ -1544,7 +1872,9 @@ export function projectLegacyMilkShadow(
     confirmedSubtotal.state === "unknown"
       ? confirmedSubtotal
       : unresolved
-        ? unknownValue(hasUnsupportedPendingUnit ? "unsupported_reference" : "not_observed")
+        ? unknownValue(
+            hasUnsupportedPendingUnit ? "unsupported_reference" : "not_observed"
+          )
         : confirmedSubtotal;
 
   const coverage: Known<MealCoverage> = hasUnsupportedConfirmedUnit
@@ -1552,7 +1882,7 @@ export function projectLegacyMilkShadow(
     : known(calculatedMeal.coverage);
 
   const coverageDenominator: Known<number> = known(
-    chosenItems.filter(item => item.suspectedDuplicateMilk !== true).length,
+    chosenItems.filter((item) => item.suspectedDuplicateMilk !== true).length
   );
 
   return shadowSideProjectionSchema.parse({
@@ -1581,18 +1911,21 @@ export function projectLegacyMilkShadow(
 
 function slotSourceRows(
   slot: SupportedServingSlot,
-  rowById: ReadonlyMap<string, ObservedFoodRow>,
+  rowById: ReadonlyMap<string, ObservedFoodRow>
 ): ObservedFoodRow[] {
   return slot.sourceCandidateIds
-    .filter(candidateId => candidateId.startsWith("cand:") && !candidateId.startsWith("cand:obj:"))
-    .map(candidateId => rowById.get(candidateId.slice("cand:".length)))
+    .filter(
+      (candidateId) =>
+        candidateId.startsWith("cand:") && !candidateId.startsWith("cand:obj:")
+    )
+    .map((candidateId) => rowById.get(candidateId.slice("cand:".length)))
     .filter((row): row is ObservedFoodRow => row !== undefined);
 }
 
 function deriveSlotBinding(
   slot: SupportedServingSlot,
   rowById: ReadonlyMap<string, ObservedFoodRow>,
-  liveSlotsInSamePool: readonly SupportedServingSlot[],
+  liveSlotsInSamePool: readonly SupportedServingSlot[]
 ): Known<PrivateServingBinding> {
   const sourceRows = slotSourceRows(slot, rowById);
 
@@ -1600,8 +1933,12 @@ function deriveSlotBinding(
     return unknownValue("unbound");
   }
 
-  const resolvedPortion = slot.portion.state === "resolved" ? slot.portion.value : null;
-  if (resolvedPortion?.purpose === "aggregate_consumed" || slot.multiplicity > 1) {
+  const resolvedPortion =
+    slot.portion.state === "resolved" ? slot.portion.value : null;
+  if (
+    resolvedPortion?.purpose === "aggregate_consumed" ||
+    slot.multiplicity > 1
+  ) {
     return known(makeBinding("aggregate_population", sourceRows));
   }
 
@@ -1618,13 +1955,24 @@ function deriveSlotBinding(
   // Multiple slots share the same candidate pool (e.g. cardinality expansion).
   // Bijective attribution is only possible when slot count equals source row count
   // and all source rows in the pool have identical semanticKeys.
-  const uniqueSemanticKeys = new Set(sourceRows.map(row => row.semanticKey));
-  if (liveSlotsInSamePool.length === sourceRows.length && uniqueSemanticKeys.size === 1) {
-    const orderedPoolSlots = [...liveSlotsInSamePool].sort((a, b) => (a.slotId < b.slotId ? -1 : 1));
-    const orderedPoolRows = [...sourceRows].sort((a, b) => (a.rowId < b.rowId ? -1 : 1));
-    const slotIndex = orderedPoolSlots.findIndex(candidate => candidate.slotId === slot.slotId);
+  const uniqueSemanticKeys = new Set(sourceRows.map((row) => row.semanticKey));
+  if (
+    liveSlotsInSamePool.length === sourceRows.length &&
+    uniqueSemanticKeys.size === 1
+  ) {
+    const orderedPoolSlots = [...liveSlotsInSamePool].sort((a, b) =>
+      a.slotId < b.slotId ? -1 : 1
+    );
+    const orderedPoolRows = [...sourceRows].sort((a, b) =>
+      a.rowId < b.rowId ? -1 : 1
+    );
+    const slotIndex = orderedPoolSlots.findIndex(
+      (candidate) => candidate.slotId === slot.slotId
+    );
     if (slotIndex >= 0 && slotIndex < orderedPoolRows.length) {
-      return known(makeBinding("single_observation", [orderedPoolRows[slotIndex]]));
+      return known(
+        makeBinding("single_observation", [orderedPoolRows[slotIndex]])
+      );
     }
   }
 
@@ -1640,21 +1988,29 @@ function deriveSlotBinding(
  * and must never be read as this value.
  */
 function callerAuthorizedDecisions(
-  options: ReconciledShadowProjectionOptions | undefined,
+  options: ReconciledShadowProjectionOptions | undefined
 ): readonly UserServingDecision[] | undefined {
   if (options === undefined) return undefined;
-  if (typeof options !== "object" || options === null || Array.isArray(options)) {
+  if (
+    typeof options !== "object" ||
+    options === null ||
+    Array.isArray(options)
+  ) {
     throw new ServingContractError("invalid ReconciledShadowProjectionOptions");
   }
   if (options.decisions === undefined) return undefined;
   if (!Array.isArray(options.decisions)) {
-    throw new ServingContractError("caller-authorized decisions must be an array");
+    throw new ServingContractError(
+      "caller-authorized decisions must be an array"
+    );
   }
   const parsed = servingDecisionListSchema.safeParse(options.decisions);
   if (!parsed.success) {
     throw new ServingContractError(
       "invalid caller-authorized decisions",
-      parsed.error.issues.map(issue => `${issue.path.join(".") || "<root>"}: ${issue.message}`),
+      parsed.error.issues.map(
+        (issue) => `${issue.path.join(".") || "<root>"}: ${issue.message}`
+      )
     );
   }
   return [...parsed.data];
@@ -1676,15 +2032,18 @@ function callerAuthorizedDecisions(
 function verifyAuthenticReconciliation(
   validated: ServingReconciliation,
   rawAnalysis: unknown,
-  options?: ReconciledShadowProjectionOptions,
+  options?: ReconciledShadowProjectionOptions
 ): void {
   if (rawAnalysis === undefined || rawAnalysis === null) {
     throw new ServingContractError(
-      "trusted rawAnalysis is required to project reconciled milk nutrition",
+      "trusted rawAnalysis is required to project reconciled milk nutrition"
     );
   }
 
-  if (options !== undefined && (typeof options !== "object" || options === null || Array.isArray(options))) {
+  if (
+    options !== undefined &&
+    (typeof options !== "object" || options === null || Array.isArray(options))
+  ) {
     throw new ServingContractError("invalid ReconciledShadowProjectionOptions");
   }
 
@@ -1696,14 +2055,19 @@ function verifyAuthenticReconciliation(
       options.sceneId.trim() !== validated.sceneId
     ) {
       throw new ServingContractError(
-        "reconciliation sceneId does not match caller sceneId",
+        "reconciliation sceneId does not match caller sceneId"
       );
     }
   }
 
   const parsedAnalysis = foodAnalysisSchema.safeParse(rawAnalysis);
-  if (!parsedAnalysis.success || parsedAnalysis.data.foods.length > MAX_OBSERVED_ROWS) {
-    throw new ServingContractError("invalid rawAnalysis supplied to projectReconciledMilkShadow");
+  if (
+    !parsedAnalysis.success ||
+    parsedAnalysis.data.foods.length > MAX_OBSERVED_ROWS
+  ) {
+    throw new ServingContractError(
+      "invalid rawAnalysis supplied to projectReconciledMilkShadow"
+    );
   }
 
   const authorizedDecisions = callerAuthorizedDecisions(options);
@@ -1720,17 +2084,23 @@ function verifyAuthenticReconciliation(
 
   if (validated.sourceDigest !== authoritative.sourceDigest) {
     throw new ServingContractError(
-      "reconciliation sourceDigest does not match authoritative evidence from rawAnalysis",
+      "reconciliation sourceDigest does not match authoritative evidence from rawAnalysis"
     );
   }
-  if (canonicalJson(validated.acceptedDecisions) !== canonicalJson(authoritative.acceptedDecisions)) {
+  if (
+    canonicalJson(validated.acceptedDecisions) !==
+    canonicalJson(authoritative.acceptedDecisions)
+  ) {
     throw new ServingContractError(
-      "reconciliation acceptedDecisions are not authorized by the caller",
+      "reconciliation acceptedDecisions are not authorized by the caller"
     );
   }
-  if (canonicalJson(validated.rejectedDecisions) !== canonicalJson(authoritative.rejectedDecisions)) {
+  if (
+    canonicalJson(validated.rejectedDecisions) !==
+    canonicalJson(authoritative.rejectedDecisions)
+  ) {
     throw new ServingContractError(
-      "reconciliation rejectedDecisions do not match authoritative reconciliation",
+      "reconciliation rejectedDecisions do not match authoritative reconciliation"
     );
   }
   if (
@@ -1738,7 +2108,7 @@ function verifyAuthenticReconciliation(
     canonicalJson(confirmedPortionPlan(authoritative))
   ) {
     throw new ServingContractError(
-      "reconciliation confirmed portion ownership does not match authoritative reconciliation",
+      "reconciliation confirmed portion ownership does not match authoritative reconciliation"
     );
   }
   if (
@@ -1746,12 +2116,12 @@ function verifyAuthenticReconciliation(
     canonicalJson(semanticDecisionView(authoritative))
   ) {
     throw new ServingContractError(
-      "reconciliation semanticDecisionView does not match authoritative reconciliation for rawAnalysis and decisions",
+      "reconciliation semanticDecisionView does not match authoritative reconciliation for rawAnalysis and decisions"
     );
   }
   if (canonicalJson(validated) !== canonicalJson(authoritative)) {
     throw new ServingContractError(
-      "reconciliation payload does not match authoritative reconciliation for rawAnalysis and decisions",
+      "reconciliation payload does not match authoritative reconciliation for rawAnalysis and decisions"
     );
   }
 }
@@ -1767,7 +2137,7 @@ function verifyAuthenticReconciliation(
 export function projectReconciledMilkShadow(
   reconciliation: ServingReconciliation,
   rawAnalysis: FoodAnalysis,
-  options?: ReconciledShadowProjectionOptions,
+  options?: ReconciledShadowProjectionOptions
 ): ShadowSideProjection {
   // Enforce strict reconciliation validation, confirmedPortionPlan ownership,
   // and authoritative evidence/decision binding before any nutrition calculation.
@@ -1782,23 +2152,30 @@ export function projectReconciledMilkShadow(
     if (error instanceof z.ZodError) {
       throw new ServingContractError(
         "invalid serving reconciliation contract",
-        error.issues.map(issue => `${issue.path.join(".") || "<root>"}: ${issue.message}`),
+        error.issues.map(
+          (issue) => `${issue.path.join(".") || "<root>"}: ${issue.message}`
+        )
       );
     }
     throw error;
   }
 
   const rowById = new Map<string, ObservedFoodRow>(
-    validated.rows.map(row => [row.rowId, row]),
+    validated.rows.map((row) => [row.rowId, row])
   );
   const slotById = new Map<string, SupportedServingSlot>(
-    validated.supportedSlots.map(slot => [slot.slotId, slot]),
+    validated.supportedSlots.map((slot) => [slot.slotId, slot])
   );
 
-  const liveSlots = validated.supportedSlots.filter(slot => slot.status !== "dismissed");
+  const liveSlots = validated.supportedSlots.filter(
+    (slot) => slot.status !== "dismissed"
+  );
   const slotsByScope = new Map<string, SupportedServingSlot[]>();
   for (const slot of liveSlots) {
-    slotsByScope.set(slot.scopeId, [...(slotsByScope.get(slot.scopeId) ?? []), slot]);
+    slotsByScope.set(slot.scopeId, [
+      ...(slotsByScope.get(slot.scopeId) ?? []),
+      slot,
+    ]);
   }
 
   const units: ShadowUnitProjection[] = [];
@@ -1809,32 +2186,44 @@ export function projectReconciledMilkShadow(
 
   // 1. Project confirmed accounting units (cross-checked against confirmedPortionPlan)
   if (verifiedPlan.length !== validated.confirmed.length) {
-    throw new ServingContractError("confirmedPortionPlan length mismatch with validated.confirmed");
+    throw new ServingContractError(
+      "confirmedPortionPlan length mismatch with validated.confirmed"
+    );
   }
 
   for (const confirmedUnit of validated.confirmed) {
     const slotId = confirmedUnit.slotIds[0];
     const slot = slotById.get(slotId);
     if (!slot) {
-      throw new ServingContractError(`confirmed unit ${confirmedUnit.unitId} missing slot ${slotId}`);
+      throw new ServingContractError(
+        `confirmed unit ${confirmedUnit.unitId} missing slot ${slotId}`
+      );
     }
     const poolSlots = slotsByScope.get(slot.scopeId) ?? [slot];
     const binding = deriveSlotBinding(slot, rowById, poolSlots);
     const portionValue: PortionMeaning = {
       purpose: confirmedUnit.portion.purpose,
-      amount: { min: confirmedUnit.portion.min, max: confirmedUnit.portion.max },
+      amount: {
+        min: confirmedUnit.portion.min,
+        max: confirmedUnit.portion.max,
+      },
       unit: confirmedUnit.portion.unit,
       multiplicity: confirmedUnit.multiplicity,
     };
     const portion = known(portionValue);
-    const profile = resolveCatalogReferenceByServingProfile(confirmedUnit.profileId);
+    const profile = resolveCatalogReferenceByServingProfile(
+      confirmedUnit.profileId
+    );
 
     confirmedPhysicalCount += confirmedUnit.multiplicity;
 
     if (profile.state === "known") {
       const nutrients = calculateUnitNutrients(portionValue, profile.value);
       if (nutrients.state === "known") {
-        confirmedSubtotalValue = addNutrients(confirmedSubtotalValue, nutrients.value);
+        confirmedSubtotalValue = addNutrients(
+          confirmedSubtotalValue,
+          nutrients.value
+        );
         units.push({
           binding,
           portion,
@@ -1865,8 +2254,11 @@ export function projectReconciledMilkShadow(
   }
 
   // 2. Project pending supported slots (`status === "pending"`)
-  const pendingSlots = liveSlots.filter(slot => slot.status === "pending");
-  const pendingPhysicalCount = pendingSlots.reduce((sum, slot) => sum + slot.multiplicity, 0);
+  const pendingSlots = liveSlots.filter((slot) => slot.status === "pending");
+  const pendingPhysicalCount = pendingSlots.reduce(
+    (sum, slot) => sum + slot.multiplicity,
+    0
+  );
 
   for (const slot of pendingSlots) {
     const poolSlots = slotsByScope.get(slot.scopeId) ?? [slot];
@@ -1875,23 +2267,26 @@ export function projectReconciledMilkShadow(
 
     const hasUnsupportedRawUnit =
       sourceRows.length > 0 &&
-      sourceRows.every(row => !isSupportedMilkPortionUnit(row.raw.unit));
+      sourceRows.every((row) => !isSupportedMilkPortionUnit(row.raw.unit));
 
     const portion: Known<PortionMeaning> =
       slot.portion.state === "resolved"
         ? known({
-          purpose: slot.portion.value.purpose,
-          amount: { min: slot.portion.value.min, max: slot.portion.value.max },
-          unit: slot.portion.value.unit,
-          multiplicity: slot.multiplicity,
-        })
+            purpose: slot.portion.value.purpose,
+            amount: {
+              min: slot.portion.value.min,
+              max: slot.portion.value.max,
+            },
+            unit: slot.portion.value.unit,
+            multiplicity: slot.multiplicity,
+          })
         : hasUnsupportedRawUnit
           ? unknownValue("unsupported_reference")
           : unknownValue("not_observed");
 
     const hasBlendedSourceRow =
       slot.profile.state !== "resolved" &&
-      sourceRows.some(row => hasBlendedMilkIdentity(row.raw));
+      sourceRows.some((row) => hasBlendedMilkIdentity(row.raw));
 
     const unsupportedProfile =
       slot.pendingReasons.includes("profile_unavailable") ||
@@ -1905,11 +2300,14 @@ export function projectReconciledMilkShadow(
         : unknownValue("not_observed");
 
     const unsupportedPortionUnit =
-      (portion.state === "known" && !isSupportedMilkPortionUnit(portion.value.unit)) ||
-      (portion.state === "unknown" && portion.reason === "unsupported_reference");
+      (portion.state === "known" &&
+        !isSupportedMilkPortionUnit(portion.value.unit)) ||
+      (portion.state === "unknown" &&
+        portion.reason === "unsupported_reference");
 
     const pendingUnsupported =
-      (profile.state === "unknown" && profile.reason === "unsupported_reference") ||
+      (profile.state === "unknown" &&
+        profile.reason === "unsupported_reference") ||
       unsupportedPortionUnit;
 
     if (pendingUnsupported) {
@@ -1927,7 +2325,13 @@ export function projectReconciledMilkShadow(
     });
   }
 
-  units.sort((left, right) => (unitSortKey(left) < unitSortKey(right) ? -1 : unitSortKey(left) > unitSortKey(right) ? 1 : 0));
+  units.sort((left, right) =>
+    unitSortKey(left) < unitSortKey(right)
+      ? -1
+      : unitSortKey(left) > unitSortKey(right)
+        ? 1
+        : 0
+  );
 
   const effectiveUnresolvedGroups = validated.summary.unresolvedGroupCount;
   const hasOpenAmbiguity =
@@ -1935,24 +2339,33 @@ export function projectReconciledMilkShadow(
     validated.summary.cardinalityReviewRequired;
 
   const hasExclusiveOrConflictHypothesis = validated.unresolved.some(
-    group =>
+    (group) =>
       group.kind === "exclusive_candidates" ||
       group.kind === "family_conflict" ||
       group.kind === "relation_conflict" ||
-      group.reasonCodes.includes("competing_maximum_cliques"),
+      group.reasonCodes.includes("competing_maximum_cliques")
   );
 
-  const observedMilkRows = validated.rows.filter(row => row.subject.milkCandidate).length;
+  const observedMilkRows = validated.rows.filter(
+    (row) => row.subject.milkCandidate
+  ).length;
 
   const physicalServingCount: Known<number> = hasOpenAmbiguity
     ? unknownValue("not_observed")
     : known(validated.summary.supportedServingCount);
 
   const confirmedUnitCount = validated.confirmed.length;
-  const confirmedPhysicalServingCount: Known<number> = known(confirmedPhysicalCount);
-  const supportedPhysicalServingCount: Known<number> = known(validated.summary.supportedServingCount);
-  const pendingSlotCount: Known<number> = known(validated.summary.pendingSlotCount);
-  const pendingPhysicalServingCount: Known<number> = known(pendingPhysicalCount);
+  const confirmedPhysicalServingCount: Known<number> = known(
+    confirmedPhysicalCount
+  );
+  const supportedPhysicalServingCount: Known<number> = known(
+    validated.summary.supportedServingCount
+  );
+  const pendingSlotCount: Known<number> = known(
+    validated.summary.pendingSlotCount
+  );
+  const pendingPhysicalServingCount: Known<number> =
+    known(pendingPhysicalCount);
   const unresolvedGroupCount: Known<number> = known(effectiveUnresolvedGroups);
 
   const unresolved =
@@ -1968,26 +2381,35 @@ export function projectReconciledMilkShadow(
     confirmedSubtotal.state === "unknown"
       ? confirmedSubtotal
       : unresolved
-        ? unknownValue(hasUnsupportedPendingUnit ? "unsupported_reference" : "not_observed")
+        ? unknownValue(
+            hasUnsupportedPendingUnit ? "unsupported_reference" : "not_observed"
+          )
         : confirmedSubtotal;
 
   // Non-milk rows from validated.rows
   const nonMilkRawFoods = validated.rows
-    .filter(row => !row.subject.milkCandidate)
+    .filter((row) => !row.subject.milkCandidate)
     .sort((a, b) => a.originalIndex - b.originalIndex)
-    .map(row => cloneFood(row.raw));
-  const nonMilkEditable = createEditableFoodItems(nonMilkRawFoods).map(item => ({
-    ...item,
-    entrySource: "photo" as const,
-  }));
+    .map((row) => cloneFood(row.raw));
+  const nonMilkEditable = createEditableFoodItems(nonMilkRawFoods).map(
+    (item) => ({
+      ...item,
+      entrySource: "photo" as const,
+    })
+  );
   const nonMilk = projectNonMilkFoods(nonMilkEditable);
 
   // Derive Shadow meal coverage with explicit eligible/unsupported/pending accounting
-  const includedMilkUnits = units.filter(unit => unit.includedInConfirmedSubtotal).length;
+  const includedMilkUnits = units.filter(
+    (unit) => unit.includedInConfirmedSubtotal
+  ).length;
   const activeMilkSlotUnits =
     confirmedUnitCount +
     validated.summary.pendingSlotCount +
-    (confirmedUnitCount + validated.summary.pendingSlotCount === 0 && hasOpenAmbiguity ? 1 : 0);
+    (confirmedUnitCount + validated.summary.pendingSlotCount === 0 &&
+    hasOpenAmbiguity
+      ? 1
+      : 0);
   const totalDenominator = nonMilk.unitCount + activeMilkSlotUnits;
   const totalNumerator = nonMilk.includedCount + includedMilkUnits;
 
@@ -1997,7 +2419,9 @@ export function projectReconciledMilkShadow(
   } else {
     const baseCoverage = classifyMealCoverage(totalNumerator, totalDenominator);
     const adjustedCoverage: MealCoverage =
-      hasOpenAmbiguity && baseCoverage === "complete" ? "partial" : baseCoverage;
+      hasOpenAmbiguity && baseCoverage === "complete"
+        ? "partial"
+        : baseCoverage;
     coverage = known(adjustedCoverage);
   }
 
@@ -2025,38 +2449,54 @@ export function projectReconciledMilkShadow(
 // Semantic comparison engine
 // ---------------------------------------------------------------------------
 
-function withinTolerance(left: number, right: number, tolerance = NUTRIENT_COMPARISON_TOLERANCE): boolean {
+function withinTolerance(
+  left: number,
+  right: number,
+  tolerance = NUTRIENT_COMPARISON_TOLERANCE
+): boolean {
   return Math.abs(left - right) <= tolerance;
 }
 
 function rangeMatches(
   left: NutrientRangeValue,
   right: NutrientRangeValue,
-  tolerance = NUTRIENT_COMPARISON_TOLERANCE,
+  tolerance = NUTRIENT_COMPARISON_TOLERANCE
 ): boolean {
-  return withinTolerance(left.min, right.min, tolerance) && withinTolerance(left.max, right.max, tolerance);
+  return (
+    withinTolerance(left.min, right.min, tolerance) &&
+    withinTolerance(left.max, right.max, tolerance)
+  );
 }
 
 function collectNutrientDifferences(
   left: ShadowNutrients,
   right: ShadowNutrients,
-  differences: Set<SemanticDifferenceCode>,
+  differences: Set<SemanticDifferenceCode>
 ): void {
   if (!rangeMatches(left.kcal, right.kcal)) differences.add("kcal_mismatch");
-  if (!rangeMatches(left.protein, right.protein)) differences.add("protein_mismatch");
+  if (!rangeMatches(left.protein, right.protein))
+    differences.add("protein_mismatch");
   if (!rangeMatches(left.carbs, right.carbs)) differences.add("carbs_mismatch");
   if (!rangeMatches(left.fat, right.fat)) differences.add("fat_mismatch");
 }
 
-function bindingMatches(left: PrivateServingBinding, right: PrivateServingBinding): boolean {
+function bindingMatches(
+  left: PrivateServingBinding,
+  right: PrivateServingBinding
+): boolean {
   return (
     left.relation === right.relation &&
-    canonicalJson(left.observationRowIds) === canonicalJson(right.observationRowIds) &&
-    canonicalJson(left.observationSemanticKeys) === canonicalJson(right.observationSemanticKeys)
+    canonicalJson(left.observationRowIds) ===
+      canonicalJson(right.observationRowIds) &&
+    canonicalJson(left.observationSemanticKeys) ===
+      canonicalJson(right.observationSemanticKeys)
   );
 }
 
-function profileMatches(left: VerifiedCatalogReference, right: VerifiedCatalogReference): boolean {
+function profileMatches(
+  left: VerifiedCatalogReference,
+  right: VerifiedCatalogReference
+): boolean {
   return (
     left.servingProfileId === right.servingProfileId &&
     left.catalogId === right.catalogId &&
@@ -2069,15 +2509,21 @@ function profileMatches(left: VerifiedCatalogReference, right: VerifiedCatalogRe
 function compareUnitPair(
   legacyUnit: ShadowUnitProjection,
   shadowUnit: ShadowUnitProjection,
-  differences: Set<SemanticDifferenceCode>,
+  differences: Set<SemanticDifferenceCode>
 ): void {
-  if (legacyUnit.binding.state === "known" && shadowUnit.binding.state === "known") {
+  if (
+    legacyUnit.binding.state === "known" &&
+    shadowUnit.binding.state === "known"
+  ) {
     if (!bindingMatches(legacyUnit.binding.value, shadowUnit.binding.value)) {
       differences.add("provenance_binding_mismatch");
     }
   }
 
-  if (legacyUnit.portion.state === "known" && shadowUnit.portion.state === "known") {
+  if (
+    legacyUnit.portion.state === "known" &&
+    shadowUnit.portion.state === "known"
+  ) {
     const lp = legacyUnit.portion.value;
     const sp = shadowUnit.portion.value;
     if (!rangeMatches(lp.amount, sp.amount)) {
@@ -2091,27 +2537,39 @@ function compareUnitPair(
     }
   }
 
-  if (legacyUnit.profile.state === "known" && shadowUnit.profile.state === "known") {
+  if (
+    legacyUnit.profile.state === "known" &&
+    shadowUnit.profile.state === "known"
+  ) {
     if (!profileMatches(legacyUnit.profile.value, shadowUnit.profile.value)) {
       differences.add("profile_mismatch");
     }
   }
 
-  if (legacyUnit.nutrients.state === "known" && shadowUnit.nutrients.state === "known") {
-    collectNutrientDifferences(legacyUnit.nutrients.value, shadowUnit.nutrients.value, differences);
+  if (
+    legacyUnit.nutrients.state === "known" &&
+    shadowUnit.nutrients.state === "known"
+  ) {
+    collectNutrientDifferences(
+      legacyUnit.nutrients.value,
+      shadowUnit.nutrients.value,
+      differences
+    );
   }
 }
 
-function confirmedAccountingUnits(side: ShadowSideProjection): ShadowUnitProjection[] {
+function confirmedAccountingUnits(
+  side: ShadowSideProjection
+): ShadowUnitProjection[] {
   return side.units.filter(
-    unit => unit.portion.state === "known" && unit.profile.state === "known",
+    (unit) => unit.portion.state === "known" && unit.profile.state === "known"
   );
 }
 
 function pairConfirmedUnits(
   legacyUnits: readonly ShadowUnitProjection[],
   shadowUnits: readonly ShadowUnitProjection[],
-  differences: Set<SemanticDifferenceCode>,
+  differences: Set<SemanticDifferenceCode>
 ): Array<readonly [ShadowUnitProjection, ShadowUnitProjection]> {
   if (legacyUnits.length === 0 || shadowUnits.length === 0) return [];
 
@@ -2126,7 +2584,8 @@ function pairConfirmedUnits(
   }
 
   const usedShadow = new Set<number>();
-  const pairs: Array<readonly [ShadowUnitProjection, ShadowUnitProjection]> = [];
+  const pairs: Array<readonly [ShadowUnitProjection, ShadowUnitProjection]> =
+    [];
 
   // Pass 1: pair by exact known observationRowIds + relation + semanticKeys
   for (let lIdx = 0; lIdx < legacyUnits.length; lIdx += 1) {
@@ -2137,7 +2596,7 @@ function pairConfirmedUnits(
       (sUnit, sIdx) =>
         !usedShadow.has(sIdx) &&
         sUnit.binding.state === "known" &&
-        bindingMatches(lBinding, sUnit.binding.value),
+        bindingMatches(lBinding, sUnit.binding.value)
     );
     if (matchIdx >= 0) {
       usedShadow.add(matchIdx);
@@ -2147,25 +2606,27 @@ function pairConfirmedUnits(
 
   // Pass 2: pair by uniquely 1-to-1 overlapping observationRowIds (e.g. single_observation vs aggregate_population on same row).
   // Never greedily pair a merged unit against one of multiple split units by array position.
-  const pairedLegacy = new Set(pairs.map(pair => pair[0]));
+  const pairedLegacy = new Set(pairs.map((pair) => pair[0]));
   const remainingLegacyKnown = legacyUnits.filter(
-    unit => !pairedLegacy.has(unit) && unit.binding.state === "known",
+    (unit) => !pairedLegacy.has(unit) && unit.binding.state === "known"
   );
   const remainingShadowKnownIndices = shadowUnits
     .map((unit, idx) => ({ unit, idx }))
-    .filter(({ unit, idx }) => !usedShadow.has(idx) && unit.binding.state === "known")
+    .filter(
+      ({ unit, idx }) => !usedShadow.has(idx) && unit.binding.state === "known"
+    )
     .map(({ idx }) => idx);
 
   let hasAmbiguousOverlap = false;
   for (const lUnit of remainingLegacyKnown) {
     if (lUnit.binding.state !== "known") continue;
     const lRows = new Set(lUnit.binding.value.observationRowIds);
-    const matchingShadowIndices = remainingShadowKnownIndices.filter(sIdx => {
+    const matchingShadowIndices = remainingShadowKnownIndices.filter((sIdx) => {
       if (usedShadow.has(sIdx)) return false;
       const sUnit = shadowUnits[sIdx];
       return (
         sUnit.binding.state === "known" &&
-        sUnit.binding.value.observationRowIds.some(rowId => lRows.has(rowId))
+        sUnit.binding.value.observationRowIds.some((rowId) => lRows.has(rowId))
       );
     });
 
@@ -2179,12 +2640,23 @@ function pairConfirmedUnits(
       const sUnit = shadowUnits[candidateShadowIdx];
       if (sUnit.binding.state !== "known") continue;
       const sRows = new Set(sUnit.binding.value.observationRowIds);
-      const matchingLegacyForShadow = remainingLegacyKnown.filter(otherLegacy => {
-        if (pairedLegacy.has(otherLegacy) || otherLegacy.binding.state !== "known") return false;
-        return otherLegacy.binding.value.observationRowIds.some(rowId => sRows.has(rowId));
-      });
+      const matchingLegacyForShadow = remainingLegacyKnown.filter(
+        (otherLegacy) => {
+          if (
+            pairedLegacy.has(otherLegacy) ||
+            otherLegacy.binding.state !== "known"
+          )
+            return false;
+          return otherLegacy.binding.value.observationRowIds.some((rowId) =>
+            sRows.has(rowId)
+          );
+        }
+      );
 
-      if (matchingLegacyForShadow.length === 1 && matchingLegacyForShadow[0] === lUnit) {
+      if (
+        matchingLegacyForShadow.length === 1 &&
+        matchingLegacyForShadow[0] === lUnit
+      ) {
         usedShadow.add(candidateShadowIdx);
         pairedLegacy.add(lUnit);
         pairs.push([lUnit, sUnit]);
@@ -2197,12 +2669,12 @@ function pairConfirmedUnits(
   // Any ambiguous row-overlap (1-to-many / many-to-1) or remaining unpaired units where
   // both sides still have known bindings demonstrates a provenance binding mismatch.
   // Unbound units are never paired by array index.
-  const remainingLegacy = legacyUnits.filter(unit => !pairedLegacy.has(unit));
+  const remainingLegacy = legacyUnits.filter((unit) => !pairedLegacy.has(unit));
   const remainingShadow = shadowUnits.filter((_, idx) => !usedShadow.has(idx));
   if (
     hasAmbiguousOverlap ||
-    (remainingLegacy.some(unit => unit.binding.state === "known") &&
-      remainingShadow.some(unit => unit.binding.state === "known"))
+    (remainingLegacy.some((unit) => unit.binding.state === "known") &&
+      remainingShadow.some((unit) => unit.binding.state === "known"))
   ) {
     differences.add("provenance_binding_mismatch");
   }
@@ -2212,43 +2684,56 @@ function pairConfirmedUnits(
 
 function collectUncomparableReasons(
   legacy: ShadowSideProjection,
-  shadow: ShadowSideProjection,
+  shadow: ShadowSideProjection
 ): { primary: UncomparableReasonCode; all: UncomparableReasonCode[] } | null {
   const reasons = new Set<UncomparableReasonCode>();
   const allUnits = [...legacy.units, ...shadow.units];
 
   const hasUnsupportedReference =
     allUnits.some(
-      unit =>
-        (unit.profile.state === "unknown" && unit.profile.reason === "unsupported_reference") ||
-        (unit.portion.state === "unknown" && unit.portion.reason === "unsupported_reference") ||
-        (unit.nutrients.state === "unknown" && unit.nutrients.reason === "unsupported_reference"),
+      (unit) =>
+        (unit.profile.state === "unknown" &&
+          unit.profile.reason === "unsupported_reference") ||
+        (unit.portion.state === "unknown" &&
+          unit.portion.reason === "unsupported_reference") ||
+        (unit.nutrients.state === "unknown" &&
+          unit.nutrients.reason === "unsupported_reference")
     ) ||
-    (legacy.confirmedSubtotal.state === "unknown" && legacy.confirmedSubtotal.reason === "unsupported_reference") ||
-    (shadow.confirmedSubtotal.state === "unknown" && shadow.confirmedSubtotal.reason === "unsupported_reference") ||
-    (legacy.fullMilkNutrition.state === "unknown" && legacy.fullMilkNutrition.reason === "unsupported_reference") ||
-    (shadow.fullMilkNutrition.state === "unknown" && shadow.fullMilkNutrition.reason === "unsupported_reference") ||
-    (legacy.coverage.state === "unknown" && legacy.coverage.reason === "unsupported_reference") ||
-    (shadow.coverage.state === "unknown" && shadow.coverage.reason === "unsupported_reference");
+    (legacy.confirmedSubtotal.state === "unknown" &&
+      legacy.confirmedSubtotal.reason === "unsupported_reference") ||
+    (shadow.confirmedSubtotal.state === "unknown" &&
+      shadow.confirmedSubtotal.reason === "unsupported_reference") ||
+    (legacy.fullMilkNutrition.state === "unknown" &&
+      legacy.fullMilkNutrition.reason === "unsupported_reference") ||
+    (shadow.fullMilkNutrition.state === "unknown" &&
+      shadow.fullMilkNutrition.reason === "unsupported_reference") ||
+    (legacy.coverage.state === "unknown" &&
+      legacy.coverage.reason === "unsupported_reference") ||
+    (shadow.coverage.state === "unknown" &&
+      shadow.coverage.reason === "unsupported_reference");
 
   if (hasUnsupportedReference) {
     reasons.add("unsupported_reference");
   }
 
-  const hasUnknownBinding = allUnits.some(unit => unit.binding.state === "unknown");
+  const hasUnknownBinding = allUnits.some(
+    (unit) => unit.binding.state === "unknown"
+  );
   if (hasUnknownBinding) {
     reasons.add("unknown_binding");
   }
 
   const hasUnknownPortion = allUnits.some(
-    unit => unit.portion.state === "unknown" && unit.portion.reason === "not_observed",
+    (unit) =>
+      unit.portion.state === "unknown" && unit.portion.reason === "not_observed"
   );
   if (hasUnknownPortion) {
     reasons.add("unknown_portion");
   }
 
   const hasUnknownProfile = allUnits.some(
-    unit => unit.profile.state === "unknown" && unit.profile.reason === "not_observed",
+    (unit) =>
+      unit.profile.state === "unknown" && unit.profile.reason === "not_observed"
   );
   if (hasUnknownProfile) {
     reasons.add("unknown_profile");
@@ -2264,10 +2749,14 @@ function collectUncomparableReasons(
     shadow.unresolved ||
     legacy.hasExclusiveOrConflictHypothesis ||
     shadow.hasExclusiveOrConflictHypothesis ||
-    (legacy.pendingSlotCount.state === "known" && legacy.pendingSlotCount.value > 0) ||
-    (shadow.pendingSlotCount.state === "known" && shadow.pendingSlotCount.value > 0) ||
-    (legacy.unresolvedGroupCount.state === "known" && legacy.unresolvedGroupCount.value > 0) ||
-    (shadow.unresolvedGroupCount.state === "known" && shadow.unresolvedGroupCount.value > 0) ||
+    (legacy.pendingSlotCount.state === "known" &&
+      legacy.pendingSlotCount.value > 0) ||
+    (shadow.pendingSlotCount.state === "known" &&
+      shadow.pendingSlotCount.value > 0) ||
+    (legacy.unresolvedGroupCount.state === "known" &&
+      legacy.unresolvedGroupCount.value > 0) ||
+    (shadow.unresolvedGroupCount.state === "known" &&
+      shadow.unresolvedGroupCount.value > 0) ||
     legacy.physicalServingCount.state === "unknown" ||
     shadow.physicalServingCount.state === "unknown" ||
     legacy.confirmedPhysicalServingCount.state === "unknown" ||
@@ -2294,7 +2783,8 @@ function collectUncomparableReasons(
   } else if (reasons.has("unknown_binding")) {
     primary = "unknown_binding";
   } else if (
-    (legacy.hasExclusiveOrConflictHypothesis || shadow.hasExclusiveOrConflictHypothesis) &&
+    (legacy.hasExclusiveOrConflictHypothesis ||
+      shadow.hasExclusiveOrConflictHypothesis) &&
     reasons.has("pending_state")
   ) {
     primary = "pending_state";
@@ -2315,9 +2805,12 @@ function collectUncomparableReasons(
 export function compareShadowProjections(
   legacyInput: ShadowSideProjection,
   shadowInput: ShadowSideProjection,
-  options: { sceneId?: string } = {},
+  options: { sceneId?: string } = {}
 ): ShadowComparisonResult {
-  const sceneId = options.sceneId && options.sceneId.trim().length > 0 ? options.sceneId : "shadow-scene";
+  const sceneId =
+    options.sceneId && options.sceneId.trim().length > 0
+      ? options.sceneId
+      : "shadow-scene";
 
   const parsedLegacy = shadowSideProjectionSchema.safeParse(legacyInput);
   const parsedShadow = shadowSideProjectionSchema.safeParse(shadowInput);
@@ -2351,8 +2844,13 @@ export function compareShadowProjections(
   }
 
   // 2. Compare physical serving count when mutually known
-  if (legacy.physicalServingCount.state === "known" && shadow.physicalServingCount.state === "known") {
-    if (legacy.physicalServingCount.value !== shadow.physicalServingCount.value) {
+  if (
+    legacy.physicalServingCount.state === "known" &&
+    shadow.physicalServingCount.state === "known"
+  ) {
+    if (
+      legacy.physicalServingCount.value !== shadow.physicalServingCount.value
+    ) {
       differences.add("physical_serving_count_mismatch");
     }
   }
@@ -2367,7 +2865,10 @@ export function compareShadowProjections(
     legacy.confirmedPhysicalServingCount.state === "known" &&
     shadow.confirmedPhysicalServingCount.state === "known"
   ) {
-    if (legacy.confirmedPhysicalServingCount.value !== shadow.confirmedPhysicalServingCount.value) {
+    if (
+      legacy.confirmedPhysicalServingCount.value !==
+      shadow.confirmedPhysicalServingCount.value
+    ) {
       differences.add("confirmed_physical_serving_count_mismatch");
     }
   }
@@ -2377,7 +2878,10 @@ export function compareShadowProjections(
     legacy.supportedPhysicalServingCount.state === "known" &&
     shadow.supportedPhysicalServingCount.state === "known"
   ) {
-    if (legacy.supportedPhysicalServingCount.value !== shadow.supportedPhysicalServingCount.value) {
+    if (
+      legacy.supportedPhysicalServingCount.value !==
+      shadow.supportedPhysicalServingCount.value
+    ) {
       differences.add("supported_physical_serving_count_mismatch");
     }
   }
@@ -2387,7 +2891,9 @@ export function compareShadowProjections(
     legacy.unresolvedGroupCount.state === "known" &&
     shadow.unresolvedGroupCount.state === "known"
   ) {
-    if (legacy.unresolvedGroupCount.value !== shadow.unresolvedGroupCount.value) {
+    if (
+      legacy.unresolvedGroupCount.value !== shadow.unresolvedGroupCount.value
+    ) {
       differences.add("unresolved_group_count_mismatch");
     }
   }
@@ -2395,19 +2901,37 @@ export function compareShadowProjections(
   // 5. Compare confirmed units (provenance binding, portion, unit, purpose/multiplicity, profile, nutrients)
   const legacyConfirmedUnits = confirmedAccountingUnits(legacy);
   const shadowConfirmedUnits = confirmedAccountingUnits(shadow);
-  const pairedUnits = pairConfirmedUnits(legacyConfirmedUnits, shadowConfirmedUnits, differences);
+  const pairedUnits = pairConfirmedUnits(
+    legacyConfirmedUnits,
+    shadowConfirmedUnits,
+    differences
+  );
   for (const [legacyUnit, shadowUnit] of pairedUnits) {
     compareUnitPair(legacyUnit, shadowUnit, differences);
   }
 
   // 6. Compare confirmed subtotals when mutually known
-  if (legacy.confirmedSubtotal.state === "known" && shadow.confirmedSubtotal.state === "known") {
-    collectNutrientDifferences(legacy.confirmedSubtotal.value, shadow.confirmedSubtotal.value, differences);
+  if (
+    legacy.confirmedSubtotal.state === "known" &&
+    shadow.confirmedSubtotal.state === "known"
+  ) {
+    collectNutrientDifferences(
+      legacy.confirmedSubtotal.value,
+      shadow.confirmedSubtotal.value,
+      differences
+    );
   }
 
   // 7. Compare full milk nutrition when mutually known
-  if (legacy.fullMilkNutrition.state === "known" && shadow.fullMilkNutrition.state === "known") {
-    collectNutrientDifferences(legacy.fullMilkNutrition.value, shadow.fullMilkNutrition.value, differences);
+  if (
+    legacy.fullMilkNutrition.state === "known" &&
+    shadow.fullMilkNutrition.state === "known"
+  ) {
+    collectNutrientDifferences(
+      legacy.fullMilkNutrition.value,
+      shadow.fullMilkNutrition.value,
+      differences
+    );
   }
 
   // 8. Compare meal coverage when mutually known
@@ -2423,10 +2947,22 @@ export function compareShadowProjections(
     legacy.nonMilk.includedCount !== shadow.nonMilk.includedCount ||
     (legacy.nonMilk.subtotal.state === "known" &&
       shadow.nonMilk.subtotal.state === "known" &&
-      (!rangeMatches(legacy.nonMilk.subtotal.value.kcal, shadow.nonMilk.subtotal.value.kcal) ||
-        !rangeMatches(legacy.nonMilk.subtotal.value.protein, shadow.nonMilk.subtotal.value.protein) ||
-        !rangeMatches(legacy.nonMilk.subtotal.value.carbs, shadow.nonMilk.subtotal.value.carbs) ||
-        !rangeMatches(legacy.nonMilk.subtotal.value.fat, shadow.nonMilk.subtotal.value.fat)))
+      (!rangeMatches(
+        legacy.nonMilk.subtotal.value.kcal,
+        shadow.nonMilk.subtotal.value.kcal
+      ) ||
+        !rangeMatches(
+          legacy.nonMilk.subtotal.value.protein,
+          shadow.nonMilk.subtotal.value.protein
+        ) ||
+        !rangeMatches(
+          legacy.nonMilk.subtotal.value.carbs,
+          shadow.nonMilk.subtotal.value.carbs
+        ) ||
+        !rangeMatches(
+          legacy.nonMilk.subtotal.value.fat,
+          shadow.nonMilk.subtotal.value.fat
+        )))
   ) {
     differences.add("non_milk_preservation_mismatch");
   }
@@ -2495,10 +3031,14 @@ function isContractViolationError(error: unknown): boolean {
 }
 
 export function compareMilkServingShadow(
-  input: ShadowComparisonInput,
+  input: ShadowComparisonInput
 ): ShadowComparisonResult {
-  const rawSceneId = typeof input?.sceneId === "string" ? input.sceneId.trim() : "shadow-scene";
-  const safeSceneId = rawSceneId.length > 0 && rawSceneId.length <= 200 ? rawSceneId : "invalid-scene";
+  const rawSceneId =
+    typeof input?.sceneId === "string" ? input.sceneId.trim() : "shadow-scene";
+  const safeSceneId =
+    rawSceneId.length > 0 && rawSceneId.length <= 200
+      ? rawSceneId
+      : "invalid-scene";
 
   // Stage 1a: Validate raw FoodAnalysis input and caller option contracts
   if (
@@ -2530,7 +3070,10 @@ export function compareMilkServingShadow(
   }
 
   const parsedAnalysis = foodAnalysisSchema.safeParse(input.analysis);
-  if (!parsedAnalysis.success || parsedAnalysis.data.foods.length > MAX_OBSERVED_ROWS) {
+  if (
+    !parsedAnalysis.success ||
+    parsedAnalysis.data.foods.length > MAX_OBSERVED_ROWS
+  ) {
     return validateShadowComparisonResult({
       comparatorVersion: SHADOW_COMPARATOR_VERSION,
       contractVersion: SERVING_CONTRACT_VERSION,
@@ -2552,7 +3095,9 @@ export function compareMilkServingShadow(
 
   let validatedDecisions: readonly UserServingDecision[] | undefined;
   try {
-    validatedDecisions = callerAuthorizedDecisions({ decisions: input.decisions });
+    validatedDecisions = callerAuthorizedDecisions({
+      decisions: input.decisions,
+    });
     validateUserMilkTypeChoices(input.legacyUserMilkTypeChoices);
   } catch {
     return validateShadowComparisonResult({
@@ -2593,7 +3138,9 @@ export function compareMilkServingShadow(
       sceneId: safeSceneId,
       outcome: {
         kind: "investigation_required",
-        reason: isContractViolationError(error) ? "invalid_contract" : "execution_failure",
+        reason: isContractViolationError(error)
+          ? "invalid_contract"
+          : "execution_failure",
         failureStage: "projection",
         differences: [],
         uncomparableReasons: [],
@@ -2626,7 +3173,9 @@ export function compareMilkServingShadow(
         sceneId: safeSceneId,
         outcome: {
           kind: "investigation_required",
-          reason: isContractViolationError(error) ? "invalid_contract" : "execution_failure",
+          reason: isContractViolationError(error)
+            ? "invalid_contract"
+            : "execution_failure",
           failureStage: "output",
           differences: [],
           uncomparableReasons: [],
@@ -2652,7 +3201,9 @@ export function compareMilkServingShadow(
         sceneId: safeSceneId,
         outcome: {
           kind: "investigation_required",
-          reason: isContractViolationError(error) ? "invalid_contract" : "execution_failure",
+          reason: isContractViolationError(error)
+            ? "invalid_contract"
+            : "execution_failure",
           failureStage: "engine",
           differences: [],
           uncomparableReasons: [],
@@ -2680,8 +3231,11 @@ export function compareMilkServingShadow(
       sceneId: safeSceneId,
       outcome: {
         kind: "investigation_required",
-        reason: isContractViolationError(error) ? "invalid_contract" : "execution_failure",
-        failureStage: input.reconciliation !== undefined ? "output" : "projection",
+        reason: isContractViolationError(error)
+          ? "invalid_contract"
+          : "execution_failure",
+        failureStage:
+          input.reconciliation !== undefined ? "output" : "projection",
         differences: [],
         uncomparableReasons: [],
       },

@@ -24,14 +24,18 @@ export function adminServices() {
                 clientEmail: process.env.FIREBASE_ADMIN_CLIENT_EMAIL,
                 privateKey: process.env.FIREBASE_ADMIN_PRIVATE_KEY.replace(
                   /\\n/g,
-                  "\n",
+                  "\n"
                 ),
               })
             : applicationDefault(),
       },
-      "kcalcue-server",
+      "kcalcue-server"
     );
-  return { auth: getAuth(app), db: getFirestore(app), storage: getStorage(app) };
+  return {
+    auth: getAuth(app),
+    db: getFirestore(app),
+    storage: getStorage(app),
+  };
 }
 export function accountPath(uid: string) {
   return `kcalcueUsers/${uid}`;

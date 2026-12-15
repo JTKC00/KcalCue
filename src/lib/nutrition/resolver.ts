@@ -13,7 +13,10 @@ export type ResolvableFood = FoodEstimate & {
   suspectedDuplicateMilk?: true;
 };
 
-function profileSupportsUnit(profile: NutritionProfile, unit: PortionUnit): boolean {
+function profileSupportsUnit(
+  profile: NutritionProfile,
+  unit: PortionUnit
+): boolean {
   if (profile.nutrientsPerUnit?.[unit]) return true;
   const factor = profile.gramsPerUnit[unit];
   return typeof factor === "number" && Number.isFinite(factor) && factor > 0;
@@ -42,7 +45,11 @@ import {
   UNSWEETENED_LEMON_TEA_UNCALCULATED_REASON,
 } from "./negative-rules";
 import { SUSPECTED_DUPLICATE_MILK_NOTICE } from "@/lib/domain/milk-dedupe";
-import { milkResolveSubject, photoMilkChoiceById, type UserMilkTypeChoice } from "./photo-milk";
+import {
+  milkResolveSubject,
+  photoMilkChoiceById,
+  type UserMilkTypeChoice,
+} from "./photo-milk";
 import {
   COMPOSITE_GENERIC_FALLBACK_REASON,
   isCompatibleNutritionIdentity,
@@ -76,7 +83,12 @@ const PREPARATION_FAMILY: Record<FoodPreparation, FoodPreparation[]> = {
 };
 
 function namesOf(profile: NutritionProfile): string[] {
-  return [profile.id, profile.displayName, profile.canonicalName, ...profile.aliases];
+  return [
+    profile.id,
+    profile.displayName,
+    profile.canonicalName,
+    ...profile.aliases,
+  ];
 }
 
 function isLowFatMilkProfile(profile: NutritionProfile): boolean {
@@ -86,30 +98,34 @@ function isLowFatMilkProfile(profile: NutritionProfile): boolean {
   return lowFat && /奶|milk/.test(text);
 }
 
-export function findLowFatMilkProfile(catalog: NutritionProfile[]): NutritionProfile | null {
+export function findLowFatMilkProfile(
+  catalog: NutritionProfile[]
+): NutritionProfile | null {
   return catalog.find((profile) => isLowFatMilkProfile(profile)) ?? null;
 }
 
 function exactAliasHit(name: string, profile: NutritionProfile): boolean {
   const normalized = normalizeFoodName(name);
   if (!normalized) return false;
-  return namesOf(profile).some((alias) => normalizeFoodName(alias) === normalized);
+  return namesOf(profile).some(
+    (alias) => normalizeFoodName(alias) === normalized
+  );
 }
 
 function preparationCompatible(
   identity: CanonicalFoodIdentity,
-  profile: NutritionProfile,
+  profile: NutritionProfile
 ): boolean {
   if (identity.preparation === "unknown") return true;
   return profile.preparations.some((prep) =>
-    PREPARATION_FAMILY[identity.preparation].includes(prep),
+    PREPARATION_FAMILY[identity.preparation].includes(prep)
   );
 }
 
 function scoreProfile(
   food: FoodEstimate,
   identity: CanonicalFoodIdentity,
-  profile: NutritionProfile,
+  profile: NutritionProfile
 ): number {
   let score = 0;
 
@@ -120,7 +136,10 @@ function scoreProfile(
     score += 120;
   }
 
-  if (identity.canonicalName !== "unknown" && identity.canonicalName === profile.canonicalName) {
+  if (
+    identity.canonicalName !== "unknown" &&
+    identity.canonicalName === profile.canonicalName
+  ) {
     score += 100;
   } else if (
     identity.canonicalName === "chicken" &&
@@ -156,24 +175,35 @@ function scoreProfile(
     score += 25;
   }
 
-  if (identity.qualifiers.includes("tomato") && profile.canonicalName === "tomato-sauce") {
+  if (
+    identity.qualifiers.includes("tomato") &&
+    profile.canonicalName === "tomato-sauce"
+  ) {
     score += 25;
   }
 
-  if (identity.qualifiers.includes("mixed") && profile.canonicalName === "mixed-vegetables") {
+  if (
+    identity.qualifiers.includes("mixed") &&
+    profile.canonicalName === "mixed-vegetables"
+  ) {
     score += 20;
   }
 
   if (identity.canonicalName === "egg" && profile.canonicalName === "egg") {
     const eggStyle = identity.qualifiers.includes("braised")
       ? "egg-braised"
-      : identity.qualifiers.includes("fried") || identity.preparation === "pan_fried" || identity.preparation === "stir_fried"
+      : identity.qualifiers.includes("fried") ||
+          identity.preparation === "pan_fried" ||
+          identity.preparation === "stir_fried"
         ? "egg-fried"
-        : identity.qualifiers.includes("boiled") || identity.preparation === "boiled" || identity.preparation === "steamed"
+        : identity.qualifiers.includes("boiled") ||
+            identity.preparation === "boiled" ||
+            identity.preparation === "steamed"
           ? "egg-boiled"
           : "egg-generic";
     if (profile.id === eggStyle) score += 100;
-    else if (profile.id === "egg-generic" && eggStyle !== "egg-generic") score -= 50;
+    else if (profile.id === "egg-generic" && eggStyle !== "egg-generic")
+      score -= 50;
   }
 
   if (!isCompatibleNutritionIdentity(identity, profile)) score -= 200;
@@ -187,9 +217,14 @@ function finishMatch(
   profile: NutritionProfile,
   matchType: NutritionMatchType,
   confidence: NutritionConfidence,
-  reasons: string[],
-): { matchType: NutritionMatchType; confidence: NutritionConfidence; reasons: string[] } {
-  if (!profile.id.startsWith("template:")) return { matchType, confidence, reasons };
+  reasons: string[]
+): {
+  matchType: NutritionMatchType;
+  confidence: NutritionConfidence;
+  reasons: string[];
+} {
+  if (!profile.id.startsWith("template:"))
+    return { matchType, confidence, reasons };
   const { min, max } = profile.nutrientsPer100g.calories;
   if (confidence === "high" && min > 0 && max / min >= 2) {
     reasons.push("食譜模板的熱量上限至少是下限的兩倍，因此信心維持中等。");
@@ -202,12 +237,19 @@ function classifyMatch(
   identity: CanonicalFoodIdentity,
   profile: NutritionProfile,
   score: number,
-  aliasExact: boolean,
-): { matchType: NutritionMatchType; confidence: NutritionConfidence; reasons: string[] } {
+  aliasExact: boolean
+): {
+  matchType: NutritionMatchType;
+  confidence: NutritionConfidence;
+  reasons: string[];
+} {
   const reasons: string[] = [];
 
   // This band's max/min is about 4, so it stays medium. Other wide profiles keep their existing confidence.
-  if (identity.canonicalName === "creamy-salad" && profile.canonicalName === "creamy-salad") {
+  if (
+    identity.canonicalName === "creamy-salad" &&
+    profile.canonicalName === "creamy-salad"
+  ) {
     reasons.push("醬量、芝士或通粉份量未能由菜名確定，因此使用較寬範圍。");
     return {
       matchType: aliasExact ? "exact_canonical" : "strong_synonym",
@@ -218,7 +260,8 @@ function classifyMatch(
 
   if (
     (identity.canonicalName === "oat-milk" && profile.id === "oat-milk") ||
-    (identity.canonicalName === "soy-milk" && profile.id === "unsweetened-soy-milk")
+    (identity.canonicalName === "soy-milk" &&
+      profile.id === "unsweetened-soy-milk")
   ) {
     return {
       matchType: "exact_canonical",
@@ -227,7 +270,10 @@ function classifyMatch(
     };
   }
 
-  if (identity.canonicalName === "low-fat-milk" && isLowFatMilkProfile(profile)) {
+  if (
+    identity.canonicalName === "low-fat-milk" &&
+    isLowFatMilkProfile(profile)
+  ) {
     return {
       matchType: "exact_canonical",
       confidence: "high",
@@ -256,7 +302,10 @@ function classifyMatch(
       reasons.push("烹調方法與參考資料不完全相同。");
       return { matchType: "strong_synonym", confidence: "medium", reasons };
     }
-    if (identity.qualifiers.includes("wholegrain") || identity.preparation === "pan_fried") {
+    if (
+      identity.qualifiers.includes("wholegrain") ||
+      identity.preparation === "pan_fried"
+    ) {
       reasons.push("品種或用油未能由相片確定，因此營養密度使用範圍。");
       return finishMatch(profile, "exact_canonical", "medium", reasons);
     }
@@ -264,11 +313,14 @@ function classifyMatch(
       profile,
       aliasExact ? "exact_canonical" : "strong_synonym",
       "high",
-      reasons,
+      reasons
     );
   }
 
-  if (isCompositeIdentity(identity) || !isCompatibleNutritionIdentity(identity, profile)) {
+  if (
+    isCompositeIdentity(identity) ||
+    !isCompatibleNutritionIdentity(identity, profile)
+  ) {
     reasons.push(compositeUnmatchedReason(identity));
     return { matchType: "unresolved", confidence: "low", reasons };
   }
@@ -292,48 +344,61 @@ function classifyMatch(
 
 function unmatched(
   match: Omit<NutritionMatch, "coverageReason" | "includedInTotal">,
-  coverageReason: NutritionCoverageReason,
+  coverageReason: NutritionCoverageReason
 ): NutritionMatch {
   return { ...match, includedInTotal: false, coverageReason };
 }
 
 function compositeUnmatchedReason(identity: CanonicalFoodIdentity): string {
-  if (identity.canonicalName === "dressed-salad" || identity.dishId === "dressed-salad") {
+  if (
+    identity.canonicalName === "dressed-salad" ||
+    identity.dishId === "dressed-salad"
+  ) {
     return DRESSED_SALAD_UNCALCULATED_REASON;
   }
-  if (identity.canonicalName === "cream-macaroni" || identity.dishId === "cream-macaroni") {
+  if (
+    identity.canonicalName === "cream-macaroni" ||
+    identity.dishId === "cream-macaroni"
+  ) {
     return CREAM_MACARONI_UNCALCULATED_REASON;
   }
-  if (identity.dishId === "cha-chaan-teng-set") return CHA_CHAAN_TENG_SET_UNCALCULATED_REASON;
+  if (identity.dishId === "cha-chaan-teng-set")
+    return CHA_CHAAN_TENG_SET_UNCALCULATED_REASON;
   return COMPOSITE_GENERIC_FALLBACK_REASON;
 }
 
 export function resolveNutritionMatch(
   food: ResolvableFood,
   catalog: NutritionProfile[],
-  mealContext?: MealPlantMilkContext,
+  mealContext?: MealPlantMilkContext
 ): NutritionMatch {
   if (food.suspectedDuplicateMilk === true) {
-    return unmatched({
-      profile: null,
-      confidence: "low",
-      matchType: "unresolved",
-      reasons: [SUSPECTED_DUPLICATE_MILK_NOTICE],
-      identity: canonicalizeFood(food),
-    }, "INSUFFICIENT_COVERAGE");
+    return unmatched(
+      {
+        profile: null,
+        confidence: "low",
+        matchType: "unresolved",
+        reasons: [SUSPECTED_DUPLICATE_MILK_NOTICE],
+        identity: canonicalizeFood(food),
+      },
+      "INSUFFICIENT_COVERAGE"
+    );
   }
   if (
     food.userMilkTypeChoice === "other" ||
     food.otherMilkNotice === PHOTO_MILK_OTHER_REASON ||
     food.uncertaintyReasons.includes(PHOTO_MILK_OTHER_REASON)
   ) {
-    return unmatched({
-      profile: null,
-      confidence: "low",
-      matchType: "unresolved",
-      reasons: [PHOTO_MILK_OTHER_REASON],
-      identity: canonicalizeFood(food),
-    }, "INSUFFICIENT_COVERAGE");
+    return unmatched(
+      {
+        profile: null,
+        confidence: "low",
+        matchType: "unresolved",
+        reasons: [PHOTO_MILK_OTHER_REASON],
+        identity: canonicalizeFood(food),
+      },
+      "INSUFFICIENT_COVERAGE"
+    );
   }
   const subject = milkResolveSubject(food);
   const effectiveUnit = effectiveFoodEstimate(subject).unit;
@@ -348,67 +413,93 @@ export function resolveNutritionMatch(
     : canonicalizeFood(subject);
 
   if (!explicitChoice && contradictoryDairyMilkLabel(food, mealContext)) {
-    return unmatched({
-      profile: null,
-      confidence: "low",
-      matchType: "unresolved",
-      reasons: [PLANT_MILK_CONTRADICTION_REASON],
-      identity,
-    }, "INSUFFICIENT_COVERAGE");
+    return unmatched(
+      {
+        profile: null,
+        confidence: "low",
+        matchType: "unresolved",
+        reasons: [PLANT_MILK_CONTRADICTION_REASON],
+        identity,
+      },
+      "INSUFFICIENT_COVERAGE"
+    );
   }
   if (chocolateMilkName(subject)) {
-    return unmatched({
-      profile: null,
-      confidence: "low",
-      matchType: "unresolved",
-      reasons: [CHOCOLATE_MILK_UNCALCULATED_REASON],
-      identity,
-    }, "INSUFFICIENT_COVERAGE");
+    return unmatched(
+      {
+        profile: null,
+        confidence: "low",
+        matchType: "unresolved",
+        reasons: [CHOCOLATE_MILK_UNCALCULATED_REASON],
+        identity,
+      },
+      "INSUFFICIENT_COVERAGE"
+    );
   }
   if (isUnsweetenedLemonTea(subject)) {
-    return unmatched({
-      profile: null,
-      confidence: "low",
-      matchType: "unresolved",
-      reasons: [UNSWEETENED_LEMON_TEA_UNCALCULATED_REASON],
-      identity,
-    }, "INSUFFICIENT_COVERAGE");
+    return unmatched(
+      {
+        profile: null,
+        confidence: "low",
+        matchType: "unresolved",
+        reasons: [UNSWEETENED_LEMON_TEA_UNCALCULATED_REASON],
+        identity,
+      },
+      "INSUFFICIENT_COVERAGE"
+    );
   }
   if (!explicitChoice && milkNeedsTypeConfirmation(subject, mealContext)) {
-    return unmatched({
-      profile: null,
-      confidence: "low",
-      matchType: "unresolved",
-      reasons: [PHOTO_GENERIC_MILK_CONFIRMATION_REASON],
-      identity,
-    }, "AMBIGUOUS_MATCH");
+    return unmatched(
+      {
+        profile: null,
+        confidence: "low",
+        matchType: "unresolved",
+        reasons: [PHOTO_GENERIC_MILK_CONFIRMATION_REASON],
+        identity,
+      },
+      "AMBIGUOUS_MATCH"
+    );
   }
   if (!explicitChoice && explicitSkimMilk(subject)) {
-    return unmatched({
-      profile: null,
-      confidence: "low",
-      matchType: "unresolved",
-      reasons: [LOW_FAT_MILK_UNCALCULATED_REASON],
-      identity,
-    }, "INSUFFICIENT_COVERAGE");
+    return unmatched(
+      {
+        profile: null,
+        confidence: "low",
+        matchType: "unresolved",
+        reasons: [LOW_FAT_MILK_UNCALCULATED_REASON],
+        identity,
+      },
+      "INSUFFICIENT_COVERAGE"
+    );
   }
-  if ((explicitChoice?.id === "low-fat" || explicitLowFatMilk(subject)) && !findLowFatMilkProfile(catalog)) {
-    return unmatched({
-      profile: null,
-      confidence: "low",
-      matchType: "unresolved",
-      reasons: [LOW_FAT_MILK_UNCALCULATED_REASON],
-      identity,
-    }, "INSUFFICIENT_COVERAGE");
+  if (
+    (explicitChoice?.id === "low-fat" || explicitLowFatMilk(subject)) &&
+    !findLowFatMilkProfile(catalog)
+  ) {
+    return unmatched(
+      {
+        profile: null,
+        confidence: "low",
+        matchType: "unresolved",
+        reasons: [LOW_FAT_MILK_UNCALCULATED_REASON],
+        identity,
+      },
+      "INSUFFICIENT_COVERAGE"
+    );
   }
   if (identity.qualifiers.includes("ambiguous")) {
-    return unmatched({
-      profile: null,
-      confidence: "low",
-      matchType: "unresolved",
-      reasons: ["找到多個相近但不相同的營養資料，為免假裝精準，暫不自動配對。"],
-      identity,
-    }, "AMBIGUOUS_MATCH");
+    return unmatched(
+      {
+        profile: null,
+        confidence: "low",
+        matchType: "unresolved",
+        reasons: [
+          "找到多個相近但不相同的營養資料，為免假裝精準，暫不自動配對。",
+        ],
+        identity,
+      },
+      "AMBIGUOUS_MATCH"
+    );
   }
 
   const eligibleCatalog = catalog.filter((profile) => {
@@ -433,86 +524,116 @@ export function resolveNutritionMatch(
     .sort((left, right) => right.score - left.score);
 
   const compatible = ranked.filter((item) =>
-    isCompatibleNutritionIdentity(identity, item.profile),
+    isCompatibleNutritionIdentity(identity, item.profile)
   );
   const best = isCompositeIdentity(identity) ? compatible[0] : ranked[0];
   const second = isCompositeIdentity(identity) ? compatible[1] : ranked[1];
 
   if (isCompositeIdentity(identity) && (!best || best.score < 50)) {
-    return unmatched({
-      profile: null,
-      confidence: "low",
-      matchType: "unresolved",
-      reasons: [compositeUnmatchedReason(identity)],
-      identity,
-    }, compositeDishCoverageReason(identity));
+    return unmatched(
+      {
+        profile: null,
+        confidence: "low",
+        matchType: "unresolved",
+        reasons: [compositeUnmatchedReason(identity)],
+        identity,
+      },
+      compositeDishCoverageReason(identity)
+    );
   }
 
   if (!best || best.score < 50) {
-    return unmatched({
-      profile: null,
-      confidence: "low",
-      matchType: "unresolved",
-      reasons: ["未有足夠可靠的營養參考資料可以配對。"],
-      identity,
-    }, isCompositeIdentity(identity)
-      ? compositeDishCoverageReason(identity)
-      : "INSUFFICIENT_COVERAGE");
+    return unmatched(
+      {
+        profile: null,
+        confidence: "low",
+        matchType: "unresolved",
+        reasons: ["未有足夠可靠的營養參考資料可以配對。"],
+        identity,
+      },
+      isCompositeIdentity(identity)
+        ? compositeDishCoverageReason(identity)
+        : "INSUFFICIENT_COVERAGE"
+    );
   }
 
-  if (second && best.score - second.score < 12 && best.profile.canonicalName !== second.profile.canonicalName) {
-    return unmatched({
-      profile: null,
-      confidence: "low",
-      matchType: "unresolved",
-      reasons: ["找到多個相近但不相同的營養資料，為免假裝精準，暫不自動配對。"],
-      identity,
-    }, "AMBIGUOUS_MATCH");
+  if (
+    second &&
+    best.score - second.score < 12 &&
+    best.profile.canonicalName !== second.profile.canonicalName
+  ) {
+    return unmatched(
+      {
+        profile: null,
+        confidence: "low",
+        matchType: "unresolved",
+        reasons: [
+          "找到多個相近但不相同的營養資料，為免假裝精準，暫不自動配對。",
+        ],
+        identity,
+      },
+      "AMBIGUOUS_MATCH"
+    );
   }
 
   if (!profileSupportsUnit(best.profile, effectiveUnit)) {
-    return unmatched({
-      profile: null,
-      confidence: "low",
-      matchType: "unresolved",
-      reasons: [`未有 ${effectiveUnit} 的可靠克重換算，因此不納入總數。`],
-      identity,
-    }, "UNIT_CONVERSION_MISSING");
+    return unmatched(
+      {
+        profile: null,
+        confidence: "low",
+        matchType: "unresolved",
+        reasons: [`未有 ${effectiveUnit} 的可靠克重換算，因此不納入總數。`],
+        identity,
+      },
+      "UNIT_CONVERSION_MISSING"
+    );
   }
 
-  const classified = classifyMatch(identity, best.profile, best.score, best.aliasExact);
+  const classified = classifyMatch(
+    identity,
+    best.profile,
+    best.score,
+    best.aliasExact
+  );
   const includedInTotal =
     classified.matchType !== "unresolved" &&
     INCLUDED_NUTRITION_CONFIDENCE.includes(classified.confidence) &&
     !(isCompositeIdentity(identity) && classified.confidence === "low");
 
   if (!includedInTotal && classified.matchType === "approximate_generic") {
-    return unmatched({
-      profile: best.profile,
-      confidence: "low",
-      matchType: "approximate_generic",
-      reasons: classified.reasons,
-      identity,
-    }, "INSUFFICIENT_COVERAGE");
+    return unmatched(
+      {
+        profile: best.profile,
+        confidence: "low",
+        matchType: "approximate_generic",
+        reasons: classified.reasons,
+        identity,
+      },
+      "INSUFFICIENT_COVERAGE"
+    );
   }
 
   if (!includedInTotal) {
     // TYPE_MISMATCH is a dish/ingredient level conflict. Missing gram factors
     // are UNIT_CONVERSION_MISSING, decided before classify.
-    const coverageReason: NutritionCoverageReason = classified.matchType !== "unresolved"
-      ? "INSUFFICIENT_COVERAGE"
-      : !isCompatibleNutritionIdentity(identity, best.profile)
-        ? "TYPE_MISMATCH"
-        : isCompositeIdentity(identity)
-          ? compositeDishCoverageReason(identity)
-          : "INSUFFICIENT_COVERAGE";
-    return unmatched({
-      profile: null,
-      confidence: classified.confidence,
-      matchType: "unresolved",
-      reasons: classified.reasons,
-      identity,
-    }, coverageReason);
+    const coverageReason: NutritionCoverageReason =
+      classified.matchType !== "unresolved"
+        ? "INSUFFICIENT_COVERAGE"
+        : !isCompatibleNutritionIdentity(identity, best.profile)
+          ? "TYPE_MISMATCH"
+          : isCompositeIdentity(identity)
+            ? compositeDishCoverageReason(identity)
+            : "INSUFFICIENT_COVERAGE";
+    return unmatched(
+      {
+        profile: null,
+        confidence: classified.confidence,
+        matchType: "unresolved",
+        reasons: classified.reasons,
+        identity,
+      },
+      coverageReason
+    );
   }
 
   return {
@@ -531,15 +652,19 @@ function explicitNamesOf(profile: NutritionProfile): string[] {
 
 export function findProfileByNormalizedName(
   name: string,
-  catalog: NutritionProfile[],
+  catalog: NutritionProfile[]
 ): NutritionProfile | null {
   const normalized = normalizeFoodName(name);
   if (!normalized) return null;
   return (
     catalog.find((profile) =>
-      explicitNamesOf(profile).some((alias) => normalizeFoodName(alias) === normalized),
+      explicitNamesOf(profile).some(
+        (alias) => normalizeFoodName(alias) === normalized
+      )
     ) ??
-    catalog.find((profile) => normalizeFoodName(profile.canonicalName) === normalized) ??
+    catalog.find(
+      (profile) => normalizeFoodName(profile.canonicalName) === normalized
+    ) ??
     null
   );
 }
@@ -566,11 +691,15 @@ export function isStaleUnresolvedLowFatMilkMatch(
     suspectedDuplicateMilk?: boolean;
   },
   match: NutritionMatch | null | undefined,
-  mealContext?: MealPlantMilkContext,
+  mealContext?: MealPlantMilkContext
 ): boolean {
   if (!match || match.includedInTotal || match.profile !== null) return false;
   if (!match.reasons.includes(LOW_FAT_MILK_UNCALCULATED_REASON)) return false;
-  if (food.suspectedDuplicateMilk === true || food.userMilkTypeChoice === "other") return false;
+  if (
+    food.suspectedDuplicateMilk === true ||
+    food.userMilkTypeChoice === "other"
+  )
+    return false;
   if (food.otherMilkNotice === PHOTO_MILK_OTHER_REASON) return false;
   if (food.userMilkTypeChoice === "low-fat") return true;
   if (food.userMilkTypeChoice != null) return false;

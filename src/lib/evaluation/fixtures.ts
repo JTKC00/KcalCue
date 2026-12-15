@@ -14,7 +14,7 @@ export interface EvaluationCase {
 function food(
   displayName: string,
   normalizedName: string,
-  overrides: Partial<FoodEstimate> = {},
+  overrides: Partial<FoodEstimate> = {}
 ): FoodEstimate {
   return {
     displayName,
@@ -34,7 +34,9 @@ export const representativeEvaluationCases: EvaluationCase[] = [
   {
     id: "banana",
     description: "banana exact identity",
-    foods: [food("香蕉", "banana", { unit: "piece", portionMin: 1, portionMax: 2 })],
+    foods: [
+      food("香蕉", "banana", { unit: "piece", portionMin: 1, portionMax: 2 }),
+    ],
     expectedCanonicalNames: ["banana"],
     expectedIncluded: [true],
     expectedMatchTypes: ["exact_canonical"],
@@ -43,7 +45,9 @@ export const representativeEvaluationCases: EvaluationCase[] = [
   {
     id: "apple",
     description: "apple exact identity",
-    foods: [food("蘋果", "apple", { unit: "piece", portionMin: 1, portionMax: 1 })],
+    foods: [
+      food("蘋果", "apple", { unit: "piece", portionMin: 1, portionMax: 1 }),
+    ],
     expectedCanonicalNames: ["apple"],
     expectedIncluded: [true],
     expectedMatchTypes: ["exact_canonical"],
@@ -52,7 +56,9 @@ export const representativeEvaluationCases: EvaluationCase[] = [
   {
     id: "white-rice",
     description: "white rice exact local name",
-    foods: [food("白飯", "cooked white rice", { portionMin: 120, portionMax: 180 })],
+    foods: [
+      food("白飯", "cooked white rice", { portionMin: 120, portionMax: 180 }),
+    ],
     expectedCanonicalNames: ["rice"],
     expectedIncluded: [true],
     expectedMatchTypes: ["exact_canonical"],
@@ -61,7 +67,13 @@ export const representativeEvaluationCases: EvaluationCase[] = [
   {
     id: "egg",
     description: "egg with countable unit",
-    foods: [food("雞蛋", "boiled egg", { unit: "piece", portionMin: 1, portionMax: 2 })],
+    foods: [
+      food("雞蛋", "boiled egg", {
+        unit: "piece",
+        portionMin: 1,
+        portionMax: 2,
+      }),
+    ],
     expectedCanonicalNames: ["egg"],
     expectedIncluded: [true],
     expectedMatchTypes: ["exact_canonical"],
@@ -70,7 +82,13 @@ export const representativeEvaluationCases: EvaluationCase[] = [
   {
     id: "milk",
     description: "whole milk with millilitre conversion",
-    foods: [food("牛奶", "whole milk", { unit: "ml", portionMin: 200, portionMax: 250 })],
+    foods: [
+      food("牛奶", "whole milk", {
+        unit: "ml",
+        portionMin: 200,
+        portionMax: 250,
+      }),
+    ],
     expectedCanonicalNames: ["milk"],
     expectedIncluded: [true],
     expectedMatchTypes: ["exact_canonical"],
@@ -81,12 +99,18 @@ export const representativeEvaluationCases: EvaluationCase[] = [
     description: "rice, chicken breast and leafy greens",
     foods: [
       food("白飯", "cooked white rice"),
-      food("香煎雞胸肉", "pan-seared chicken breast", { preparationMethod: "香煎" }),
+      food("香煎雞胸肉", "pan-seared chicken breast", {
+        preparationMethod: "香煎",
+      }),
       food("青菜", "cooked leafy greens", { preparationMethod: "熟" }),
     ],
     expectedCanonicalNames: ["rice", "chicken-breast", "leafy-greens"],
     expectedIncluded: [true, true, true],
-    expectedMatchTypes: ["exact_canonical", "exact_canonical", "exact_canonical"],
+    expectedMatchTypes: [
+      "exact_canonical",
+      "exact_canonical",
+      "exact_canonical",
+    ],
     expectedCoverage: "complete",
   },
   {
@@ -131,7 +155,11 @@ export const representativeEvaluationCases: EvaluationCase[] = [
   {
     id: "pan-seared-chicken",
     description: "pan-seared chicken breast uses preparation-aware match",
-    foods: [food("香煎雞胸肉", "pan-seared chicken breast", { preparationMethod: "香煎" })],
+    foods: [
+      food("香煎雞胸肉", "pan-seared chicken breast", {
+        preparationMethod: "香煎",
+      }),
+    ],
     expectedCanonicalNames: ["chicken-breast"],
     expectedIncluded: [true],
     expectedMatchTypes: ["exact_canonical"],
@@ -140,7 +168,11 @@ export const representativeEvaluationCases: EvaluationCase[] = [
   {
     id: "stir-fried-vegetables",
     description: "stir-fried mixed vegetables",
-    foods: [food("炒什錦蔬菜", "stir-fried mixed vegetables", { preparationMethod: "炒" })],
+    foods: [
+      food("炒什錦蔬菜", "stir-fried mixed vegetables", {
+        preparationMethod: "炒",
+      }),
+    ],
     expectedCanonicalNames: ["mixed-vegetables"],
     expectedIncluded: [true],
     expectedMatchTypes: ["exact_canonical"],
@@ -229,7 +261,8 @@ export const representativeEvaluationCases: EvaluationCase[] = [
   },
   {
     id: "partial-meal",
-    description: "three reliable foods plus a curated fried rice profile is complete",
+    description:
+      "three reliable foods plus a curated fried rice profile is complete",
     foods: [
       food("香蕉", "banana", { unit: "piece", portionMin: 1, portionMax: 1 }),
       food("雞蛋", "egg", { unit: "piece", portionMin: 1, portionMax: 1 }),
@@ -238,7 +271,12 @@ export const representativeEvaluationCases: EvaluationCase[] = [
     ],
     expectedCanonicalNames: ["banana", "egg", "rice", "fried-rice"],
     expectedIncluded: [true, true, true, true],
-    expectedMatchTypes: ["exact_canonical", "exact_canonical", "exact_canonical", "exact_canonical"],
+    expectedMatchTypes: [
+      "exact_canonical",
+      "exact_canonical",
+      "exact_canonical",
+      "exact_canonical",
+    ],
     expectedCoverage: "complete",
   },
   {
@@ -264,7 +302,8 @@ export const representativeEvaluationCases: EvaluationCase[] = [
   },
   {
     id: "fried-leftover-rice",
-    description: "fried white or leftover rice is a dish, while plain rice stays simple",
+    description:
+      "fried white or leftover rice is a dish, while plain rice stays simple",
     foods: [food("炒白飯", "fried white rice", { identityLevel: "dish" })],
     expectedCanonicalNames: ["fried-rice"],
     expectedIncluded: [true],
@@ -291,13 +330,16 @@ export const representativeEvaluationCases: EvaluationCase[] = [
   },
   {
     id: "squid-ink-risotto",
-    description: "visible risotto ingredients stay attached to a dish-level item",
-    foods: [food("墨魚汁意大利飯", "squid ink risotto", {
-      identityLevel: "dish",
-      portionMin: 180,
-      portionMax: 260,
-      visibleIngredients: ["cooked rice", "squid", "stock"],
-    })],
+    description:
+      "visible risotto ingredients stay attached to a dish-level item",
+    foods: [
+      food("墨魚汁意大利飯", "squid ink risotto", {
+        identityLevel: "dish",
+        portionMin: 180,
+        portionMax: 260,
+        visibleIngredients: ["cooked rice", "squid", "stock"],
+      }),
+    ],
     expectedCanonicalNames: ["risotto"],
     expectedIncluded: [false],
     expectedMatchTypes: ["unresolved"],
@@ -314,7 +356,8 @@ export const representativeEvaluationCases: EvaluationCase[] = [
   },
   {
     id: "seafood-fried-rice",
-    description: "seafood fried rice uses the generic curated fried rice profile",
+    description:
+      "seafood fried rice uses the generic curated fried rice profile",
     foods: [food("海鮮炒飯", "seafood fried rice", { identityLevel: "dish" })],
     expectedCanonicalNames: ["fried-rice"],
     expectedIncluded: [true],
@@ -396,7 +439,9 @@ export const representativeEvaluationCases: EvaluationCase[] = [
   {
     id: "pork-congee-not-rice",
     description: "century egg pork congee is not plain rice",
-    foods: [food("皮蛋瘦肉粥", "century egg pork congee", { identityLevel: "dish" })],
+    foods: [
+      food("皮蛋瘦肉粥", "century egg pork congee", { identityLevel: "dish" }),
+    ],
     expectedCanonicalNames: ["congee"],
     expectedIncluded: [true],
     expectedMatchTypes: ["exact_canonical"],
@@ -414,7 +459,12 @@ export const representativeEvaluationCases: EvaluationCase[] = [
   {
     id: "milk-tea-not-milk",
     description: "Hong Kong milk tea does not inherit whole milk nutrition",
-    foods: [food("港式奶茶", "hong kong milk tea", { identityLevel: "dish", unit: "ml" })],
+    foods: [
+      food("港式奶茶", "hong kong milk tea", {
+        identityLevel: "dish",
+        unit: "ml",
+      }),
+    ],
     expectedCanonicalNames: ["milk-tea"],
     expectedIncluded: [true],
     expectedMatchTypes: ["exact_canonical"],
@@ -423,7 +473,13 @@ export const representativeEvaluationCases: EvaluationCase[] = [
   {
     id: "plain-milk-still-milk",
     description: "plain milk still resolves to milk, not milk tea",
-    foods: [food("牛奶", "whole milk", { unit: "ml", portionMin: 200, portionMax: 250 })],
+    foods: [
+      food("牛奶", "whole milk", {
+        unit: "ml",
+        portionMin: 200,
+        portionMax: 250,
+      }),
+    ],
     expectedCanonicalNames: ["milk"],
     expectedIncluded: [true],
     expectedMatchTypes: ["exact_canonical"],
@@ -449,7 +505,8 @@ export const representativeEvaluationCases: EvaluationCase[] = [
   },
   {
     id: "bolognese-pasta",
-    description: "spaghetti bolognese uses its composite recipe template, not plain noodles or beef",
+    description:
+      "spaghetti bolognese uses its composite recipe template, not plain noodles or beef",
     foods: [food("肉醬意粉", "spaghetti bolognese")],
     expectedCanonicalNames: ["bolognese"],
     expectedIncluded: [true],
@@ -467,12 +524,19 @@ export const representativeEvaluationCases: EvaluationCase[] = [
   },
   {
     id: "protein-vegetable-salad",
-    description: "a named grilled protein salad bowl uses a wide composite profile",
-    foods: [food("燒烤蛋白質雜菜沙律碗", "grilled protein mixed vegetable salad bowl", {
-      identityLevel: "dish",
-      portionMin: 450,
-      portionMax: 700,
-    })],
+    description:
+      "a named grilled protein salad bowl uses a wide composite profile",
+    foods: [
+      food(
+        "燒烤蛋白質雜菜沙律碗",
+        "grilled protein mixed vegetable salad bowl",
+        {
+          identityLevel: "dish",
+          portionMin: 450,
+          portionMax: 700,
+        }
+      ),
+    ],
     expectedCanonicalNames: ["protein-vegetable-salad"],
     expectedIncluded: [true],
     expectedMatchTypes: ["exact_canonical"],
@@ -480,7 +544,8 @@ export const representativeEvaluationCases: EvaluationCase[] = [
   },
   {
     id: "fruit-salad-stays-unresolved",
-    description: "fruit salad does not inherit the protein-vegetable salad range",
+    description:
+      "fruit salad does not inherit the protein-vegetable salad range",
     foods: [food("水果沙律", "fruit salad", { identityLevel: "dish" })],
     expectedCanonicalNames: ["mixed-dish"],
     expectedIncluded: [false],
@@ -489,8 +554,11 @@ export const representativeEvaluationCases: EvaluationCase[] = [
   },
   {
     id: "caesar-chicken-salad",
-    description: "caesar chicken salad uses the high-fat salad profile, not the lean bowl",
-    foods: [food("凱撒雞沙律", "chicken caesar salad", { identityLevel: "dish" })],
+    description:
+      "caesar chicken salad uses the high-fat salad profile, not the lean bowl",
+    foods: [
+      food("凱撒雞沙律", "chicken caesar salad", { identityLevel: "dish" }),
+    ],
     expectedCanonicalNames: ["creamy-salad"],
     expectedIncluded: [true],
     expectedMatchTypes: ["exact_canonical"],
@@ -498,8 +566,15 @@ export const representativeEvaluationCases: EvaluationCase[] = [
   },
   {
     id: "cream-macaroni-ai-name",
-    description: "忌廉通粉 stays a creamy salad only when the other name is macaroni salad",
-    foods: [food("忌廉通粉", "macaroni salad", { identityLevel: "dish", portionMin: 100, portionMax: 100 })],
+    description:
+      "忌廉通粉 stays a creamy salad only when the other name is macaroni salad",
+    foods: [
+      food("忌廉通粉", "macaroni salad", {
+        identityLevel: "dish",
+        portionMin: 100,
+        portionMax: 100,
+      }),
+    ],
     expectedCanonicalNames: ["creamy-salad"],
     expectedIncluded: [true],
     expectedMatchTypes: ["exact_canonical"],
@@ -508,7 +583,13 @@ export const representativeEvaluationCases: EvaluationCase[] = [
   {
     id: "hot-corn-cream-macaroni",
     description: "corn cream macaroni is not a creamy salad",
-    foods: [food("粟米忌廉通粉", "corn cream macaroni", { identityLevel: "dish", portionMin: 100, portionMax: 100 })],
+    foods: [
+      food("粟米忌廉通粉", "corn cream macaroni", {
+        identityLevel: "dish",
+        portionMin: 100,
+        portionMax: 100,
+      }),
+    ],
     expectedCanonicalNames: ["cream-macaroni"],
     expectedIncluded: [false],
     expectedMatchTypes: ["unresolved"],
@@ -517,7 +598,13 @@ export const representativeEvaluationCases: EvaluationCase[] = [
   {
     id: "hot-baked-cream-macaroni",
     description: "baked cream macaroni is not a creamy salad",
-    foods: [food("焗忌廉通粉", "baked cream macaroni", { identityLevel: "dish", portionMin: 100, portionMax: 100 })],
+    foods: [
+      food("焗忌廉通粉", "baked cream macaroni", {
+        identityLevel: "dish",
+        portionMin: 100,
+        portionMax: 100,
+      }),
+    ],
     expectedCanonicalNames: ["cream-macaroni"],
     expectedIncluded: [false],
     expectedMatchTypes: ["unresolved"],
@@ -526,7 +613,13 @@ export const representativeEvaluationCases: EvaluationCase[] = [
   {
     id: "hot-cream-sauce-macaroni",
     description: "cream-sauce macaroni is not a creamy salad",
-    foods: [food("忌廉汁通粉", "macaroni in cream sauce", { identityLevel: "dish", portionMin: 100, portionMax: 100 })],
+    foods: [
+      food("忌廉汁通粉", "macaroni in cream sauce", {
+        identityLevel: "dish",
+        portionMin: 100,
+        portionMax: 100,
+      }),
+    ],
     expectedCanonicalNames: ["cream-macaroni"],
     expectedIncluded: [false],
     expectedMatchTypes: ["unresolved"],
@@ -535,7 +628,13 @@ export const representativeEvaluationCases: EvaluationCase[] = [
   {
     id: "typed-macaroni-salad",
     description: "typed 通粉沙律 uses the high-fat salad profile",
-    foods: [food("通粉沙律", "macaroni salad", { identityLevel: "dish", portionMin: 100, portionMax: 100 })],
+    foods: [
+      food("通粉沙律", "macaroni salad", {
+        identityLevel: "dish",
+        portionMin: 100,
+        portionMax: 100,
+      }),
+    ],
     expectedCanonicalNames: ["creamy-salad"],
     expectedIncluded: [true],
     expectedMatchTypes: ["exact_canonical"],
@@ -544,7 +643,9 @@ export const representativeEvaluationCases: EvaluationCase[] = [
   {
     id: "tuna-macaroni-salad",
     description: "tuna macaroni salad uses the high-fat salad profile",
-    foods: [food("吞拿魚通粉沙律", "tuna macaroni salad", { identityLevel: "dish" })],
+    foods: [
+      food("吞拿魚通粉沙律", "tuna macaroni salad", { identityLevel: "dish" }),
+    ],
     expectedCanonicalNames: ["creamy-salad"],
     expectedIncluded: [true],
     expectedMatchTypes: ["exact_canonical"],
@@ -553,7 +654,11 @@ export const representativeEvaluationCases: EvaluationCase[] = [
   {
     id: "mayo-potato-salad",
     description: "mayonnaise potato salad uses the high-fat salad profile",
-    foods: [food("蛋黃醬薯仔沙律", "potato salad with mayonnaise", { identityLevel: "dish" })],
+    foods: [
+      food("蛋黃醬薯仔沙律", "potato salad with mayonnaise", {
+        identityLevel: "dish",
+      }),
+    ],
     expectedCanonicalNames: ["creamy-salad"],
     expectedIncluded: [true],
     expectedMatchTypes: ["exact_canonical"],

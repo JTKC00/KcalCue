@@ -1,12 +1,19 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 
 const temporary: string[] = [];
 afterEach(() => {
-  for (const directory of temporary.splice(0)) rmSync(directory, { recursive: true, force: true });
+  for (const directory of temporary.splice(0))
+    rmSync(directory, { recursive: true, force: true });
 });
 
 const digest = "sha256:" + "a".repeat(64);
@@ -15,25 +22,74 @@ const image = `asia-east1-docker.pkg.dev/demo-kcalcue/kcalcue/web@${digest}`;
 // The fake service template is contaminated with Gemini. A revision describe
 // returns the deployed env/secret replacement, unless a failure mode forces
 // the candidate to stay contaminated or to carry the wrong digest.
-function run(action: "pause" | "resume" | "deploy" | "rollback" | "stage" | "promote" | "preflight" | "untag" | "access-stage" | "access-promote", failure = "", options: { nutritionSecretVersion?: string; smokeTag?: string; omitSmokeTag?: boolean; existingSmokeTag?: boolean; allowedEmails?: string[]; qaShadowAllowedEmails?: string[]; revision?: string; qaSuspectedMilk?: boolean; qaServingShadow?: boolean } = {}) {
-  const directory = mkdtempSync(path.join(tmpdir(), "kcalcue-cloud-routing-test-"));
+function run(
+  action:
+    | "pause"
+    | "resume"
+    | "deploy"
+    | "rollback"
+    | "stage"
+    | "promote"
+    | "preflight"
+    | "untag"
+    | "access-stage"
+    | "access-promote",
+  failure = "",
+  options: {
+    nutritionSecretVersion?: string;
+    smokeTag?: string;
+    omitSmokeTag?: boolean;
+    existingSmokeTag?: boolean;
+    allowedEmails?: string[];
+    qaShadowAllowedEmails?: string[];
+    revision?: string;
+    qaSuspectedMilk?: boolean;
+    qaServingShadow?: boolean;
+  } = {}
+) {
+  const directory = mkdtempSync(
+    path.join(tmpdir(), "kcalcue-cloud-routing-test-")
+  );
   temporary.push(directory);
   const executable = path.join(directory, "gcloud.mjs");
   const trace = path.join(directory, "trace.jsonl");
   const state = path.join(directory, "state.json");
   const config = path.join(directory, "config.json");
-  writeFileSync(state, JSON.stringify({ enabled: action === "pause" ? "true" : "false", routed: false,
-    routedRevision: "kcalcue-00001-old", configuredEmails: null, candidateEnv: null, secretFlag: null, listedEnv: null,
-    smokeTag: null, removedTags: [] }));
-  writeFileSync(config, JSON.stringify({
-    projectId: "demo-kcalcue", region: "asia-east1", firebaseApiKey: "test-firebase-public-key",
-    firebaseAuthDomain: "demo-kcalcue.firebaseapp.com", firebaseAppId: "1:123:web:abc",
-    allowedEmails: options.allowedEmails ?? ["tester@example.com"],
-    ...(options.qaShadowAllowedEmails ? { qaShadowAllowedEmails: options.qaShadowAllowedEmails } : {}),
-    openaiSecretVersion: "1",
-    ...(options.nutritionSecretVersion ? { nutritionSecretVersion: options.nutritionSecretVersion } : {}),
-  }));
-  writeFileSync(executable, `#!/usr/bin/env node
+  writeFileSync(
+    state,
+    JSON.stringify({
+      enabled: action === "pause" ? "true" : "false",
+      routed: false,
+      routedRevision: "kcalcue-00001-old",
+      configuredEmails: null,
+      candidateEnv: null,
+      secretFlag: null,
+      listedEnv: null,
+      smokeTag: null,
+      removedTags: [],
+    })
+  );
+  writeFileSync(
+    config,
+    JSON.stringify({
+      projectId: "demo-kcalcue",
+      region: "asia-east1",
+      firebaseApiKey: "test-firebase-public-key",
+      firebaseAuthDomain: "demo-kcalcue.firebaseapp.com",
+      firebaseAppId: "1:123:web:abc",
+      allowedEmails: options.allowedEmails ?? ["tester@example.com"],
+      ...(options.qaShadowAllowedEmails
+        ? { qaShadowAllowedEmails: options.qaShadowAllowedEmails }
+        : {}),
+      openaiSecretVersion: "1",
+      ...(options.nutritionSecretVersion
+        ? { nutritionSecretVersion: options.nutritionSecretVersion }
+        : {}),
+    })
+  );
+  writeFileSync(
+    executable,
+    `#!/usr/bin/env node
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 appendFileSync(process.env.KCAL_TEST_TRACE, JSON.stringify(args) + '\\n');
@@ -280,37 +336,89 @@ else if (matches('run', 'services', 'update') || matches('run', 'deploy')) {
   if (baseUrl !== undefined) status.url = baseUrl;
   emit({ status });
 } else { console.error('Unexpected fake gcloud invocation'); process.exit(2); }
-`, { mode: 0o700 });
+`,
+    { mode: 0o700 }
+  );
   const smokeTag = options.smokeTag ?? "rc-smoke";
-  const result = spawnSync(process.execPath, ["scripts/cloud-run.mjs", action, "--config", config,
-    ...(action === "deploy" || action === "stage" ? ["--tag", "trial-test"] : []),
-    ...(action === "stage" && !options.omitSmokeTag ? ["--smoke-tag", smokeTag] : []),
-    ...(options.qaSuspectedMilk ? ["--qa-suspected-milk"] : []),
-    ...(options.qaServingShadow ? ["--qa-serving-shadow"] : []),
-    ...(action === "untag" && !options.omitSmokeTag ? ["--tag", smokeTag] : []),
-    ...(action === "rollback" ? ["--revision", "kcalcue-00002-old"] : []),
-    ...(action === "promote" && failure !== "missing-revision" ? ["--revision", "kcalcue-00003-new"] : []),
-    ...(action === "access-stage" && !options.omitSmokeTag ? ["--smoke-tag", smokeTag] : []),
-    ...(action === "access-promote" && failure !== "missing-revision" ? ["--revision", options.revision ?? "kcalcue-00003-new"] : [])], {
-    cwd: process.cwd(), encoding: "utf8", env: { ...process.env, GCLOUD_BIN: executable,
-      KCAL_TEST_TRACE: trace, KCAL_TEST_STATE: state, KCAL_TEST_FAILURE: failure,
-      KCAL_TEST_NUTRITION_VERSION: options.nutritionSecretVersion ?? "",
-      KCAL_TEST_EXISTING_SMOKE_TAG: action === "untag" || options.existingSmokeTag ? smokeTag : "",
-      KCAL_TEST_ACCESS_EMAILS: options.allowedEmails?.join(",") ?? "" },
-  });
+  const result = spawnSync(
+    process.execPath,
+    [
+      "scripts/cloud-run.mjs",
+      action,
+      "--config",
+      config,
+      ...(action === "deploy" || action === "stage"
+        ? ["--tag", "trial-test"]
+        : []),
+      ...(action === "stage" && !options.omitSmokeTag
+        ? ["--smoke-tag", smokeTag]
+        : []),
+      ...(options.qaSuspectedMilk ? ["--qa-suspected-milk"] : []),
+      ...(options.qaServingShadow ? ["--qa-serving-shadow"] : []),
+      ...(action === "untag" && !options.omitSmokeTag
+        ? ["--tag", smokeTag]
+        : []),
+      ...(action === "rollback" ? ["--revision", "kcalcue-00002-old"] : []),
+      ...(action === "promote" && failure !== "missing-revision"
+        ? ["--revision", "kcalcue-00003-new"]
+        : []),
+      ...(action === "access-stage" && !options.omitSmokeTag
+        ? ["--smoke-tag", smokeTag]
+        : []),
+      ...(action === "access-promote" && failure !== "missing-revision"
+        ? ["--revision", options.revision ?? "kcalcue-00003-new"]
+        : []),
+    ],
+    {
+      cwd: process.cwd(),
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        GCLOUD_BIN: executable,
+        KCAL_TEST_TRACE: trace,
+        KCAL_TEST_STATE: state,
+        KCAL_TEST_FAILURE: failure,
+        KCAL_TEST_NUTRITION_VERSION: options.nutritionSecretVersion ?? "",
+        KCAL_TEST_EXISTING_SMOKE_TAG:
+          action === "untag" || options.existingSmokeTag ? smokeTag : "",
+        KCAL_TEST_ACCESS_EMAILS: options.allowedEmails?.join(",") ?? "",
+      },
+    }
+  );
   const calls = existsSync(trace)
-    ? readFileSync(trace, "utf8").trim().split("\n").filter(Boolean).map(line => JSON.parse(line) as string[])
+    ? readFileSync(trace, "utf8")
+        .trim()
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line) as string[])
     : [];
-  return { result, calls, finalState: JSON.parse(readFileSync(state, "utf8")) as {
-    enabled: string; configuredEmails: string | null; routed: boolean; routedRevision: string;
-    candidateEnv: Record<string, string> | null; secretFlag: string | null;
-    listedEnv: Array<{ name: string; value?: string; valueFrom?: { secretKeyRef: { name: string; key: string } } }> | null;
-    smokeTag: string | null; removedTags: string[];
-  } };
+  return {
+    result,
+    calls,
+    finalState: JSON.parse(readFileSync(state, "utf8")) as {
+      enabled: string;
+      configuredEmails: string | null;
+      routed: boolean;
+      routedRevision: string;
+      candidateEnv: Record<string, string> | null;
+      secretFlag: string | null;
+      listedEnv: Array<{
+        name: string;
+        value?: string;
+        valueFrom?: { secretKeyRef: { name: string; key: string } };
+      }> | null;
+      smokeTag: string | null;
+      removedTags: string[];
+    },
+  };
 }
 
 function trafficChanged(calls: string[][]) {
-  return calls.some(call => call.includes("update-traffic") || call.some(arg => arg.includes("--to-revisions=")));
+  return calls.some(
+    (call) =>
+      call.includes("update-traffic") ||
+      call.some((arg) => arg.includes("--to-revisions="))
+  );
 }
 
 describe("Cloud Run stage and promote", () => {
@@ -325,17 +433,28 @@ describe("Cloud Run stage and promote", () => {
   it("stages an OpenAI candidate from a Gemini-contaminated template without promoting it", () => {
     const { result, calls, finalState } = run("stage");
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toContain(`PASS: staged kcalcue-00003-new at 0% production traffic; production remains kcalcue-00001-old at 100%; image ${digest}; smoke tag rc-smoke points to candidate; smoke URL: https://rc-smoke---kcalcue-eoq7e27i6q-de.a.run.app; analysis=false.`);
+    expect(result.stdout).toContain(
+      `PASS: staged kcalcue-00003-new at 0% production traffic; production remains kcalcue-00001-old at 100%; image ${digest}; smoke tag rc-smoke points to candidate; smoke URL: https://rc-smoke---kcalcue-eoq7e27i6q-de.a.run.app; analysis=false.`
+    );
     expect(trafficChanged(calls)).toBe(false);
     expect(finalState.routed).toBe(false);
     expect(finalState.routedRevision).toBe("kcalcue-00001-old");
-    const deploy = calls.find(call => call[0] === "run" && call[1] === "deploy") ?? [];
+    const deploy =
+      calls.find((call) => call[0] === "run" && call[1] === "deploy") ?? [];
     expect(deploy).toContain("--no-traffic");
     expect(deploy).toContain("--tag=rc-smoke");
     expect(deploy).toContain(`--image=${image}`);
     expect(deploy).toContain("--set-secrets=OPENAI_API_KEY=kcalcue-openai:1");
-    expect(deploy.some(value => value.startsWith("--update-env-vars=") || value.startsWith("--update-secrets="))).toBe(false);
-    expect(deploy.some(value => value.startsWith("--env-vars-file="))).toBe(true);
+    expect(
+      deploy.some(
+        (value) =>
+          value.startsWith("--update-env-vars=") ||
+          value.startsWith("--update-secrets=")
+      )
+    ).toBe(false);
+    expect(deploy.some((value) => value.startsWith("--env-vars-file="))).toBe(
+      true
+    );
     expect(finalState.candidateEnv).toMatchObject({
       KCALCUE_VISION_PROVIDER: "openai",
       OPENAI_MODEL: "gpt-5.6-luna",
@@ -344,20 +463,40 @@ describe("Cloud Run stage and promote", () => {
     });
     expect(finalState.candidateEnv).not.toHaveProperty("GEMINI_MODEL");
     expect(finalState.candidateEnv).not.toHaveProperty("GEMINI_API_KEY");
-    expect(finalState.candidateEnv).not.toHaveProperty("KCALCUE_QA_SUSPECTED_MILK");
-    expect(finalState.candidateEnv).not.toHaveProperty("KCALCUE_QA_SERVING_SHADOW");
-    expect(finalState.secretFlag).toBe("--set-secrets=OPENAI_API_KEY=kcalcue-openai:1");
-    expect(finalState.listedEnv).toEqual(expect.arrayContaining([
-      { name: "KCALCUE_VISION_PROVIDER", value: "gemini" },
-      { name: "GEMINI_MODEL", value: "gemini-3.8-flash" },
-      { name: "GEMINI_API_KEY", valueFrom: { secretKeyRef: { name: "kcalcue-gemini", key: "1" } } },
-    ]));
-    const servingDescribe = calls.findIndex(call => call[1] === "revisions" && call[3] === "kcalcue-00001-old");
-    const deployIndex = calls.findIndex(call => call[1] === "deploy");
+    expect(finalState.candidateEnv).not.toHaveProperty(
+      "KCALCUE_QA_SUSPECTED_MILK"
+    );
+    expect(finalState.candidateEnv).not.toHaveProperty(
+      "KCALCUE_QA_SERVING_SHADOW"
+    );
+    expect(finalState.secretFlag).toBe(
+      "--set-secrets=OPENAI_API_KEY=kcalcue-openai:1"
+    );
+    expect(finalState.listedEnv).toEqual(
+      expect.arrayContaining([
+        { name: "KCALCUE_VISION_PROVIDER", value: "gemini" },
+        { name: "GEMINI_MODEL", value: "gemini-3.8-flash" },
+        {
+          name: "GEMINI_API_KEY",
+          valueFrom: { secretKeyRef: { name: "kcalcue-gemini", key: "1" } },
+        },
+      ])
+    );
+    const servingDescribe = calls.findIndex(
+      (call) => call[1] === "revisions" && call[3] === "kcalcue-00001-old"
+    );
+    const deployIndex = calls.findIndex((call) => call[1] === "deploy");
     expect(servingDescribe).toBeGreaterThanOrEqual(0);
     expect(deployIndex).toBeGreaterThan(servingDescribe);
-    const created = calls.findIndex(call => call[0] === "run" && call[1] === "revisions" && call[3] === "kcalcue-00003-new");
-    expect(created).toBeGreaterThan(calls.findIndex(call => call[1] === "deploy"));
+    const created = calls.findIndex(
+      (call) =>
+        call[0] === "run" &&
+        call[1] === "revisions" &&
+        call[3] === "kcalcue-00003-new"
+    );
+    expect(created).toBeGreaterThan(
+      calls.findIndex((call) => call[1] === "deploy")
+    );
     expect(calls.at(-1)?.slice(0, 3)).toEqual(["run", "services", "describe"]);
   });
 
@@ -370,18 +509,25 @@ describe("Cloud Run stage and promote", () => {
 
     const promoted = run("promote", "", { qaSuspectedMilk: true });
     expect(promoted.result.status).toBe(1);
-    expect(promoted.result.stderr).toContain("only be set on a zero-traffic stage");
+    expect(promoted.result.stderr).toContain(
+      "only be set on a zero-traffic stage"
+    );
     expect(promoted.calls).toEqual([]);
   });
 
-  it.each(["promote", "rollback"] as const)("refuses production traffic for a revision that has the suspected-milk fixture: %s", action => {
-    const { result, calls, finalState } = run(action, "qa-suspected-milk");
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain("QA suspected-milk fixture cannot receive production traffic");
-    expect(result.stderr).toContain("traffic was not changed");
-    expect(trafficChanged(calls)).toBe(false);
-    expect(finalState.routedRevision).toBe("kcalcue-00001-old");
-  });
+  it.each(["promote", "rollback"] as const)(
+    "refuses production traffic for a revision that has the suspected-milk fixture: %s",
+    (action) => {
+      const { result, calls, finalState } = run(action, "qa-suspected-milk");
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(
+        "QA suspected-milk fixture cannot receive production traffic"
+      );
+      expect(result.stderr).toContain("traffic was not changed");
+      expect(trafficChanged(calls)).toBe(false);
+      expect(finalState.routedRevision).toBe("kcalcue-00001-old");
+    }
+  );
 
   it("sets the serving-shadow QA flag and normalized QA allowlist only on a zero-traffic stage, verifies readback, and never propagates them on normal stage, pause, or resume", () => {
     const staged = run("stage", "", {
@@ -391,7 +537,9 @@ describe("Cloud Run stage and promote", () => {
     expect(staged.result.status, staged.result.stderr).toBe(0);
     expect(trafficChanged(staged.calls)).toBe(false);
     expect(staged.finalState.candidateEnv?.KCALCUE_QA_SERVING_SHADOW).toBe("1");
-    expect(staged.finalState.candidateEnv?.KCALCUE_QA_SHADOW_ALLOWED_EMAILS).toBe("tester@example.com");
+    expect(
+      staged.finalState.candidateEnv?.KCALCUE_QA_SHADOW_ALLOWED_EMAILS
+    ).toBe("tester@example.com");
     expect(staged.result.stdout).not.toContain("tester@example.com");
     expect(staged.finalState.routedRevision).toBe("kcalcue-00001-old");
 
@@ -400,15 +548,25 @@ describe("Cloud Run stage and promote", () => {
       qaShadowAllowedEmails: ["tester@example.com"],
     });
     expect(normalStaged.result.status, normalStaged.result.stderr).toBe(0);
-    expect(normalStaged.finalState.candidateEnv).not.toHaveProperty("KCALCUE_QA_SERVING_SHADOW");
-    expect(normalStaged.finalState.candidateEnv).not.toHaveProperty("KCALCUE_QA_SHADOW_ALLOWED_EMAILS");
+    expect(normalStaged.finalState.candidateEnv).not.toHaveProperty(
+      "KCALCUE_QA_SERVING_SHADOW"
+    );
+    expect(normalStaged.finalState.candidateEnv).not.toHaveProperty(
+      "KCALCUE_QA_SHADOW_ALLOWED_EMAILS"
+    );
 
     // Pause and resume with qaShadowAllowedEmails present in config must NOT propagate QA shadow env vars
     for (const action of ["pause", "resume"] as const) {
-      const res = run(action, "", { qaShadowAllowedEmails: ["tester@example.com"] });
+      const res = run(action, "", {
+        qaShadowAllowedEmails: ["tester@example.com"],
+      });
       expect(res.result.status, res.result.stderr).toBe(0);
-      expect(res.finalState.candidateEnv).not.toHaveProperty("KCALCUE_QA_SERVING_SHADOW");
-      expect(res.finalState.candidateEnv).not.toHaveProperty("KCALCUE_QA_SHADOW_ALLOWED_EMAILS");
+      expect(res.finalState.candidateEnv).not.toHaveProperty(
+        "KCALCUE_QA_SERVING_SHADOW"
+      );
+      expect(res.finalState.candidateEnv).not.toHaveProperty(
+        "KCALCUE_QA_SHADOW_ALLOWED_EMAILS"
+      );
     }
 
     const promoted = run("promote", "", {
@@ -416,14 +574,18 @@ describe("Cloud Run stage and promote", () => {
       qaShadowAllowedEmails: ["tester@example.com"],
     });
     expect(promoted.result.status).toBe(1);
-    expect(promoted.result.stderr).toContain("KCALCUE_QA_SERVING_SHADOW can only be set on a zero-traffic stage");
+    expect(promoted.result.stderr).toContain(
+      "KCALCUE_QA_SERVING_SHADOW can only be set on a zero-traffic stage"
+    );
     expect(promoted.calls).toEqual([]);
   });
 
   it("refuses stage --qa-serving-shadow when qaShadowAllowedEmails is missing or not a subset of allowedEmails before contacting Cloud Run", () => {
     const missingAllowlist = run("stage", "", { qaServingShadow: true });
     expect(missingAllowlist.result.status).toBe(1);
-    expect(missingAllowlist.result.stderr).toContain("KCALCUE_QA_SERVING_SHADOW requires qaShadowAllowedEmails");
+    expect(missingAllowlist.result.stderr).toContain(
+      "KCALCUE_QA_SERVING_SHADOW requires qaShadowAllowedEmails"
+    );
     expect(missingAllowlist.calls).toEqual([]);
 
     const subsetViolation = run("stage", "", {
@@ -431,7 +593,9 @@ describe("Cloud Run stage and promote", () => {
       qaShadowAllowedEmails: ["outsider@example.com"],
     });
     expect(subsetViolation.result.status).toBe(1);
-    expect(subsetViolation.result.stderr).toContain("QA shadow allowlist must be a non-empty subset of allowedEmails");
+    expect(subsetViolation.result.stderr).toContain(
+      "QA shadow allowlist must be a non-empty subset of allowedEmails"
+    );
     expect(subsetViolation.calls).toEqual([]);
   });
 
@@ -441,7 +605,9 @@ describe("Cloud Run stage and promote", () => {
       qaShadowAllowedEmails: ["tester@example.com"],
     });
     expect(mismatch.result.status).toBe(1);
-    expect(mismatch.result.stderr).toContain("QA shadow allowlist does not match config");
+    expect(mismatch.result.stderr).toContain(
+      "QA shadow allowlist does not match config"
+    );
     expect(mismatch.result.stderr).toContain("traffic was not changed");
     expect(trafficChanged(mismatch.calls)).toBe(false);
   });
@@ -453,25 +619,34 @@ describe("Cloud Run stage and promote", () => {
     ["rollback", "qa-serving-shadow"],
     ["rollback", "qa-serving-shadow-off"],
     ["rollback", "qa-shadow-allowlist-only"],
-  ] as const)("refuses production traffic for a revision that has the serving-shadow QA flag or allowlist (%s / %s)", (action, failure) => {
-    const { result, calls, finalState } = run(action, failure);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain("QA serving-shadow mode cannot receive production traffic");
-    expect(result.stderr).toContain("traffic was not changed");
-    expect(trafficChanged(calls)).toBe(false);
-    expect(finalState.routedRevision).toBe("kcalcue-00001-old");
-  });
+  ] as const)(
+    "refuses production traffic for a revision that has the serving-shadow QA flag or allowlist (%s / %s)",
+    (action, failure) => {
+      const { result, calls, finalState } = run(action, failure);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(
+        "QA serving-shadow mode cannot receive production traffic"
+      );
+      expect(result.stderr).toContain("traffic was not changed");
+      expect(trafficChanged(calls)).toBe(false);
+      expect(finalState.routedRevision).toBe("kcalcue-00001-old");
+    }
+  );
 
-  it.each(["stage", "promote"] as const)("rejects a Gemini candidate before production traffic changes: %s", action => {
-    const { result, calls, finalState } = run(action, "gemini-candidate");
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain("Gemini RC configuration");
-    expect(result.stderr).toContain("traffic was not changed");
-    expect(result.stderr).not.toContain("kcalcue-gemini");
-    expect(trafficChanged(calls)).toBe(false);
-    expect(finalState.routedRevision).toBe("kcalcue-00001-old");
-    if (action === "stage") expect(calls.some(call => call[1] === "deploy")).toBe(true);
-  });
+  it.each(["stage", "promote"] as const)(
+    "rejects a Gemini candidate before production traffic changes: %s",
+    (action) => {
+      const { result, calls, finalState } = run(action, "gemini-candidate");
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("Gemini RC configuration");
+      expect(result.stderr).toContain("traffic was not changed");
+      expect(result.stderr).not.toContain("kcalcue-gemini");
+      expect(trafficChanged(calls)).toBe(false);
+      expect(finalState.routedRevision).toBe("kcalcue-00001-old");
+      if (action === "stage")
+        expect(calls.some((call) => call[1] === "deploy")).toBe(true);
+    }
+  );
 
   it("rejects a staged digest that is not the resolved artifact", () => {
     const { result, calls } = run("stage", "digest-mismatch");
@@ -487,20 +662,35 @@ describe("Cloud Run stage and promote", () => {
     expect(trafficChanged(staged.calls)).toBe(false);
     const promoted = run("promote");
     expect(promoted.result.status, promoted.result.stderr).toBe(0);
-    expect(promoted.result.stdout).toContain("PASS: kcalcue-00003-new receives 100% of traffic");
+    expect(promoted.result.stdout).toContain(
+      "PASS: kcalcue-00003-new receives 100% of traffic"
+    );
     expect(promoted.finalState.routedRevision).toBe("kcalcue-00003-new");
-    const candidateDescribe = promoted.calls.findIndex(call => call[1] === "revisions" && call[2] === "describe" && call[3] === "kcalcue-00003-new");
-    const traffic = promoted.calls.findIndex(call => call.includes("update-traffic"));
+    const candidateDescribe = promoted.calls.findIndex(
+      (call) =>
+        call[1] === "revisions" &&
+        call[2] === "describe" &&
+        call[3] === "kcalcue-00003-new"
+    );
+    const traffic = promoted.calls.findIndex((call) =>
+      call.includes("update-traffic")
+    );
     expect(candidateDescribe).toBeGreaterThanOrEqual(0);
     expect(traffic).toBeGreaterThan(candidateDescribe);
-    expect(promoted.calls.at(-1)?.slice(0, 3)).toEqual(["run", "services", "describe"]);
-    expect(promoted.calls.some(call => call[1] === "deploy")).toBe(false);
+    expect(promoted.calls.at(-1)?.slice(0, 3)).toEqual([
+      "run",
+      "services",
+      "describe",
+    ]);
+    expect(promoted.calls.some((call) => call[1] === "deploy")).toBe(false);
   });
 
   it("requires promote --revision before contacting Cloud Run", () => {
     const { result, calls } = run("promote", "missing-revision");
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain("Provide the verified candidate --revision.");
+    expect(result.stderr).toContain(
+      "Provide the verified candidate --revision."
+    );
     expect(calls).toEqual([]);
   });
 
@@ -508,24 +698,29 @@ describe("Cloud Run stage and promote", () => {
     const { result, calls } = run("stage", "allowed-mismatch");
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("allowed-email list differs");
-    expect(calls.some(call => call[1] === "deploy")).toBe(false);
+    expect(calls.some((call) => call[1] === "deploy")).toBe(false);
     expect(trafficChanged(calls)).toBe(false);
   });
 
-  it.each(["missing-switch", "unknown-switch"])("stops before stage when the serving analysis switch is %s", failure => {
-    const { result, calls } = run("stage", failure);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain("Existing analysis switch is unknown");
-    expect(calls.some(call => call[1] === "deploy")).toBe(false);
-    expect(trafficChanged(calls)).toBe(false);
-  });
+  it.each(["missing-switch", "unknown-switch"])(
+    "stops before stage when the serving analysis switch is %s",
+    (failure) => {
+      const { result, calls } = run("stage", failure);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("Existing analysis switch is unknown");
+      expect(calls.some((call) => call[1] === "deploy")).toBe(false);
+      expect(trafficChanged(calls)).toBe(false);
+    }
+  );
 
   it("keeps the first staged service paused and without production traffic", () => {
     const { result, calls, finalState } = run("stage", "new-service");
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain("no production revision is serving");
-    const deploy = calls.find(call => call[1] === "deploy") ?? [];
-    expect(deploy.some(value => value.startsWith("--env-vars-file="))).toBe(true);
+    const deploy = calls.find((call) => call[1] === "deploy") ?? [];
+    expect(deploy.some((value) => value.startsWith("--env-vars-file="))).toBe(
+      true
+    );
     expect(deploy).toContain("--set-secrets=OPENAI_API_KEY=kcalcue-openai:1");
     expect(deploy).toContain("--no-traffic");
     expect(trafficChanged(calls)).toBe(false);
@@ -536,27 +731,48 @@ describe("Cloud Run stage and promote", () => {
 });
 
 describe("Cloud Run routing after rollback", () => {
-  it.each(["pause", "resume"] as const)("%s promotes only after replacing the serving runtime", action => {
-    const { result, calls } = run(action);
-    expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toContain(`analysis=${action === "resume"}`);
-    expect(calls.some(call => call.includes("--to-revisions=kcalcue-00003-new=100"))).toBe(true);
-    expect(calls.at(-1)?.slice(0, 3)).toEqual(["run", "services", "describe"]);
-    const update = calls.find(call => call[1] === "services" && call[2] === "update") ?? [];
-    expect(update).toContain("--no-traffic");
-    expect(update).toContain(`--image=${image}`);
-    expect(update.some(value => value.startsWith("--env-vars-file="))).toBe(true);
-    expect(update.some(value => value.startsWith("--update-env-vars="))).toBe(false);
-    expect(update).toContain("--set-secrets=OPENAI_API_KEY=kcalcue-openai:1");
-    const verified = calls.findIndex(call => call[1] === "revisions" && call[3] === "kcalcue-00003-new");
-    expect(calls.findIndex(call => call.includes("update-traffic"))).toBeGreaterThan(verified);
-  });
+  it.each(["pause", "resume"] as const)(
+    "%s promotes only after replacing the serving runtime",
+    (action) => {
+      const { result, calls } = run(action);
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toContain(`analysis=${action === "resume"}`);
+      expect(
+        calls.some((call) =>
+          call.includes("--to-revisions=kcalcue-00003-new=100")
+        )
+      ).toBe(true);
+      expect(calls.at(-1)?.slice(0, 3)).toEqual([
+        "run",
+        "services",
+        "describe",
+      ]);
+      const update =
+        calls.find((call) => call[1] === "services" && call[2] === "update") ??
+        [];
+      expect(update).toContain("--no-traffic");
+      expect(update).toContain(`--image=${image}`);
+      expect(update.some((value) => value.startsWith("--env-vars-file="))).toBe(
+        true
+      );
+      expect(
+        update.some((value) => value.startsWith("--update-env-vars="))
+      ).toBe(false);
+      expect(update).toContain("--set-secrets=OPENAI_API_KEY=kcalcue-openai:1");
+      const verified = calls.findIndex(
+        (call) => call[1] === "revisions" && call[3] === "kcalcue-00003-new"
+      );
+      expect(
+        calls.findIndex((call) => call.includes("update-traffic"))
+      ).toBeGreaterThan(verified);
+    }
+  );
 
   it("does not pause onto an unpinned serving image", () => {
     const { result, calls } = run("pause", "unpinned-image");
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("immutable project digest");
-    expect(calls.some(call => call[2] === "update")).toBe(false);
+    expect(calls.some((call) => call[2] === "update")).toBe(false);
     expect(trafficChanged(calls)).toBe(false);
   });
 
@@ -565,7 +781,7 @@ describe("Cloud Run routing after rollback", () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("Gemini RC configuration");
     expect(result.stderr).toContain("traffic was not changed");
-    expect(calls.some(call => call[2] === "update")).toBe(true);
+    expect(calls.some((call) => call[2] === "update")).toBe(true);
     expect(trafficChanged(calls)).toBe(false);
   });
 
@@ -573,7 +789,11 @@ describe("Cloud Run routing after rollback", () => {
     const success = run("rollback");
     expect(success.result.status, success.result.stderr).toBe(0);
     expect(success.result.stdout).toContain("PASS: kcalcue-00002-old");
-    expect(success.calls.at(-1)?.slice(0, 3)).toEqual(["run", "services", "describe"]);
+    expect(success.calls.at(-1)?.slice(0, 3)).toEqual([
+      "run",
+      "services",
+      "describe",
+    ]);
     const mismatch = run("rollback", "unchanged-traffic");
     expect(mismatch.result.status).toBe(1);
     expect(mismatch.result.stderr).toContain("Traffic verification failed");
@@ -584,7 +804,7 @@ describe("Cloud Run routing after rollback", () => {
     const { result, calls } = run("rollback", "rollback-legacy-provider");
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain("PASS: kcalcue-00002-old");
-    expect(calls.some(call => call.includes("update-traffic"))).toBe(true);
+    expect(calls.some((call) => call.includes("update-traffic"))).toBe(true);
   });
 
   it("refuses a Gemini rollback target before moving traffic", () => {
@@ -592,30 +812,46 @@ describe("Cloud Run routing after rollback", () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("Gemini RC configuration");
     expect(result.stderr).toContain("traffic was not changed");
-    expect(calls.some(call => call.includes("update-traffic"))).toBe(false);
+    expect(calls.some((call) => call.includes("update-traffic"))).toBe(false);
   });
 
-  it.each(["rollback-project-mismatch", "rollback-allowed-mismatch", "rollback-switch-unknown", "rollback-not-ready"])(
-    "refuses an incompatible rollback target before moving traffic: %s", failure => {
+  it.each([
+    "rollback-project-mismatch",
+    "rollback-allowed-mismatch",
+    "rollback-switch-unknown",
+    "rollback-not-ready",
+  ])(
+    "refuses an incompatible rollback target before moving traffic: %s",
+    (failure) => {
       const { result, calls } = run("rollback", failure);
       expect(result.status).toBe(1);
-      expect(result.stderr).toContain("Rollback target is not a ready revision");
-      expect(calls.some(call => call.includes("update-traffic"))).toBe(false);
-    },
+      expect(result.stderr).toContain(
+        "Rollback target is not a ready revision"
+      );
+      expect(calls.some((call) => call.includes("update-traffic"))).toBe(false);
+    }
   );
 
   it("refuses rollback when config no longer matches the current serving account list", () => {
-    const { result, calls } = run("rollback", "rollback-current-allowed-mismatch");
+    const { result, calls } = run(
+      "rollback",
+      "rollback-current-allowed-mismatch"
+    );
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain("Current serving account or project settings differ");
-    expect(calls.some(call => call.includes("update-traffic"))).toBe(false);
+    expect(result.stderr).toContain(
+      "Current serving account or project settings differ"
+    );
+    expect(calls.some((call) => call.includes("update-traffic"))).toBe(false);
   });
 
-  it.each(["wrong-switch", "invalid-revision"])("refuses traffic changes with %s", failure => {
-    const { result, calls } = run("resume", failure);
-    expect(result.status).toBe(1);
-    expect(calls.some(call => call.includes("update-traffic"))).toBe(false);
-  });
+  it.each(["wrong-switch", "invalid-revision"])(
+    "refuses traffic changes with %s",
+    (failure) => {
+      const { result, calls } = run("resume", failure);
+      expect(result.status).toBe(1);
+      expect(calls.some((call) => call.includes("update-traffic"))).toBe(false);
+    }
+  );
 
   it("does not report success if the serving route remains unchanged", () => {
     const { result } = run("pause", "unchanged-traffic");
@@ -626,7 +862,8 @@ describe("Cloud Run routing after rollback", () => {
 });
 
 const nutritionConfig = { nutritionSecretVersion: "2" };
-const nutritionSecrets = "--set-secrets=OPENAI_API_KEY=kcalcue-openai:1,NUTRITION_API_KEY=kcalcue-nutrition:2";
+const nutritionSecrets =
+  "--set-secrets=OPENAI_API_KEY=kcalcue-openai:1,NUTRITION_API_KEY=kcalcue-nutrition:2";
 
 describe("declared production secrets", () => {
   it("stages both approved secrets when nutrition is configured", () => {
@@ -641,66 +878,102 @@ describe("declared production secrets", () => {
   it("stages OpenAI only when nutrition is not configured", () => {
     const { result, calls, finalState } = run("stage");
     expect(result.status, result.stderr).toBe(0);
-    expect(finalState.secretFlag).toBe("--set-secrets=OPENAI_API_KEY=kcalcue-openai:1");
+    expect(finalState.secretFlag).toBe(
+      "--set-secrets=OPENAI_API_KEY=kcalcue-openai:1"
+    );
     expect(finalState.secretFlag).not.toContain("NUTRITION");
     expect(trafficChanged(calls)).toBe(false);
   });
 
-  it.each(["stage", "promote"] as const)("rejects an undeclared extra secret before traffic changes: %s", action => {
-    const { result, calls } = run(action, "extra-secret", nutritionConfig);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain("declared production secret set");
-    expect(result.stderr).toContain("traffic was not changed");
-    expect(trafficChanged(calls)).toBe(false);
-  });
+  it.each(["stage", "promote"] as const)(
+    "rejects an undeclared extra secret before traffic changes: %s",
+    (action) => {
+      const { result, calls } = run(action, "extra-secret", nutritionConfig);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("declared production secret set");
+      expect(result.stderr).toContain("traffic was not changed");
+      expect(trafficChanged(calls)).toBe(false);
+    }
+  );
 
-  it.each(["wrong-nutrition-name", "wrong-nutrition-version"])("rejects a nutrition secret outside the declared contract: %s", failure => {
-    const { result, calls, finalState } = run("stage", failure, nutritionConfig);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain("declared production secret set");
-    expect(result.stderr).toContain("traffic was not changed");
-    expect(finalState.secretFlag).toBe(nutritionSecrets);
-    expect(trafficChanged(calls)).toBe(false);
-  });
+  it.each(["wrong-nutrition-name", "wrong-nutrition-version"])(
+    "rejects a nutrition secret outside the declared contract: %s",
+    (failure) => {
+      const { result, calls, finalState } = run(
+        "stage",
+        failure,
+        nutritionConfig
+      );
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("declared production secret set");
+      expect(result.stderr).toContain("traffic was not changed");
+      expect(finalState.secretFlag).toBe(nutritionSecrets);
+      expect(trafficChanged(calls)).toBe(false);
+    }
+  );
 
   it("uses the declared nutrition secret when pausing", () => {
     const { result, calls } = run("pause", "", nutritionConfig);
     expect(result.status, result.stderr).toBe(0);
-    const update = calls.find(call => call[2] === "update") ?? [];
+    const update = calls.find((call) => call[2] === "update") ?? [];
     expect(update).toContain(nutritionSecrets);
-    expect(calls.some(call => call.includes("update-traffic"))).toBe(true);
+    expect(calls.some((call) => call.includes("update-traffic"))).toBe(true);
   });
 
   it("rolls back only when the target matches the declared nutrition secret", () => {
     const success = run("rollback", "", nutritionConfig);
     expect(success.result.status, success.result.stderr).toBe(0);
-    expect(success.calls.some(call => call.includes("update-traffic"))).toBe(true);
+    expect(success.calls.some((call) => call.includes("update-traffic"))).toBe(
+      true
+    );
     const missing = run("rollback", "rollback-omit-nutrition", nutritionConfig);
     expect(missing.result.status).toBe(1);
     expect(missing.result.stderr).toContain("declared production secret set");
-    expect(missing.calls.some(call => call.includes("update-traffic"))).toBe(false);
+    expect(missing.calls.some((call) => call.includes("update-traffic"))).toBe(
+      false
+    );
   });
 
   it("preflight checks an enabled nutrition secret version when configured", () => {
     const { result, calls } = run("preflight", "", nutritionConfig);
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain("PASS");
-    expect(calls.some(call => call.includes("--secret=kcalcue-openai") && call.includes("1"))).toBe(true);
-    expect(calls.some(call => call.includes("--secret=kcalcue-nutrition") && call.includes("2"))).toBe(true);
+    expect(
+      calls.some(
+        (call) => call.includes("--secret=kcalcue-openai") && call.includes("1")
+      )
+    ).toBe(true);
+    expect(
+      calls.some(
+        (call) =>
+          call.includes("--secret=kcalcue-nutrition") && call.includes("2")
+      )
+    ).toBe(true);
   });
 
   it("preflight skips nutrition when the config does not declare it", () => {
     const { result, calls } = run("preflight");
     expect(result.status, result.stderr).toBe(0);
-    expect(calls.some(call => call.includes("--secret=kcalcue-nutrition"))).toBe(false);
+    expect(
+      calls.some((call) => call.includes("--secret=kcalcue-nutrition"))
+    ).toBe(false);
   });
 
-  it.each(["nutrition-disabled", "nutrition-missing"])("preflight rejects a %s nutrition secret version", failure => {
-    const { result, calls } = run("preflight", failure, nutritionConfig);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain("configured nutrition secret version is missing or not enabled");
-    expect(calls.some(call => call[1] === "deploy" || call.includes("update-traffic"))).toBe(false);
-  });
+  it.each(["nutrition-disabled", "nutrition-missing"])(
+    "preflight rejects a %s nutrition secret version",
+    (failure) => {
+      const { result, calls } = run("preflight", failure, nutritionConfig);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(
+        "configured nutrition secret version is missing or not enabled"
+      );
+      expect(
+        calls.some(
+          (call) => call[1] === "deploy" || call.includes("update-traffic")
+        )
+      ).toBe(false);
+    }
+  );
 });
 
 describe("zero-traffic smoke tag", () => {
@@ -711,23 +984,30 @@ describe("zero-traffic smoke tag", () => {
     expect(calls).toEqual([]);
   });
 
-  it.each(["RC-Bad", "1abc", "latest", "rc-", "rc.smoke"])("rejects malformed smoke tag %s before any gcloud call", smokeTag => {
-    const { result, calls } = run("stage", "", { smokeTag });
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain("lowercase Cloud Run tag");
-    expect(calls).toEqual([]);
-  });
+  it.each(["RC-Bad", "1abc", "latest", "rc-", "rc.smoke"])(
+    "rejects malformed smoke tag %s before any gcloud call",
+    (smokeTag) => {
+      const { result, calls } = run("stage", "", { smokeTag });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("lowercase Cloud Run tag");
+      expect(calls).toEqual([]);
+    }
+  );
 
   it("returns the tagged URL while leaving production traffic unchanged", () => {
     const { result, calls, finalState } = run("stage");
     expect(result.status, result.stderr).toBe(0);
-    const deploy = calls.find(call => call[1] === "deploy") ?? [];
+    const deploy = calls.find((call) => call[1] === "deploy") ?? [];
     expect(deploy).toContain("--no-traffic");
     expect(deploy).toContain("--tag=rc-smoke");
-    expect(result.stdout).toContain("https://rc-smoke---kcalcue-eoq7e27i6q-de.a.run.app");
+    expect(result.stdout).toContain(
+      "https://rc-smoke---kcalcue-eoq7e27i6q-de.a.run.app"
+    );
     expect(result.stdout).toContain("smoke tag rc-smoke points to candidate");
     expect(result.stdout).toContain(`image ${digest}`);
-    expect(result.stdout).toContain("production remains kcalcue-00001-old at 100%");
+    expect(result.stdout).toContain(
+      "production remains kcalcue-00001-old at 100%"
+    );
     expect(finalState.routedRevision).toBe("kcalcue-00001-old");
     expect(trafficChanged(calls)).toBe(false);
   });
@@ -735,9 +1015,13 @@ describe("zero-traffic smoke tag", () => {
   it("accepts a deterministic project-number URL derived from service.status.url", () => {
     const { result, calls, finalState } = run("stage", "project-number-url");
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toContain("https://rc-smoke---kcalcue-123456789.asia-east1.run.app");
+    expect(result.stdout).toContain(
+      "https://rc-smoke---kcalcue-123456789.asia-east1.run.app"
+    );
     expect(result.stdout).toContain("0% production traffic");
-    expect(result.stdout).toContain("production remains kcalcue-00001-old at 100%");
+    expect(result.stdout).toContain(
+      "production remains kcalcue-00001-old at 100%"
+    );
     expect(finalState.routedRevision).toBe("kcalcue-00001-old");
     expect(trafficChanged(calls)).toBe(false);
   });
@@ -751,14 +1035,17 @@ describe("zero-traffic smoke tag", () => {
     ["missing-service-url", "Service URL is absent or malformed"],
     ["malformed-service-url", "Service URL is absent or malformed"],
     ["tagged-base-url", "Service URL is absent or malformed"],
-  ])("rejects a tagged URL that is not the service origin: %s", (failure, message) => {
-    const { result, calls } = run("stage", failure);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain(message);
-    expect(result.stderr).toContain("traffic was not changed");
-    expect(trafficChanged(calls)).toBe(false);
-    expect(result.stdout).not.toContain("PASS");
-  });
+  ])(
+    "rejects a tagged URL that is not the service origin: %s",
+    (failure, message) => {
+      const { result, calls } = run("stage", failure);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(message);
+      expect(result.stderr).toContain("traffic was not changed");
+      expect(trafficChanged(calls)).toBe(false);
+      expect(result.stdout).not.toContain("PASS");
+    }
+  );
 
   it("fails when the requested tag points at another revision", () => {
     const { result, calls } = run("stage", "wrong-tag-target");
@@ -792,42 +1079,70 @@ describe("zero-traffic smoke tag", () => {
   it("does not treat an unrelated tag as the requested smoke tag", () => {
     const unrelated = run("stage", "unrelated-only");
     expect(unrelated.result.status).toBe(1);
-    expect(unrelated.result.stderr).toContain("Smoke tag does not point to the candidate");
+    expect(unrelated.result.stderr).toContain(
+      "Smoke tag does not point to the candidate"
+    );
     expect(trafficChanged(unrelated.calls)).toBe(false);
     const tagged = run("stage");
     expect(tagged.result.status, tagged.result.stderr).toBe(0);
-    expect(tagged.result.stdout).toContain("smoke tag rc-smoke points to candidate");
+    expect(tagged.result.stdout).toContain(
+      "smoke tag rc-smoke points to candidate"
+    );
   });
 
   it("promotes by exact revision while a smoke tag is present", () => {
     const { result, calls } = run("promote", "", { existingSmokeTag: true });
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toContain("PASS: kcalcue-00003-new receives 100% of traffic");
-    const traffic = calls.find(call => call.includes("update-traffic")) ?? [];
+    expect(result.stdout).toContain(
+      "PASS: kcalcue-00003-new receives 100% of traffic"
+    );
+    const traffic = calls.find((call) => call.includes("update-traffic")) ?? [];
     expect(traffic).toContain("--to-revisions=kcalcue-00003-new=100");
-    expect(traffic.some(arg => arg.includes("remove-tags") || arg.includes("to-tags") || arg.includes("set-tags") || arg.includes("smoke-tag"))).toBe(false);
+    expect(
+      traffic.some(
+        (arg) =>
+          arg.includes("remove-tags") ||
+          arg.includes("to-tags") ||
+          arg.includes("set-tags") ||
+          arg.includes("smoke-tag")
+      )
+    ).toBe(false);
   });
 
   it("removes only the requested smoke tag and preserves production traffic", () => {
     const { result, calls, finalState } = run("untag");
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toContain("PASS: removed smoke tag rc-smoke from kcalcue-00003-new; production remains kcalcue-00001-old at 100%.");
-    const traffic = calls.find(call => call.includes("update-traffic")) ?? [];
+    expect(result.stdout).toContain(
+      "PASS: removed smoke tag rc-smoke from kcalcue-00003-new; production remains kcalcue-00001-old at 100%."
+    );
+    const traffic = calls.find((call) => call.includes("update-traffic")) ?? [];
     expect(traffic).toContain("--remove-tags=rc-smoke");
-    expect(traffic.some(arg => arg.startsWith("--to-revisions=") || arg.startsWith("--to-tags=") || arg.startsWith("--to-latest") || arg.startsWith("--set-tags=") || arg.startsWith("--clear-tags"))).toBe(false);
-    expect(calls.some(call => call.includes("delete"))).toBe(false);
+    expect(
+      traffic.some(
+        (arg) =>
+          arg.startsWith("--to-revisions=") ||
+          arg.startsWith("--to-tags=") ||
+          arg.startsWith("--to-latest") ||
+          arg.startsWith("--set-tags=") ||
+          arg.startsWith("--clear-tags")
+      )
+    ).toBe(false);
+    expect(calls.some((call) => call.includes("delete"))).toBe(false);
     expect(calls.at(-1)?.slice(0, 3)).toEqual(["run", "services", "describe"]);
     expect(finalState.routedRevision).toBe("kcalcue-00001-old");
     expect(finalState.removedTags).toEqual(["rc-smoke"]);
   });
 
-  it.each(["duplicate-tag", "untag-missing"])("does not remove a smoke tag from an unsafe state: %s", failure => {
-    const { result, calls } = run("untag", failure);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toMatch(/ambiguous|not found/);
-    expect(result.stderr).toContain("traffic was not changed");
-    expect(calls.some(call => call.includes("update-traffic"))).toBe(false);
-  });
+  it.each(["duplicate-tag", "untag-missing"])(
+    "does not remove a smoke tag from an unsafe state: %s",
+    (failure) => {
+      const { result, calls } = run("untag", failure);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toMatch(/ambiguous|not found/);
+      expect(result.stderr).toContain("traffic was not changed");
+      expect(calls.some((call) => call.includes("update-traffic"))).toBe(false);
+    }
+  );
 
   it("rejects a malformed cleanup tag before any gcloud call", () => {
     const { result, calls } = run("untag", "", { smokeTag: "RC-Bad" });
@@ -836,156 +1151,246 @@ describe("zero-traffic smoke tag", () => {
     expect(calls).toEqual([]);
   });
 
-describe("allowlist-only access transition", () => {
-  const added = { allowedEmails: ["added-user@example.com", "tester@example.com"] };
-  const removed = { allowedEmails: ["remaining-user@example.com"] };
-  const mixedCase = { allowedEmails: ["Zoe@Example.com", "ada@example.com"] };
+  describe("allowlist-only access transition", () => {
+    const added = {
+      allowedEmails: ["added-user@example.com", "tester@example.com"],
+    };
+    const removed = { allowedEmails: ["remaining-user@example.com"] };
+    const mixedCase = { allowedEmails: ["Zoe@Example.com", "ada@example.com"] };
 
-  it("stages an added account on the current production image without promoting it", () => {
-    const { result, calls, finalState } = run("access-stage", "", added);
-    expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toContain("PASS: access-staged kcalcue-00003-new at 0% production traffic; production remains kcalcue-00001-old at 100%");
-    expect(result.stdout).toContain(`image ${digest}`);
-    expect(finalState.candidateEnv?.KCALCUE_ALLOWED_EMAILS).toBe("added-user@example.com,tester@example.com");
-    expect(finalState.routedRevision).toBe("kcalcue-00001-old");
-    const deploy = calls.find(call => call[1] === "deploy") ?? [];
-    expect(deploy).toContain(`--image=${image}`);
-    expect(deploy).toContain("--no-traffic");
-    expect(deploy).toContain("--tag=rc-smoke");
-    expect(deploy).not.toContain("--allow-unauthenticated");
-    expect(deploy.some(value => value === "--min=0" || value === "--max=1")).toBe(false);
-    expect(deploy).toContain("--min-instances=0");
-    expect(deploy).toContain("--max-instances=1");
-    expect(calls.some(call => call[0] === "artifacts")).toBe(false);
-    expect(trafficChanged(calls)).toBe(false);
+    it("stages an added account on the current production image without promoting it", () => {
+      const { result, calls, finalState } = run("access-stage", "", added);
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toContain(
+        "PASS: access-staged kcalcue-00003-new at 0% production traffic; production remains kcalcue-00001-old at 100%"
+      );
+      expect(result.stdout).toContain(`image ${digest}`);
+      expect(finalState.candidateEnv?.KCALCUE_ALLOWED_EMAILS).toBe(
+        "added-user@example.com,tester@example.com"
+      );
+      expect(finalState.routedRevision).toBe("kcalcue-00001-old");
+      const deploy = calls.find((call) => call[1] === "deploy") ?? [];
+      expect(deploy).toContain(`--image=${image}`);
+      expect(deploy).toContain("--no-traffic");
+      expect(deploy).toContain("--tag=rc-smoke");
+      expect(deploy).not.toContain("--allow-unauthenticated");
+      expect(
+        deploy.some((value) => value === "--min=0" || value === "--max=1")
+      ).toBe(false);
+      expect(deploy).toContain("--min-instances=0");
+      expect(deploy).toContain("--max-instances=1");
+      expect(calls.some((call) => call[0] === "artifacts")).toBe(false);
+      expect(trafficChanged(calls)).toBe(false);
+    });
+
+    it("stages removal of an account", () => {
+      const { result, finalState, calls } = run("access-stage", "", removed);
+      expect(result.status, result.stderr).toBe(0);
+      expect(finalState.candidateEnv?.KCALCUE_ALLOWED_EMAILS).toBe(
+        "remaining-user@example.com"
+      );
+      expect(trafficChanged(calls)).toBe(false);
+    });
+
+    it("normalizes a changed target allowlist without changing traffic", () => {
+      const { result, calls } = run("access-stage", "", mixedCase);
+      expect(result.status, result.stderr).toBe(0);
+      expect(trafficChanged(calls)).toBe(false);
+    });
+
+    it("rejects a semantically unchanged allowlist before deploy", () => {
+      const sameCaseInsensitive = run("access-stage", "", {
+        allowedEmails: ["TESTER@example.com"],
+      });
+      expect(sameCaseInsensitive.result.status).toBe(1);
+      expect(sameCaseInsensitive.result.stderr).toContain(
+        "Target allowlist already matches"
+      );
+      expect(
+        sameCaseInsensitive.calls.some((call) => call[1] === "deploy")
+      ).toBe(false);
+
+      const sameOrderInsensitive = run(
+        "access-stage",
+        "serving-allowlist-equivalent",
+        added
+      );
+      expect(sameOrderInsensitive.result.status).toBe(1);
+      expect(sameOrderInsensitive.result.stderr).toContain(
+        "Target allowlist already matches"
+      );
+      expect(
+        sameOrderInsensitive.calls.some((call) => call[1] === "deploy")
+      ).toBe(false);
+      expect(trafficChanged(sameOrderInsensitive.calls)).toBe(false);
+    });
+
+    it.each([
+      ["serving-provider-drift", "Vision provider is not openai"],
+      ["serving-model-drift", "OpenAI model is not gpt-5.6-luna"],
+      ["serving-secret-drift", "declared production secret set"],
+      ["serving-project-drift", "Firebase project does not match config"],
+      ["serving-firebase-drift", "Firebase configuration differs from config"],
+      ["unknown-switch", "Existing analysis switch is unknown"],
+      ["unpinned-image", "immutable project digest"],
+      ["serving-not-ready", "Serving revision is not Ready"],
+      [
+        "serving-service-account-drift",
+        "runtime contract differs from the approved production runtime",
+      ],
+      [
+        "serving-concurrency-drift",
+        "runtime contract differs from the approved production runtime",
+      ],
+      [
+        "serving-timeout-drift",
+        "runtime contract differs from the approved production runtime",
+      ],
+      [
+        "serving-cpu-drift",
+        "runtime contract differs from the approved production runtime",
+      ],
+      [
+        "serving-memory-drift",
+        "runtime contract differs from the approved production runtime",
+      ],
+      ["split-traffic", "Current serving revision is uncertain"],
+    ])("stops access-stage before deploy on %s", (failure, message) => {
+      const { result, calls } = run("access-stage", failure, added);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(message);
+      expect(calls.some((call) => call[1] === "deploy")).toBe(false);
+      expect(trafficChanged(calls)).toBe(false);
+    });
+
+    it.each([
+      ["digest-mismatch", "image digest does not match the staged image"],
+      ["gemini-candidate", "Gemini RC configuration"],
+      ["extra-secret", "declared production secret set"],
+      ["candidate-not-ready", "Revision is not Ready"],
+      [
+        "candidate-service-account-drift",
+        "runtime contract differs from the approved production runtime",
+      ],
+      [
+        "candidate-concurrency-drift",
+        "runtime contract differs from the approved production runtime",
+      ],
+      [
+        "candidate-timeout-drift",
+        "runtime contract differs from the approved production runtime",
+      ],
+      [
+        "candidate-cpu-drift",
+        "runtime contract differs from the approved production runtime",
+      ],
+      [
+        "candidate-memory-drift",
+        "runtime contract differs from the approved production runtime",
+      ],
+    ])(
+      "rejects an access candidate with %s before traffic changes",
+      (failure, message) => {
+        const { result, calls } = run("access-stage", failure, added);
+        expect(result.status).toBe(1);
+        expect(result.stderr).toContain(message);
+        expect(trafficChanged(calls)).toBe(false);
+      }
+    );
+
+    it("promotes only the allowlist candidate and leaves the previous revision available", () => {
+      const { result, calls } = run("access-promote", "", added);
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toContain(
+        "PASS: kcalcue-00003-new receives 100% of traffic after allowlist transition; production was kcalcue-00001-old"
+      );
+      const traffic =
+        calls.find((call) => call.includes("update-traffic")) ?? [];
+      expect(traffic).toContain("--to-revisions=kcalcue-00003-new=100");
+      expect(calls.some((call) => call.includes("delete"))).toBe(false);
+      expect(calls.at(-1)?.slice(0, 3)).toEqual([
+        "run",
+        "services",
+        "describe",
+      ]);
+    });
+
+    it("rejects the current production revision and a different candidate before traffic changes", () => {
+      const current = run("access-promote", "", {
+        ...added,
+        revision: "kcalcue-00001-old",
+      });
+      expect(current.result.status).toBe(1);
+      expect(current.result.stderr).toContain("already the serving revision");
+      expect(trafficChanged(current.calls)).toBe(false);
+      const wrong = run("access-promote", "", {
+        ...added,
+        revision: "kcalcue-00002-old",
+      });
+      expect(wrong.result.status).toBe(1);
+      expect(wrong.result.stderr).toContain(
+        "Account allowlist does not match config"
+      );
+      expect(trafficChanged(wrong.calls)).toBe(false);
+    });
+
+    it("blocks access-promote of a QA-flagged candidate before update-traffic", () => {
+      const { result, calls, finalState } = run(
+        "access-promote",
+        "qa-suspected-milk",
+        added
+      );
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(
+        "QA suspected-milk fixture cannot receive production traffic"
+      );
+      expect(result.stderr).toContain("traffic was not changed");
+      expect(result.stdout).not.toContain("PASS:");
+      expect(trafficChanged(calls)).toBe(false);
+      expect(finalState.routedRevision).toBe("kcalcue-00001-old");
+      expect(calls.some((call) => call.includes("update-traffic"))).toBe(false);
+
+      const shadow = run("access-promote", "qa-serving-shadow", added);
+      expect(shadow.result.status).toBe(1);
+      expect(shadow.result.stderr).toContain(
+        "QA serving-shadow mode cannot receive production traffic"
+      );
+      expect(shadow.result.stderr).toContain("traffic was not changed");
+      expect(shadow.result.stdout).not.toContain("PASS:");
+      expect(trafficChanged(shadow.calls)).toBe(false);
+      expect(shadow.finalState.routedRevision).toBe("kcalcue-00001-old");
+      expect(shadow.calls.some((call) => call.includes("update-traffic"))).toBe(
+        false
+      );
+    });
+
+    it.each([
+      ["candidate-not-ready", "Revision is not Ready"],
+      ["digest-mismatch", "image digest does not match the staged image"],
+      ["gemini-candidate", "Gemini RC configuration"],
+      [
+        "candidate-concurrency-drift",
+        "runtime contract differs from the approved production runtime",
+      ],
+      [
+        "candidate-memory-drift",
+        "runtime contract differs from the approved production runtime",
+      ],
+      ["split-traffic", "Current serving revision is uncertain"],
+    ])("refuses access-promote on %s", (failure, message) => {
+      const { result, calls } = run("access-promote", failure, added);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(message);
+      expect(calls.some((call) => call.includes("update-traffic"))).toBe(false);
+    });
   });
-
-  it("stages removal of an account", () => {
-    const { result, finalState, calls } = run("access-stage", "", removed);
-    expect(result.status, result.stderr).toBe(0);
-    expect(finalState.candidateEnv?.KCALCUE_ALLOWED_EMAILS).toBe("remaining-user@example.com");
-    expect(trafficChanged(calls)).toBe(false);
-  });
-
-  it("normalizes a changed target allowlist without changing traffic", () => {
-    const { result, calls } = run("access-stage", "", mixedCase);
-    expect(result.status, result.stderr).toBe(0);
-    expect(trafficChanged(calls)).toBe(false);
-  });
-
-  it("rejects a semantically unchanged allowlist before deploy", () => {
-    const sameCaseInsensitive = run("access-stage", "", { allowedEmails: ["TESTER@example.com"] });
-    expect(sameCaseInsensitive.result.status).toBe(1);
-    expect(sameCaseInsensitive.result.stderr).toContain("Target allowlist already matches");
-    expect(sameCaseInsensitive.calls.some(call => call[1] === "deploy")).toBe(false);
-
-    const sameOrderInsensitive = run("access-stage", "serving-allowlist-equivalent", added);
-    expect(sameOrderInsensitive.result.status).toBe(1);
-    expect(sameOrderInsensitive.result.stderr).toContain("Target allowlist already matches");
-    expect(sameOrderInsensitive.calls.some(call => call[1] === "deploy")).toBe(false);
-    expect(trafficChanged(sameOrderInsensitive.calls)).toBe(false);
-  });
-
-  it.each([
-    ["serving-provider-drift", "Vision provider is not openai"],
-    ["serving-model-drift", "OpenAI model is not gpt-5.6-luna"],
-    ["serving-secret-drift", "declared production secret set"],
-    ["serving-project-drift", "Firebase project does not match config"],
-    ["serving-firebase-drift", "Firebase configuration differs from config"],
-    ["unknown-switch", "Existing analysis switch is unknown"],
-    ["unpinned-image", "immutable project digest"],
-    ["serving-not-ready", "Serving revision is not Ready"],
-    ["serving-service-account-drift", "runtime contract differs from the approved production runtime"],
-    ["serving-concurrency-drift", "runtime contract differs from the approved production runtime"],
-    ["serving-timeout-drift", "runtime contract differs from the approved production runtime"],
-    ["serving-cpu-drift", "runtime contract differs from the approved production runtime"],
-    ["serving-memory-drift", "runtime contract differs from the approved production runtime"],
-    ["split-traffic", "Current serving revision is uncertain"],
-  ])("stops access-stage before deploy on %s", (failure, message) => {
-    const { result, calls } = run("access-stage", failure, added);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain(message);
-    expect(calls.some(call => call[1] === "deploy")).toBe(false);
-    expect(trafficChanged(calls)).toBe(false);
-  });
-
-  it.each([
-    ["digest-mismatch", "image digest does not match the staged image"],
-    ["gemini-candidate", "Gemini RC configuration"],
-    ["extra-secret", "declared production secret set"],
-    ["candidate-not-ready", "Revision is not Ready"],
-    ["candidate-service-account-drift", "runtime contract differs from the approved production runtime"],
-    ["candidate-concurrency-drift", "runtime contract differs from the approved production runtime"],
-    ["candidate-timeout-drift", "runtime contract differs from the approved production runtime"],
-    ["candidate-cpu-drift", "runtime contract differs from the approved production runtime"],
-    ["candidate-memory-drift", "runtime contract differs from the approved production runtime"],
-  ])("rejects an access candidate with %s before traffic changes", (failure, message) => {
-    const { result, calls } = run("access-stage", failure, added);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain(message);
-    expect(trafficChanged(calls)).toBe(false);
-  });
-
-  it("promotes only the allowlist candidate and leaves the previous revision available", () => {
-    const { result, calls } = run("access-promote", "", added);
-    expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toContain("PASS: kcalcue-00003-new receives 100% of traffic after allowlist transition; production was kcalcue-00001-old");
-    const traffic = calls.find(call => call.includes("update-traffic")) ?? [];
-    expect(traffic).toContain("--to-revisions=kcalcue-00003-new=100");
-    expect(calls.some(call => call.includes("delete"))).toBe(false);
-    expect(calls.at(-1)?.slice(0, 3)).toEqual(["run", "services", "describe"]);
-  });
-
-  it("rejects the current production revision and a different candidate before traffic changes", () => {
-    const current = run("access-promote", "", { ...added, revision: "kcalcue-00001-old" });
-    expect(current.result.status).toBe(1);
-    expect(current.result.stderr).toContain("already the serving revision");
-    expect(trafficChanged(current.calls)).toBe(false);
-    const wrong = run("access-promote", "", { ...added, revision: "kcalcue-00002-old" });
-    expect(wrong.result.status).toBe(1);
-    expect(wrong.result.stderr).toContain("Account allowlist does not match config");
-    expect(trafficChanged(wrong.calls)).toBe(false);
-  });
-
-  it("blocks access-promote of a QA-flagged candidate before update-traffic", () => {
-    const { result, calls, finalState } = run("access-promote", "qa-suspected-milk", added);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain("QA suspected-milk fixture cannot receive production traffic");
-    expect(result.stderr).toContain("traffic was not changed");
-    expect(result.stdout).not.toContain("PASS:");
-    expect(trafficChanged(calls)).toBe(false);
-    expect(finalState.routedRevision).toBe("kcalcue-00001-old");
-    expect(calls.some(call => call.includes("update-traffic"))).toBe(false);
-
-    const shadow = run("access-promote", "qa-serving-shadow", added);
-    expect(shadow.result.status).toBe(1);
-    expect(shadow.result.stderr).toContain("QA serving-shadow mode cannot receive production traffic");
-    expect(shadow.result.stderr).toContain("traffic was not changed");
-    expect(shadow.result.stdout).not.toContain("PASS:");
-    expect(trafficChanged(shadow.calls)).toBe(false);
-    expect(shadow.finalState.routedRevision).toBe("kcalcue-00001-old");
-    expect(shadow.calls.some(call => call.includes("update-traffic"))).toBe(false);
-  });
-
-  it.each([
-    ["candidate-not-ready", "Revision is not Ready"],
-    ["digest-mismatch", "image digest does not match the staged image"],
-    ["gemini-candidate", "Gemini RC configuration"],
-    ["candidate-concurrency-drift", "runtime contract differs from the approved production runtime"],
-    ["candidate-memory-drift", "runtime contract differs from the approved production runtime"],
-    ["split-traffic", "Current serving revision is uncertain"],
-  ])("refuses access-promote on %s", (failure, message) => {
-    const { result, calls } = run("access-promote", failure, added);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain(message);
-    expect(calls.some(call => call.includes("update-traffic"))).toBe(false);
-  });
-});
 
   it("reports failure when tag removal changes production traffic", () => {
     const { result } = run("untag", "untag-moves-traffic");
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain("Smoke tag cleanup changed production traffic");
+    expect(result.stderr).toContain(
+      "Smoke tag cleanup changed production traffic"
+    );
     expect(result.stdout).not.toContain("PASS");
   });
 });
@@ -1013,13 +1418,18 @@ describe("Cloud Run status.imageDigest normalization", () => {
     "status-digest-malformed",
     "status-digest-uppercase",
     "status-digest-non-string",
-  ])("rejects status.imageDigest %s before production traffic changes", failure => {
-    const { result, calls } = run("stage", failure);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain("image digest does not match the staged image");
-    expect(result.stderr).toContain("traffic was not changed");
-    expect(trafficChanged(calls)).toBe(false);
-  });
+  ])(
+    "rejects status.imageDigest %s before production traffic changes",
+    (failure) => {
+      const { result, calls } = run("stage", failure);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(
+        "image digest does not match the staged image"
+      );
+      expect(result.stderr).toContain("traffic was not changed");
+      expect(trafficChanged(calls)).toBe(false);
+    }
+  );
 
   it("allows a missing status.imageDigest when the container image matches the staged image", () => {
     const { result, calls } = run("stage");

@@ -3,7 +3,7 @@ import { adminServices } from "@/lib/firebase/admin";
 export class HttpError extends Error {
   constructor(
     public status: number,
-    public code: string,
+    public code: string
   ) {
     super(code);
   }
@@ -44,6 +44,6 @@ export function apiError(error: unknown) {
     {
       status: error instanceof HttpError ? error.status : 503,
       headers: { "Cache-Control": "no-store" },
-    },
+    }
   );
 }

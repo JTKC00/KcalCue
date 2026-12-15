@@ -136,7 +136,10 @@ describe("portion adjustment", () => {
     const largerAfterSmall = applyPortionPreset(smaller, "large");
 
     expect(smaller).toMatchObject({ portionMin: 106, portionMax: 134 });
-    expect(largerAfterSmall).toMatchObject({ portionMin: 176, portionMax: 224 });
+    expect(largerAfterSmall).toMatchObject({
+      portionMin: 176,
+      portionMax: 224,
+    });
     expect(largerAfterSmall.originalPortionMin).toBe(141);
     expect(largerAfterSmall.originalPortionMax).toBe(179);
   });
@@ -204,13 +207,31 @@ describe("portion adjustment", () => {
 
   it("uses unknown portion on first unconvertible switch and restores exact values on round-trip without creating fake anchors", () => {
     const chicken = createEditableFoodItems([
-      makeFood({ displayName: "薑蔥白切雞", normalizedName: "poached chicken", portionMin: 300, portionMax: 500, unit: "g" }),
+      makeFood({
+        displayName: "薑蔥白切雞",
+        normalizedName: "poached chicken",
+        portionMin: 300,
+        portionMax: 500,
+        unit: "g",
+      }),
     ])[0]!;
     const sauce = createEditableFoodItems([
-      makeFood({ displayName: "豉油薑片蘸醬", normalizedName: "soy dipping sauce", portionMin: 20, portionMax: 50, unit: "ml" }),
+      makeFood({
+        displayName: "豉油薑片蘸醬",
+        normalizedName: "soy dipping sauce",
+        portionMin: 20,
+        portionMax: 50,
+        unit: "ml",
+      }),
     ])[0]!;
     const garnish = createEditableFoodItems([
-      makeFood({ displayName: "辣椒蔥花配料", normalizedName: "chili scallion garnish", portionMin: 15, portionMax: 40, unit: "g" }),
+      makeFood({
+        displayName: "辣椒蔥花配料",
+        normalizedName: "chili scallion garnish",
+        portionMin: 15,
+        portionMax: 40,
+        unit: "g",
+      }),
     ])[0]!;
 
     const chickenBowl = convertPortionUnitWithMemory(chicken, "bowl", null);
@@ -224,9 +245,14 @@ describe("portion adjustment", () => {
     expect(chickenBowl.item.portionAnchor).toBeUndefined();
     expect(chickenBowl.memory?.unknownReason).toBe("unconvertible_switch");
 
-    const chickenBack = convertPortionUnitWithMemory(chickenBowl.item, "g", null, {
-      memory: chickenBowl.memory,
-    });
+    const chickenBack = convertPortionUnitWithMemory(
+      chickenBowl.item,
+      "g",
+      null,
+      {
+        memory: chickenBowl.memory,
+      }
+    );
     expect(chickenBack.item).toMatchObject({
       unit: "g",
       portionMin: 300,
@@ -251,9 +277,14 @@ describe("portion adjustment", () => {
 
     const garnishBowl = convertPortionUnitWithMemory(garnish, "bowl", null);
     expect(garnishBowl.item.portionMin).toBeNull();
-    const garnishBack = convertPortionUnitWithMemory(garnishBowl.item, "g", null, {
-      memory: garnishBowl.memory,
-    });
+    const garnishBack = convertPortionUnitWithMemory(
+      garnishBowl.item,
+      "g",
+      null,
+      {
+        memory: garnishBowl.memory,
+      }
+    );
     expect(garnishBack.item).toMatchObject({
       unit: "g",
       portionMin: 15,
@@ -279,7 +310,11 @@ describe("portion adjustment", () => {
         fat: { min: 0.3, max: 0.3 },
       },
       gramsPerUnit: { g: 1, bowl: 200, cup: 186 },
-      source: { provider: "demo" as const, sourceName: "test", attribution: "test" },
+      source: {
+        provider: "demo" as const,
+        sourceName: "test",
+        attribution: "test",
+      },
       dataNotice: "test",
       densityBasis: "test",
     };
@@ -288,16 +323,34 @@ describe("portion adjustment", () => {
     ]);
 
     const toBowl = convertPortionUnitWithMemory(rice, "bowl", riceProfile);
-    expect(toBowl.item).toMatchObject({ unit: "bowl", portionMin: 1.4, portionMax: 2.1 });
-
-    const toPiece = convertPortionUnitWithMemory(toBowl.item, "piece", riceProfile, {
-      memory: toBowl.memory,
+    expect(toBowl.item).toMatchObject({
+      unit: "bowl",
+      portionMin: 1.4,
+      portionMax: 2.1,
     });
-    expect(toPiece.item).toMatchObject({ unit: "piece", portionMin: null, portionMax: null });
 
-    const backToGram = convertPortionUnitWithMemory(toPiece.item, "g", riceProfile, {
-      memory: toPiece.memory,
+    const toPiece = convertPortionUnitWithMemory(
+      toBowl.item,
+      "piece",
+      riceProfile,
+      {
+        memory: toBowl.memory,
+      }
+    );
+    expect(toPiece.item).toMatchObject({
+      unit: "piece",
+      portionMin: null,
+      portionMax: null,
     });
+
+    const backToGram = convertPortionUnitWithMemory(
+      toPiece.item,
+      "g",
+      riceProfile,
+      {
+        memory: toPiece.memory,
+      }
+    );
     expect(backToGram.item).toMatchObject({
       unit: "g",
       portionMin: 280,
@@ -307,9 +360,14 @@ describe("portion adjustment", () => {
     });
 
     // Multi-hop piece -> cup converts cleanly from remembered 280-420g without drift
-    const toCup = convertPortionUnitWithMemory(toPiece.item, "cup", riceProfile, {
-      memory: toPiece.memory,
-    });
+    const toCup = convertPortionUnitWithMemory(
+      toPiece.item,
+      "cup",
+      riceProfile,
+      {
+        memory: toPiece.memory,
+      }
+    );
     expect(toCup.item.unit).toBe("cup");
     expect(toCup.item.portionAnchor).toMatchObject({
       unit: "g",
@@ -320,7 +378,13 @@ describe("portion adjustment", () => {
 
   it("preserves preset baseline across unconvertible round-trips and never resurrects user-cleared portions", () => {
     const [chicken] = createEditableFoodItems([
-      makeFood({ displayName: "薑蔥白切雞", normalizedName: "poached chicken", portionMin: 300, portionMax: 500, unit: "g" }),
+      makeFood({
+        displayName: "薑蔥白切雞",
+        normalizedName: "poached chicken",
+        portionMin: 300,
+        portionMax: 500,
+        unit: "g",
+      }),
     ]);
 
     const smaller = applyPortionPreset(chicken, "small");
@@ -349,15 +413,25 @@ describe("portion adjustment", () => {
       originalPortionMax: null,
     };
     const clearedMemory = markUserClearedPortionMemory();
-    const clearedBowl = convertPortionUnitWithMemory(clearedItem, "bowl", null, {
-      memory: clearedMemory,
-      originalItem: chicken,
-    });
+    const clearedBowl = convertPortionUnitWithMemory(
+      clearedItem,
+      "bowl",
+      null,
+      {
+        memory: clearedMemory,
+        originalItem: chicken,
+      }
+    );
     expect(clearedBowl.item.portionMin).toBeNull();
-    const clearedBack = convertPortionUnitWithMemory(clearedBowl.item, "g", null, {
-      memory: clearedBowl.memory,
-      originalItem: chicken,
-    });
+    const clearedBack = convertPortionUnitWithMemory(
+      clearedBowl.item,
+      "g",
+      null,
+      {
+        memory: clearedBowl.memory,
+        originalItem: chicken,
+      }
+    );
     expect(clearedBack.item.portionMin).toBeNull();
     expect(clearedBack.item.portionMax).toBeNull();
   });
@@ -378,18 +452,38 @@ describe("portion adjustment", () => {
         fat: { min: 0.3, max: 0.3 },
       },
       gramsPerUnit: { g: 1, bowl: 200 },
-      source: { provider: "demo" as const, sourceName: "old", attribution: "test" },
+      source: {
+        provider: "demo" as const,
+        sourceName: "old",
+        attribution: "test",
+      },
       dataNotice: "test",
       densityBasis: "test",
     };
-    const newProfile = { ...oldProfile, id: "rice-new", gramsPerUnit: { g: 1, bowl: 250 } };
-    const [rice] = createEditableFoodItems([makeFood({ portionMin: 200, portionMax: 400, unit: "g" })]);
+    const newProfile = {
+      ...oldProfile,
+      id: "rice-new",
+      gramsPerUnit: { g: 1, bowl: 250 },
+    };
+    const [rice] = createEditableFoodItems([
+      makeFood({ portionMin: 200, portionMax: 400, unit: "g" }),
+    ]);
     const bowl = convertPortionUnitWithMemory(rice, "bowl", oldProfile);
-    const piece = convertPortionUnitWithMemory(bowl.item, "piece", oldProfile, { memory: bowl.memory });
-    const reconciled = reconcileUnitMemoryWithProfile(piece.memory, "piece", false, newProfile);
+    const piece = convertPortionUnitWithMemory(bowl.item, "piece", oldProfile, {
+      memory: bowl.memory,
+    });
+    const reconciled = reconcileUnitMemoryWithProfile(
+      piece.memory,
+      "piece",
+      false,
+      newProfile
+    );
     // Stale bowl snapshot (scaled at 200g/bowl) is dropped while clean g snapshot (200-400g) survives
     expect(reconciled?.byUnit.bowl).toBeUndefined();
-    expect(reconciled?.byUnit.g).toMatchObject({ portionMin: 200, portionMax: 400 });
+    expect(reconciled?.byUnit.g).toMatchObject({
+      portionMin: 200,
+      portionMax: 400,
+    });
   });
 });
 
@@ -401,7 +495,9 @@ describe("structured food analysis validation", () => {
   });
 
   it("retains visible food with an unknown personal portion, without making it a numeric estimate", () => {
-    const unknownPortion = makeFood({ uncertaintyReasons: ["共用餐盤，未見個人份量。"] });
+    const unknownPortion = makeFood({
+      uncertaintyReasons: ["共用餐盤，未見個人份量。"],
+    });
     const analysis = {
       ...makeAnalysis(),
       foods: [{ ...unknownPortion, portionMin: null, portionMax: null }],
@@ -418,29 +514,31 @@ describe("structured food analysis validation", () => {
     { portionMin: null, portionMax: 150 },
     { portionMin: 100, portionMax: null },
   ])("rejects a partially unknown portion: %j", (portion) => {
-    expect(() => validateFoodAnalysis({
-      ...makeAnalysis(),
-      foods: [{ ...makeFood(), ...portion }],
-    })).toThrow(/portionMin and portionMax must both be null or both be numbers/);
+    expect(() =>
+      validateFoodAnalysis({
+        ...makeAnalysis(),
+        foods: [{ ...makeFood(), ...portion }],
+      })
+    ).toThrow(/portionMin and portionMax must both be null or both be numbers/);
   });
 
   it("rejects internally inconsistent or out-of-range structured data", () => {
     expect(() =>
-      validateFoodAnalysis({ ...makeAnalysis(), foods: [] }),
+      validateFoodAnalysis({ ...makeAnalysis(), foods: [] })
     ).toThrow(/successful analysis must include at least one food/i);
 
     expect(() =>
       validateFoodAnalysis({
         ...makeAnalysis(),
         foods: [makeFood({ portionMin: 200, portionMax: 100 })],
-      }),
+      })
     ).toThrow(/portionMax must be greater than or equal to portionMin/i);
 
     expect(() =>
       validateFoodAnalysis({
         ...makeAnalysis(),
         foods: [makeFood({ recognitionConfidence: 1.01 })],
-      }),
+      })
     ).toThrow();
 
     expect(() =>
@@ -448,7 +546,7 @@ describe("structured food analysis validation", () => {
         ...makeAnalysis(),
         analysisStatus: "unable_to_identify",
         foods: [makeFood()],
-      }),
+      })
     ).toThrow(/cannot include guessed foods/i);
 
     expect(
@@ -456,7 +554,7 @@ describe("structured food analysis validation", () => {
         ...makeAnalysis(),
         analysisStatus: "unable_to_identify",
         foods: [],
-      }).foods,
+      }).foods
     ).toEqual([]);
   });
 
@@ -497,43 +595,46 @@ describe("structured food analysis validation", () => {
       "unable_to_identify",
     ]);
     expect(
-      foodAnalysisJsonSchema.properties.foods.items.properties.unit.enum,
+      foodAnalysisJsonSchema.properties.foods.items.properties.unit.enum
     ).toEqual(["g", "ml", "piece", "bowl", "cup"]);
-    expect(foodAnalysisJsonSchema.properties.foods.items.properties.portionMin.type)
-      .toEqual(["number", "null"]);
-    expect(foodAnalysisJsonSchema.properties.foods.items.properties.portionMax.type)
-      .toEqual(["number", "null"]);
+    expect(
+      foodAnalysisJsonSchema.properties.foods.items.properties.portionMin.type
+    ).toEqual(["number", "null"]);
+    expect(
+      foodAnalysisJsonSchema.properties.foods.items.properties.portionMax.type
+    ).toEqual(["number", "null"]);
     expect(foodAnalysisJsonSchema.properties.foods.items.required).toContain(
-      "identityLevel",
+      "identityLevel"
     );
     expect(foodAnalysisJsonSchema.properties.foods.items.required).toContain(
-      "preparationMethod",
-    );
-    expect(foodAnalysisJsonSchema.properties.foods.items.additionalProperties).toBe(
-      false,
+      "preparationMethod"
     );
     expect(
-      foodAnalysisJsonSchema.properties.foods.items.properties.identityLevel.enum,
+      foodAnalysisJsonSchema.properties.foods.items.additionalProperties
+    ).toBe(false);
+    expect(
+      foodAnalysisJsonSchema.properties.foods.items.properties.identityLevel
+        .enum
     ).toEqual(foodIdentityLevels);
   });
 
   it("requires a dish or ingredient identity level for every food", () => {
     const withoutIdentityLevel = Object.fromEntries(
-      Object.entries(makeFood()).filter(([key]) => key !== "identityLevel"),
+      Object.entries(makeFood()).filter(([key]) => key !== "identityLevel")
     );
 
     expect(() =>
       validateFoodAnalysis({
         ...makeAnalysis(),
         foods: [withoutIdentityLevel],
-      }),
+      })
     ).toThrow();
 
     expect(
       validateFoodAnalysis({
         ...makeAnalysis(),
         foods: [makeFood({ identityLevel: "dish" })],
-      }).foods[0]?.identityLevel,
+      }).foods[0]?.identityLevel
     ).toBe("dish");
   });
 
@@ -553,7 +654,12 @@ describe("structured food analysis validation", () => {
         fat: { min: 2, max: 6 },
       },
       gramsPerUnit: { g: 1, ml: 1.03, cup: 300 },
-      source: { provider: "kcalcue-reference" as const, sourceId: "test", sourceName: "test", attribution: "test" },
+      source: {
+        provider: "kcalcue-reference" as const,
+        sourceId: "test",
+        sourceName: "test",
+        attribution: "test",
+      },
       dataNotice: "test",
       densityBasis: "test",
     };
@@ -581,7 +687,9 @@ describe("structured food analysis validation", () => {
     expect(toBowl.memory?.unknownReason).toBe("unconvertible_switch");
     expect(toBowl.memory?.lastKnownUnit).toBe("ml");
 
-    const bowlClass = classifyPortionUnits(toBowl.item, milkTeaProfile, { memory: toBowl.memory });
+    const bowlClass = classifyPortionUnits(toBowl.item, milkTeaProfile, {
+      memory: toBowl.memory,
+    });
     expect(bowlClass).toEqual({
       autoConvertible: ["g", "ml", "cup"],
       manualEntry: ["piece", "bowl"],
@@ -590,22 +698,46 @@ describe("structured food analysis validation", () => {
     });
 
     // Multi-hop unconvertible switch ml -> bowl -> piece preserves restoreUnit = ml.
-    const toPiece = convertPortionUnitWithMemory(toBowl.item, "piece", milkTeaProfile, { memory: toBowl.memory });
+    const toPiece = convertPortionUnitWithMemory(
+      toBowl.item,
+      "piece",
+      milkTeaProfile,
+      { memory: toBowl.memory }
+    );
     expect(toPiece.memory?.lastKnownUnit).toBe("ml");
-    expect(classifyPortionUnits(toPiece.item, milkTeaProfile, { memory: toPiece.memory }).restoreUnit).toBe("ml");
+    expect(
+      classifyPortionUnits(toPiece.item, milkTeaProfile, {
+        memory: toPiece.memory,
+      }).restoreUnit
+    ).toBe("ml");
 
     // Restoring back to ml brings exact original bounds back.
-    const restored = convertPortionUnitWithMemory(toPiece.item, "ml", milkTeaProfile, { memory: toPiece.memory });
+    const restored = convertPortionUnitWithMemory(
+      toPiece.item,
+      "ml",
+      milkTeaProfile,
+      { memory: toPiece.memory }
+    );
     expect(restored.item.portionMin).toBe(300);
     expect(restored.item.portionMax).toBe(350);
     expect(restored.memory?.unknownReason).toBeUndefined();
 
     // Unmatched item without profile keeps all units manual-only while still offering restoreUnit after unconvertible switch.
     const [unmatched] = createEditableFoodItems([
-      makeFood({ displayName: "未知菜式", normalizedName: "unknown", portionMin: 200, portionMax: 300, unit: "g" }),
+      makeFood({
+        displayName: "未知菜式",
+        normalizedName: "unknown",
+        portionMin: 200,
+        portionMax: 300,
+        unit: "g",
+      }),
     ]);
     const unmatchedBowl = convertPortionUnitWithMemory(unmatched, "bowl", null);
-    expect(classifyPortionUnits(unmatchedBowl.item, null, { memory: unmatchedBowl.memory })).toEqual({
+    expect(
+      classifyPortionUnits(unmatchedBowl.item, null, {
+        memory: unmatchedBowl.memory,
+      })
+    ).toEqual({
       autoConvertible: ["g"],
       manualEntry: ["ml", "piece", "bowl", "cup"],
       restoreUnit: "g",

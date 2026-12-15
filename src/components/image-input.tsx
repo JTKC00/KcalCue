@@ -2,16 +2,8 @@
 
 import { useRef } from "react";
 import { copy } from "@/content/zh-HK";
-import {
-  ArrowRightIcon,
-  CameraIcon,
-  ShieldIcon,
-  UploadIcon,
-} from "./icons";
-import {
-  imageMimeLabel,
-  isHeicFile,
-} from "@/lib/providers/food-vision/types";
+import { ArrowRightIcon, CameraIcon, ShieldIcon, UploadIcon } from "./icons";
+import { imageMimeLabel, isHeicFile } from "@/lib/providers/food-vision/types";
 import { ImagePreviewFallback } from "./image-preview-fallback";
 import { FilePickerButton } from "./file-picker-button";
 
@@ -110,9 +102,7 @@ export function ImageInput({
                 onError={onPreviewError}
               />
             ) : (
-              <ImagePreviewFallback
-                isHeic={isHeicFile(file.name, file.type)}
-              />
+              <ImagePreviewFallback isHeic={isHeicFile(file.name, file.type)} />
             )}
             <div className="image-status-badge">
               <span className="status-dot" />
@@ -134,7 +124,10 @@ export function ImageInput({
               <span>{imageMimeLabel(file.name, file.type)}</span>
             </div>
             <div className="selected-actions">
-              <FilePickerButton className="button button-secondary" inputRef={cameraInput}>
+              <FilePickerButton
+                className="button button-secondary"
+                inputRef={cameraInput}
+              >
                 重拍
               </FilePickerButton>
               <button

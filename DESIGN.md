@@ -234,6 +234,7 @@ AI photo recognition is the primary entry and wears the red; manual logging sits
 App icon (decided 2026-11-24, James delegated the choice): a hanging Yolk price board in a Counter Ink frame, with a board label and a ticked range rail, on a Signboard Red tile. It replaced the deep-green #173f35 tile with cream and orange. Open decision: the subtitle lines under headings stay as written until James decides whether to remove them.
 
 **Key Characteristics:**
+
 - Signboard-red band and primary action over a stainless-steel ground.
 - Foam-white placards in 2–3px ink frames with 3–4px corners.
 - Yolk price boards with range rails drawn from 0 to at least 1500 kcal.
@@ -246,21 +247,25 @@ App icon (decided 2026-11-24, James delegated the choice): a hanging Yolk price 
 A shopfront palette: one loud signboard red, one yolk board, one reserved green, on a cool stainless-and-ink ground.
 
 ### Primary
+
 - **Signboard Red** (#c62a1f): The header band, the main action of each group (AI 相片辨識, 影相分析, 用相片 AI 辨識, retry), the raised camera tab, the current-tab bar, the analysis scan line, alert and invalid frames, error text, and the dashed AI 起草 chip. Also the browser theme colour. It frames and acts; it is never a reading surface.
 - **Roast Red** (#9f1f16): Hover and current states of every red control; destructive text (刪除, the delete icon) and the invalid-correction alert on the meal board.
 - **Signboard Tint** (#ffe2dc): Small secondary text set on red (sublabels such as 相片起草) and the disabled account button.
 
 ### Secondary
+
 - **Yolk** (#ffd23f): The price boards, the KcalCue wordmark on red, text selection, the per-dish kcal tag in the editor, yolk-on-ink numerals (item count, dish index, principle pill, demo chip), the syncing status dot and the photo status badge.
 - **Soft Yolk** (#fff1b8): The macro cells under each price board, provisional notices (coverage, inline warnings, mode banner, demo note) and hover on choice controls.
 
 ### Tertiary
+
 - **Keep Green** (#2e7d32): The save action (儲存餐點 in the save bar) and the 已保存 chip. Nothing else.
 - **Keep Green Deep** (#1f5f24): Hover on the save action.
 
 The synced dot on the ink status strip is Keep Green as well, inside a paper-white ring; the dot itself reaches 3.3:1 against ink, above the 3:1 floor for graphics, and the ring carries it further.
 
 ### Neutral
+
 - **Stainless Counter** (#e6e9eb): The page ground, the installed-app background, disabled fields and the scrollbar track.
 - **Tray Steel** (#d5dade): Tray strips under placards (meal rows, the editor's food list), ghost-button hover, disabled buttons and the analysis photo well.
 - **Brushed Steel** (#b3bac0): Tray edges, hairlines between list rows and disabled button frames.
@@ -272,6 +277,7 @@ The synced dot on the ink status strip is Keep Green as well, inside a paper-whi
 - **Ink 3** (#635d56): Tertiary text, placeholders, resting nav labels and subtitle lines.
 
 ### Named Rules
+
 **The Keep-Green Rule.** Green belongs only to saving and saved: the 儲存餐點 button, the 已保存 chip and the synced dot. A screen with nothing saved or being saved shows no green.
 
 **The Signboard Rule.** Red is the shop's sign and the one main action per group. It frames and acts (band, primary buttons, camera tab, current tab, error frames); it never becomes a reading surface.
@@ -286,6 +292,7 @@ The synced dot on the ink status strip is Keep Green as well, inside a paper-whi
 **Character:** Price-board numerals against shop-sign Chinese: a tall condensed grotesque for everything read as a number, and the platform's own Hei, set heavy for dish names, for everything read as language.
 
 ### Hierarchy
+
 - **Display** (Barlow Condensed 700; 60px on the day board, 52px there below 375px; 56px on the meal board; line-height 1; -0.005em; tabular lining figures): The price-board total only.
 - **Wordmark** (Barlow Condensed 700, 32px, line-height 1, 0.005em): KcalCue in Yolk on the red band.
 - **Headline** (Hei 700, 28px, line-height 1.25): Screen titles (今日飲食, 歷史記錄, 記低新一餐); 24px for the editor title; 22px for analysing, recovery and the photo hero.
@@ -302,6 +309,7 @@ The synced dot on the ink status strip is Keep Green as well, inside a paper-whi
 Subtitle lines: the former eyebrow lines now sit 2px below their headings as subtitles (13px, 600, Ink 3), text unchanged, by James's decision. They are carried copy, not a type role for new surfaces; whether they stay is James's open copy decision.
 
 ### Named Rules
+
 **The Figures-In-Barlow Rule.** A number that stands as a value (kcal, grams, counts, times, dates, ticks, numeric inputs) is set in Barlow Condensed; a number inside a Chinese sentence stays in Hei with its sentence.
 
 ## Layout
@@ -317,6 +325,7 @@ The result screen keeps the order fixed by DECISIONS.md §9: kcal range → conf
 Breakpoints: 374px and below (the date takes its own row, the day-board figure drops to 52px), 520px and below (12px gutter, 14px card padding, tagline hidden, entry cards stack), 760px and below (meal metadata in two columns), from 761px (24px gutter), from 900px (the tray wall), from 1000px (the result sidebar). Food placards also answer a container query at 420px.
 
 ### Named Rules
+
 **The Edge-to-Edge Rule.** Placards pack edge to edge: auto-fit columns with an 8px gap, at least 144px wide in trays and 272px in the food editor, so a tray fills its width however many dishes it holds.
 
 **The One-Scale Rule.** Every kcal range is drawn to scale on a rail that starts at 0 and reaches at least 1500 kcal, so ordinary meals and days share one scale. A range that runs past 1500 extends its own rail to the next 500 kcal (ticks every 500 up to 2000, then every 1000).
@@ -326,10 +335,12 @@ Breakpoints: 374px and below (the date takes its own row, the day-board figure d
 The system is flat and nothing casts a shadow. Depth comes from three things: tonal steps in the ground (Stainless Counter, then Tray Steel strips, then Foam White placards), the weight of ink frames (2px for placards and fields, 3px for boards, the save bar and the nav's top rule), and one overlap: the camera tab, a red circle in a 3px ink ring that rises 28px above the nav's rule. Sticky elements (the save bar, the bottom nav, the result sidebar) are separated by their frames, not by shadow.
 
 ### Ring Vocabulary
+
 - **Alert ring** (`box-shadow: inset 0 0 0 1px var(--sign)`): Doubles the 2px red frame of alert notices and invalid fields.
 - **Status dot ring** (`box-shadow: 0 0 0 2px var(--ink), 0 0 0 3.5px #f2f0ea`): Lifts the 9px status dot off the ink strip; offline replaces the fill with a hollow `inset 0 0 0 2px #f2f0ea` ring.
 
 ### Named Rules
+
 **The No-Shadow Rule.** No drop shadows, glows, blurs or offset shadows, at rest or on hover. box-shadow appears only as a zero-offset, zero-blur ring that thickens a frame or rings the status dot.
 
 ## Shapes
@@ -343,6 +354,7 @@ Printed signage geometry: near-square corners, heavy ink frames, flat fills.
 - **Icons:** 24-unit line icons, 1.8 stroke, round caps and joins; 20px in buttons, 22px in the nav, 26px in the camera tab. Icon tiles are 32–38px squares in a 2px frame with 3px corners.
 
 ### Named Rules
+
 **The Form-Is-State Rule.** State is carried by form before colour. Dashed Counter Ink marks a draft or an AI-origin item still to be checked: food placards in the editor, the unsaved-draft banner, the AI 分析結果 chip, original-AI details, low-confidence badges and panels, provisional Soft Yolk notices and the 新增食物 slot (the editor's AI 起草 chip draws the same dash in Signboard Red). Solid ink is the resting frame: saved placards and trays on Today and History, and the interface's own boards, cards, fields and buttons. The ink hatch marks unknown or insufficient data. Dashed Rivet Grey marks an empty slot.
 
 ## Components
@@ -350,7 +362,9 @@ Printed signage geometry: near-square corners, heavy ink frames, flat fills.
 Every component belongs to the counter: flat fills, ink frames, heavy Hei labels.
 
 ### Buttons
+
 Printed tickets: flat fill, thick ink frame, heavy label.
+
 - **Shape:** 4px corners, 2px Counter Ink frame; 48px minimum height (44px inside rows and notices, 52px in the save bar, 56px large, 60px quick actions).
 - **Primary:** Signboard Red fill, White 15px/700 Hei label, 0 18px padding; a 20px icon 8px from the label.
 - **Hover / Focus:** red darkens to Roast Red, Foam lifts to White, ghosts take Tray Steel; a press nudges 1px down (150ms, cubic-bezier(0.16, 1, 0.3, 1)). Focus is a 3px Counter Ink outline 2px out (Yolk on the red band).
@@ -363,7 +377,9 @@ Printed tickets: flat fill, thick ink frame, heavy label.
 - **Icon button:** 44px square, transparent; hover shows an ink frame on White.
 
 ### Chips
+
 Square tags stamped on the counter.
+
 - **Style:** 3px corners, 2px frame (1.5px on small tags), 12–13px Hei 700.
 - **Mode chips:** AI 起草 in the editor is dashed Signboard Red on Foam, 手動記錄 solid ink. On the meal board, AI 分析結果 is dashed ink on Foam, 手動輸入 solid, 示範結果 Counter Ink with Yolk text.
 - **已保存:** Keep Green frame and text on a Foam White fill (4.9:1), on History rows.
@@ -371,6 +387,7 @@ Square tags stamped on the counter.
 - **Count tags:** Counter Ink with Yolk Barlow numerals (2 項, the dish index).
 
 ### Cards / Containers
+
 - **Corner Style:** 4px.
 - **Background:** Foam White; provisional notices Soft Yolk.
 - **Shadow Strategy:** none (see Elevation & Depth).
@@ -378,6 +395,7 @@ Square tags stamped on the counter.
 - **Internal Padding:** 16px (14px at 520px and below), 10px between children.
 
 ### Inputs / Fields
+
 - **Style:** White fill, 2px Counter Ink frame, 3px corners, 48px minimum height, 10px 12px padding, 16px Hei. Date, time and number fields switch to Barlow 600 at 18px (20px for portions, 24px/700 for the whole-meal kcal). Selects carry a drawn ink chevron.
 - **Dish name:** frameless over a 2px dashed ink underline (a draft to check), 22px/700; hover White; focus closes it into a full 2px ink frame on White.
 - **Focus:** the global 3px Counter Ink outline.
@@ -385,12 +403,15 @@ Square tags stamped on the counter.
 - **Portion presets (少／普通／多):** three equal Foam cells in one 2px ink frame divided by 2px ink rules; hover Soft Yolk; disabled Stainless Counter.
 
 ### Navigation
+
 - **Signboard band:** full-bleed Signboard Red, 64px; the KcalCue wordmark in Yolk, the 每日飲食小記 tagline in White 13px (hidden at 520px and below); 帳戶 is an outline button with an 85% white frame that fills Roast Red on hover.
 - **Status strip:** Counter Ink, 30px, 12px/600 Hei in paper white (#f2f0ea, a literal). The 9px dot is Yolk while connecting, the lighter synced green once synced, and a hollow ring offline; the words always state the status as well.
 - **Bottom nav:** a fixed Foam bar under a 3px ink rule, columns 1fr / 96px / 1fr (content capped at 560px), 60px buttons with 12px/700 labels in Ink 3. The current tab turns ink over a 28×4px Signboard Red bar. The centre 新增 is a 74px Signboard Red circle in a 3px ink ring, raised 28px over the rule, with a 26px camera; hover and current go Roast Red. Disabled items drop to 55% opacity.
 
 ### Price Board
+
 The signature surface: the shop's price board, one per screen.
+
 - **Board:** Yolk fill, 3px Counter Ink frame, 4px corners. The board label sits top-left (13px/700: 卡路里, 已知部分卡路里, 今餐大概係, 本餐卡路里); 「今餐大概係」 and 「本餐卡路里」 are the board's header label, not eyebrows. The meal count (今日餐數 2 餐) or the mode chip sits top-right.
 - **Total:** Display Barlow; the day board sets its kcal unit in Barlow 600 at 22px, the meal board prefixes 約 and adds 中間估算 under the rail. Unknown totals switch to Hei (32px 未知 or 未記錄; 28px 暫未能計算 on the meal board) over a hatched rail.
 - **Rail:** a 12px track in Counter Ink at 16% opacity with an ink fill at the true position (at least 4px wide) and Barlow 600 13px ticks in Ink 2.
@@ -398,6 +419,7 @@ The signature surface: the shop's price board, one per screen.
 - **Gap notes:** full-width rows under a 2px ink rule, each led by a hatch swatch.
 
 ### Meal Trays and Placards
+
 - **Tray:** the title (早餐, 午餐, 晚餐, 小食) in Hei 17px/700 over a 3px ink rule; below it a Tray Steel strip with Brushed Steel edges and 10px padding. Meals in one tray are divided by 2px Rivet Grey rules (3px ink rules in History, where rows stand apart).
 - **Meta line:** time · meal in Barlow 600 17px Ink 2, the 已保存 chip in History, and the meal's kcal right-aligned in Barlow 700 19px. An unknown meal kcal drops to a hatch swatch and a 13px Hei line.
 - **Placards:** Foam White, 2px solid ink, 3px corners, at least 66px tall, 8px 10px 9px padding; the dish name in Hei 22px/700 over its range in Barlow 19px/700 (約 x–y kcal). Unknown shows a hatch swatch and 未有足夠資料; a meal saved with a whole-meal manual kcal shows names only.
@@ -405,6 +427,7 @@ The signature surface: the shop's price board, one per screen.
 - **Note and actions:** a 備註 tag (1.5px ink on Foam) leads the note; 查看／修正 (secondary, 44px) and 刪除 (danger ghost) close the row.
 
 ### Food Editor Placards
+
 - **Placard:** dashed 2px ink on Foam, 3px corners, 12px padding, laid on a Tray Steel strip (8px padding) in auto-fit 272px columns with 8px gaps.
 - **Head:** a 36px Counter Ink index tile with a Yolk Barlow numeral, the 食物名稱 caption over the dashed-underline name field, and a Roast Red delete icon button.
 - **Summary:** a Yolk kcal tag (2px ink frame, Barlow 22px) followed by the recognition and nutrition badges.
@@ -412,21 +435,25 @@ The signature surface: the shop's price board, one per screen.
 - **Entrance:** placards rise 10px into place over 280ms (cubic-bezier(0.16, 1, 0.3, 1)), staggered 45ms each up to 180ms; reduced motion removes it.
 
 ### Save Bar
+
 - **Bar:** Foam, 3px ink frame, 4px corners, 10px padding; 放棄修改 (secondary) and 儲存餐點 (Keep Green) share the width at 52px. AI drafts add a 12px Ink 2 review note above the buttons.
 - **Behaviour:** sticky 10px above the bottom nav (plus the safe area) only while the draft has foods; with no foods it sits static in the flow.
 
 ### Photo, Analysis and Recovery
+
 - **Upload card:** 3px ink frame; a lunch-box illustration (White box, rice in Stainless Counter, one Yolk and one Signboard Red dish, ink frames, a circular camera badge); 影相分析 (primary, large) beside 選擇相片.
 - **Selected photo:** a 3px ink frame with a Yolk status badge top-left and file details in Barlow tags.
 - **Analysing:** the photo in a 2px frame with a 5px Signboard Red scan line (ink edges) sweeping down and back every 1.8s; the active step in ink 700, the others Ink 2.
 - **Recovery:** a red-framed icon tile; the primary retry spans both columns above the other choices.
 
 ### Structural Hooks
+
 Tests rely on these hooks; every restyle keeps them, along with every aria-label and accessible name: `.meal-row`, `.meal-calories`, `.day-summary > div` (the kcal cell holds exactly one `strong`), `.food-card`, `.metadata-grid`, `.meal-metadata`, `.meal-journal-note`, `.journal-notice`, `#result-title span`, `.journal-nav-add`, `.journal-hero-card`, `.journal-title-actions`.
 
 ## Do's and Don'ts
 
 ### Do:
+
 - **Do** carry state by form: dashed ink for drafts and AI-origin items, solid ink once saved, the 45° ink hatch for unknown or insufficient data, dashed Rivet Grey for empty slots.
 - **Do** lead entry points with the AI photo action in Signboard Red and keep a Foam White manual option on the same surface.
 - **Do** set figures that stand as values in Barlow Condensed (700 for amounts, 600 for times, dates and ticks) and names and sentences in the Hei stack.
@@ -439,6 +466,7 @@ Tests rely on these hooks; every restyle keeps them, along with every aria-label
 - **Do** keep the structural hooks, aria-labels and accessible names through every restyle.
 
 ### Don't:
+
 - **Don't** use green for anything but saving and saved.
 - **Don't** add drop shadows, glows or blur for depth; separate with frames, tone and overlap.
 - **Don't** show an unknown as zero, a blank or an empty rail; hatch it and say so.

@@ -16,14 +16,15 @@ describe("FilePickerButton", () => {
     render(
       <FilePickerButton accept="image/*" onFileSelected={onFileSelected}>
         附設餐點縮圖
-      </FilePickerButton>,
+      </FilePickerButton>
     );
 
     const button = screen.getByRole("button", { name: "附設餐點縮圖" });
     expect(button.tagName).toBe("BUTTON");
     expect(button).toHaveAttribute("type", "button");
 
-    const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+    const input =
+      document.querySelector<HTMLInputElement>('input[type="file"]');
     expect(input).not.toBeNull();
     expect(input).toHaveAttribute("hidden");
     expect(input).toHaveAttribute("accept", "image/*");
@@ -46,10 +47,11 @@ describe("FilePickerButton", () => {
     render(
       <FilePickerButton accept="image/*" onFileSelected={onFileSelected}>
         更換餐點附圖
-      </FilePickerButton>,
+      </FilePickerButton>
     );
 
-    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const input =
+      document.querySelector<HTMLInputElement>('input[type="file"]')!;
     const file = new File(["img"], "meal.jpg", { type: "image/jpeg" });
 
     fireEvent.change(input, { target: { files: [file] } });
@@ -62,13 +64,18 @@ describe("FilePickerButton", () => {
     const onFileSelected = vi.fn();
 
     render(
-      <FilePickerButton accept="image/*" disabled onFileSelected={onFileSelected}>
+      <FilePickerButton
+        accept="image/*"
+        disabled
+        onFileSelected={onFileSelected}
+      >
         附設餐點縮圖
-      </FilePickerButton>,
+      </FilePickerButton>
     );
 
     const button = screen.getByRole("button", { name: "附設餐點縮圖" });
-    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const input =
+      document.querySelector<HTMLInputElement>('input[type="file"]')!;
     expect(button).toBeDisabled();
     expect(input).toBeDisabled();
 
@@ -85,7 +92,7 @@ describe("FilePickerButton", () => {
       <div>
         <input ref={externalRef} hidden type="file" accept="image/*" />
         <FilePickerButton inputRef={externalRef}>重拍</FilePickerButton>
-      </div>,
+      </div>
     );
 
     expect(document.querySelectorAll('input[type="file"]')).toHaveLength(1);

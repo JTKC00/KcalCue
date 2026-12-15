@@ -1,4 +1,12 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 const {
   responsesCreateMock,
@@ -15,7 +23,7 @@ const {
     constructor(
       public readonly status: number,
       message = `API error ${status}`,
-      error?: unknown,
+      error?: unknown
     ) {
       super(message);
       this.name = "APIError";
@@ -77,7 +85,10 @@ import {
 } from "./openai";
 import { FOOD_VISION_SYSTEM_INSTRUCTION } from "./prompt";
 import { createFoodVisionProvider, getFoodVisionProviderMode } from "./factory";
-import { FOOD_VISION_ANALYSIS_VERSION, analysisProvenanceMetadataSchema } from "@/lib/domain/analysis-provenance";
+import {
+  FOOD_VISION_ANALYSIS_VERSION,
+  analysisProvenanceMetadataSchema,
+} from "@/lib/domain/analysis-provenance";
 
 type RasterMimeType = "image/jpeg" | "image/png" | "image/webp";
 let rasterImages: Record<RasterMimeType, string>;
@@ -85,7 +96,9 @@ let rasterImages: Record<RasterMimeType, string>;
 beforeAll(async () => {
   const redPixel = await sharp({
     create: { width: 1, height: 1, channels: 3, background: "red" },
-  }).png().toBuffer();
+  })
+    .png()
+    .toBuffer();
   rasterImages = {
     "image/jpeg": (await sharp(redPixel).jpeg().toBuffer()).toString("base64"),
     "image/png": redPixel.toString("base64"),
@@ -96,7 +109,7 @@ beforeAll(async () => {
 function rasterWithHeaderDimensions(
   mimeType: RasterMimeType,
   width: number,
-  height: number,
+  height: number
 ): string {
   const bytes = Buffer.from(rasterImages[mimeType], "base64");
   if (mimeType === "image/png") {
@@ -120,11 +133,22 @@ function rasterWithHeaderDimensions(
 describe("DemoFoodVisionProvider", () => {
   it("labels a validated fixture without claiming a model", async () => {
     const onMetadata = vi.fn();
-    await new DemoFoodVisionProvider().analyzeImage({ data: "", mimeType: "image/jpeg" }, { onMetadata });
+    await new DemoFoodVisionProvider().analyzeImage(
+      { data: "", mimeType: "image/jpeg" },
+      { onMetadata }
+    );
     expect(onMetadata).toHaveBeenCalledOnce();
-    expect(onMetadata.mock.calls[0][0]).toMatchObject({ provider: "demo", requestedModel: null,
-      reportedModel: null, modelVersion: null, analysisVersion: FOOD_VISION_ANALYSIS_VERSION });
-    expect(analysisProvenanceMetadataSchema.safeParse(onMetadata.mock.calls[0][0]).success).toBe(true);
+    expect(onMetadata.mock.calls[0][0]).toMatchObject({
+      provider: "demo",
+      requestedModel: null,
+      reportedModel: null,
+      modelVersion: null,
+      analysisVersion: FOOD_VISION_ANALYSIS_VERSION,
+    });
+    expect(
+      analysisProvenanceMetadataSchema.safeParse(onMetadata.mock.calls[0][0])
+        .success
+    ).toBe(true);
   });
   it("returns a validated independent copy of the deterministic demo result", async () => {
     const provider = new DemoFoodVisionProvider();
@@ -162,36 +186,69 @@ describe("OpenAIFoodVisionProvider structured response handling", () => {
     });
   }
 
-  it.each(["actual-provider-reported-model", undefined])("reports execution metadata after validation with response model %s", async (model) => {
-    const onMetadata = vi.fn();
-    const image = (await sharp({ create: { width: 1, height: 1, channels: 3, background: "white" } }).jpeg().toBuffer()).toString("base64");
-    responsesCreateMock.mockResolvedValueOnce({ output_text: JSON.stringify(demoFoodAnalysis), model });
-    const analysis = await provider().analyzeImage({ data: image, mimeType: "image/jpeg" }, { onMetadata });
-    expect(analysis).toEqual(demoFoodAnalysis);
-    expect(analysis).not.toHaveProperty("analysisProvenance");
-    expect(onMetadata).toHaveBeenCalledOnce();
-    expect(onMetadata.mock.calls[0][0]).toMatchObject({ provider: "openai", requestedModel: "test-only-model",
-      reportedModel: model ?? null, modelVersion: null, analysisVersion: FOOD_VISION_ANALYSIS_VERSION });
-    expect(analysisProvenanceMetadataSchema.safeParse(onMetadata.mock.calls[0][0]).success).toBe(true);
-  });
+  it.each(["actual-provider-reported-model", undefined])(
+    "reports execution metadata after validation with response model %s",
+    async (model) => {
+      const onMetadata = vi.fn();
+      const image = (
+        await sharp({
+          create: { width: 1, height: 1, channels: 3, background: "white" },
+        })
+          .jpeg()
+          .toBuffer()
+      ).toString("base64");
+      responsesCreateMock.mockResolvedValueOnce({
+        output_text: JSON.stringify(demoFoodAnalysis),
+        model,
+      });
+      const analysis = await provider().analyzeImage(
+        { data: image, mimeType: "image/jpeg" },
+        { onMetadata }
+      );
+      expect(analysis).toEqual(demoFoodAnalysis);
+      expect(analysis).not.toHaveProperty("analysisProvenance");
+      expect(onMetadata).toHaveBeenCalledOnce();
+      expect(onMetadata.mock.calls[0][0]).toMatchObject({
+        provider: "openai",
+        requestedModel: "test-only-model",
+        reportedModel: model ?? null,
+        modelVersion: null,
+        analysisVersion: FOOD_VISION_ANALYSIS_VERSION,
+      });
+      expect(
+        analysisProvenanceMetadataSchema.safeParse(onMetadata.mock.calls[0][0])
+          .success
+      ).toBe(true);
+    }
+  );
 
   it("preserves an unknown personal portion while stripping only nullable optional fields", async () => {
     const original = demoFoodAnalysis.foods[0];
     const output = {
       ...demoFoodAnalysis,
-      foods: [{
-        ...original,
-        portionMin: null,
-        portionMax: null,
-        preparationMethod: null,
-        visibleIngredients: null,
-        notes: null,
-      }],
+      foods: [
+        {
+          ...original,
+          portionMin: null,
+          portionMax: null,
+          preparationMethod: null,
+          visibleIngredients: null,
+          notes: null,
+        },
+      ],
     };
-    responsesCreateMock.mockResolvedValueOnce({ output_text: JSON.stringify(output) });
-    const analysis = await provider().analyzeImage({ data: rasterImages["image/jpeg"], mimeType: "image/jpeg" });
+    responsesCreateMock.mockResolvedValueOnce({
+      output_text: JSON.stringify(output),
+    });
+    const analysis = await provider().analyzeImage({
+      data: rasterImages["image/jpeg"],
+      mimeType: "image/jpeg",
+    });
     expect(analysis.foods).toHaveLength(1);
-    expect(analysis.foods[0]).toMatchObject({ portionMin: null, portionMax: null });
+    expect(analysis.foods[0]).toMatchObject({
+      portionMin: null,
+      portionMax: null,
+    });
     expect(analysis.foods[0]).not.toHaveProperty("preparationMethod");
     expect(analysis.foods[0]).not.toHaveProperty("visibleIngredients");
     expect(analysis.foods[0]).not.toHaveProperty("notes");
@@ -204,46 +261,85 @@ describe("OpenAIFoodVisionProvider structured response handling", () => {
         foods: [{ ...demoFoodAnalysis.foods[0], portionMin: null }],
       }),
     });
-    await expect(provider().analyzeImage({ data: rasterImages["image/jpeg"], mimeType: "image/jpeg" }))
-      .rejects.toMatchObject({ code: "invalid_response" });
+    await expect(
+      provider().analyzeImage({
+        data: rasterImages["image/jpeg"],
+        mimeType: "image/jpeg",
+      })
+    ).rejects.toMatchObject({ code: "invalid_response" });
   });
 
-  it.each(["{bad-json", JSON.stringify({ foods: [] })])("does not emit metadata for invalid analysis %s", async (output_text) => {
-    const onMetadata = vi.fn();
-    const image = (await sharp({ create: { width: 1, height: 1, channels: 3, background: "white" } }).jpeg().toBuffer()).toString("base64");
-    responsesCreateMock.mockResolvedValueOnce({ output_text, model: "unvalidated" });
-    await expect(provider().analyzeImage({ data: image, mimeType: "image/jpeg" }, { onMetadata }))
-      .rejects.toMatchObject({ code: "invalid_response" });
-    expect(onMetadata).not.toHaveBeenCalled();
-  });
+  it.each(["{bad-json", JSON.stringify({ foods: [] })])(
+    "does not emit metadata for invalid analysis %s",
+    async (output_text) => {
+      const onMetadata = vi.fn();
+      const image = (
+        await sharp({
+          create: { width: 1, height: 1, channels: 3, background: "white" },
+        })
+          .jpeg()
+          .toBuffer()
+      ).toString("base64");
+      responsesCreateMock.mockResolvedValueOnce({
+        output_text,
+        model: "unvalidated",
+      });
+      await expect(
+        provider().analyzeImage(
+          { data: image, mimeType: "image/jpeg" },
+          { onMetadata }
+        )
+      ).rejects.toMatchObject({ code: "invalid_response" });
+      expect(onMetadata).not.toHaveBeenCalled();
+    }
+  );
 
   it("includes the dish-versus-ingredient contract in the vision instruction", () => {
     expect(FOOD_VISION_SYSTEM_INSTRUCTION).toContain('identityLevel "dish"');
-    expect(FOOD_VISION_SYSTEM_INSTRUCTION).toContain('identityLevel "ingredient"');
     expect(FOOD_VISION_SYSTEM_INSTRUCTION).toContain(
-      "do not decompose it into generic rice",
+      'identityLevel "ingredient"'
     );
     expect(FOOD_VISION_SYSTEM_INSTRUCTION).toContain(
-      "visibleIngredients must never become separate food entries",
+      "do not decompose it into generic rice"
     );
-    expect(FOOD_VISION_SYSTEM_INSTRUCTION).toContain("Milk tea is a beverage dish");
+    expect(FOOD_VISION_SYSTEM_INSTRUCTION).toContain(
+      "visibleIngredients must never become separate food entries"
+    );
+    expect(FOOD_VISION_SYSTEM_INSTRUCTION).toContain(
+      "Milk tea is a beverage dish"
+    );
     expect(FOOD_VISION_SYSTEM_INSTRUCTION).toContain("燕麥奶");
     expect(FOOD_VISION_SYSTEM_INSTRUCTION).toContain("豆漿");
     expect(FOOD_VISION_SYSTEM_INSTRUCTION).toContain("杏仁奶");
-    expect(FOOD_VISION_SYSTEM_INSTRUCTION).toContain("Do not name it 牛奶 or milk");
+    expect(FOOD_VISION_SYSTEM_INSTRUCTION).toContain(
+      "Do not name it 牛奶 or milk"
+    );
     expect(FOOD_VISION_SYSTEM_INSTRUCTION).toContain("readable packaging");
-    expect(FOOD_VISION_SYSTEM_INSTRUCTION).toContain("visibleEvidence must not be empty");
-    expect(FOOD_VISION_SYSTEM_INSTRUCTION).toContain("A single carton or bottle is one food");
-    expect(FOOD_VISION_SYSTEM_INSTRUCTION).toContain("set both portionMin and portionMax to null");
-    expect(FOOD_VISION_SYSTEM_INSTRUCTION).toContain("return numeric portionMin and portionMax instead");
-    expect(FOOD_VISION_SYSTEM_INSTRUCTION).toContain("Return at most 12 entries in the foods array");
+    expect(FOOD_VISION_SYSTEM_INSTRUCTION).toContain(
+      "visibleEvidence must not be empty"
+    );
+    expect(FOOD_VISION_SYSTEM_INSTRUCTION).toContain(
+      "A single carton or bottle is one food"
+    );
+    expect(FOOD_VISION_SYSTEM_INSTRUCTION).toContain(
+      "set both portionMin and portionMax to null"
+    );
+    expect(FOOD_VISION_SYSTEM_INSTRUCTION).toContain(
+      "return numeric portionMin and portionMax instead"
+    );
+    expect(FOOD_VISION_SYSTEM_INSTRUCTION).toContain(
+      "Return at most 12 entries in the foods array"
+    );
   });
 
   it("maps malformed JSON to an invalid_response error without a network call", async () => {
     responsesCreateMock.mockResolvedValueOnce({ output_text: "{not-json" });
 
     await expect(
-      provider().analyzeImage({ data: rasterImages["image/webp"], mimeType: "image/webp" }),
+      provider().analyzeImage({
+        data: rasterImages["image/webp"],
+        mimeType: "image/webp",
+      })
     ).rejects.toMatchObject({
       name: "FoodVisionError",
       code: "invalid_response",
@@ -266,7 +362,10 @@ describe("OpenAIFoodVisionProvider structured response handling", () => {
     });
 
     await expect(
-      provider().analyzeImage({ data: rasterImages["image/jpeg"], mimeType: "image/jpeg" }),
+      provider().analyzeImage({
+        data: rasterImages["image/jpeg"],
+        mimeType: "image/jpeg",
+      })
     ).rejects.toMatchObject({
       name: "FoodVisionError",
       code: "invalid_response",
@@ -288,9 +387,12 @@ describe("OpenAIFoodVisionProvider structured response handling", () => {
       },
     });
 
-    await expect(provider().analyzeImage({
-      data: rasterImages["image/jpeg"], mimeType: "image/jpeg",
-    })).rejects.toMatchObject({ code: "invalid_response" });
+    await expect(
+      provider().analyzeImage({
+        data: rasterImages["image/jpeg"],
+        mimeType: "image/jpeg",
+      })
+    ).rejects.toMatchObject({ code: "invalid_response" });
 
     expect(console.info).toHaveBeenCalledExactlyOnceWith(
       "[kcalcue:food-vision-usage]",
@@ -304,9 +406,11 @@ describe("OpenAIFoodVisionProvider structured response handling", () => {
         outputTokens: 45,
         totalTokens: 168,
         foodVisionMs: expect.any(Number),
-      }),
+      })
     );
-    expect(JSON.stringify(vi.mocked(console.info).mock.calls)).not.toContain(rasterImages["image/jpeg"]);
+    expect(JSON.stringify(vi.mocked(console.info).mock.calls)).not.toContain(
+      rasterImages["image/jpeg"]
+    );
   });
 
   it("keeps a valid analysis when usage logging fails", async () => {
@@ -315,11 +419,19 @@ describe("OpenAIFoodVisionProvider structured response handling", () => {
       model: "gpt-6-sol",
       usage: { input_tokens: 100, output_tokens: 20, total_tokens: 120 },
     });
-    vi.spyOn(console, "info").mockImplementation(() => { throw new Error("log sink unavailable"); });
+    vi.spyOn(console, "info").mockImplementation(() => {
+      throw new Error("log sink unavailable");
+    });
     const onMetadata = vi.fn();
-    await expect(provider().analyzeImage({
-      data: rasterImages["image/jpeg"], mimeType: "image/jpeg",
-    }, { onMetadata })).resolves.toEqual(demoFoodAnalysis);
+    await expect(
+      provider().analyzeImage(
+        {
+          data: rasterImages["image/jpeg"],
+          mimeType: "image/jpeg",
+        },
+        { onMetadata }
+      )
+    ).resolves.toEqual(demoFoodAnalysis);
     expect(responsesCreateMock).toHaveBeenCalledOnce();
     expect(onMetadata).toHaveBeenCalledOnce();
     expect(console.error).not.toHaveBeenCalled();
@@ -330,9 +442,12 @@ describe("OpenAIFoodVisionProvider structured response handling", () => {
       output_text: JSON.stringify(demoFoodAnalysis),
       model: "gpt-6-sol",
     });
-    await expect(provider().analyzeImage({
-      data: rasterImages["image/jpeg"], mimeType: "image/jpeg",
-    })).resolves.toEqual(demoFoodAnalysis);
+    await expect(
+      provider().analyzeImage({
+        data: rasterImages["image/jpeg"],
+        mimeType: "image/jpeg",
+      })
+    ).resolves.toEqual(demoFoodAnalysis);
     expect(console.info).not.toHaveBeenCalled();
   });
 
@@ -340,7 +455,10 @@ describe("OpenAIFoodVisionProvider structured response handling", () => {
     responsesCreateMock.mockResolvedValueOnce({ output_text: "" });
 
     await expect(
-      provider().analyzeImage({ data: rasterImages["image/png"], mimeType: "image/png" }),
+      provider().analyzeImage({
+        data: rasterImages["image/png"],
+        mimeType: "image/png",
+      })
     ).rejects.toMatchObject({ code: "invalid_response" });
   });
 
@@ -350,7 +468,10 @@ describe("OpenAIFoodVisionProvider structured response handling", () => {
     });
 
     await expect(
-      provider().analyzeImage({ data: rasterImages["image/png"], mimeType: "image/png" }),
+      provider().analyzeImage({
+        data: rasterImages["image/png"],
+        mimeType: "image/png",
+      })
     ).resolves.toEqual(demoFoodAnalysis);
 
     expect(responsesCreateMock).toHaveBeenCalledWith(
@@ -384,7 +505,7 @@ describe("OpenAIFoodVisionProvider structured response handling", () => {
       expect.objectContaining({
         maxRetries: 0,
         timeout: OPENAI_HTTP_TIMEOUT_MS,
-      }),
+      })
     );
 
     const request = responsesCreateMock.mock.calls[0]?.[0];
@@ -398,88 +519,126 @@ describe("OpenAIFoodVisionProvider structured response handling", () => {
     "makes one SDK transport attempt for %s with the provider's default options",
     async (failure) => {
       // Use the installed SDK, with an in-process transport; never contact a provider.
-      const { default: RealOpenAI } = await vi.importActual<typeof import("openai")>("openai");
+      const { default: RealOpenAI } =
+        await vi.importActual<typeof import("openai")>("openai");
       const transport = vi.fn(async () => {
-        if (failure === "connection") throw new TypeError("Synthetic connection failure");
-        return new Response(JSON.stringify({ error: { message: "Synthetic upstream failure" } }), {
-          status: failure,
-          headers: { "content-type": "application/json", "retry-after-ms": "1" },
-        });
+        if (failure === "connection")
+          throw new TypeError("Synthetic connection failure");
+        return new Response(
+          JSON.stringify({ error: { message: "Synthetic upstream failure" } }),
+          {
+            status: failure,
+            headers: {
+              "content-type": "application/json",
+              "retry-after-ms": "1",
+            },
+          }
+        );
       });
       const client = new RealOpenAI({ apiKey: "test-only", fetch: transport });
-      responsesCreateMock.mockImplementation((body, options) => client.responses.create(body, options));
+      responsesCreateMock.mockImplementation((body, options) =>
+        client.responses.create(body, options)
+      );
 
-      await expect(provider().analyzeImage({ data: rasterImages["image/jpeg"], mimeType: "image/jpeg" }))
-        .rejects.toMatchObject({ name: "FoodVisionError" });
+      await expect(
+        provider().analyzeImage({
+          data: rasterImages["image/jpeg"],
+          mimeType: "image/jpeg",
+        })
+      ).rejects.toMatchObject({ name: "FoodVisionError" });
       expect(responsesCreateMock).toHaveBeenCalledOnce();
       expect(transport).toHaveBeenCalledOnce();
       expect(console.info).not.toHaveBeenCalled();
-    },
+    }
   );
 
   it("forwards cancellation to an in-flight OpenAI request", async () => {
     const controller = new AbortController();
     responsesCreateMock.mockImplementationOnce((_body, options) => {
       return new Promise((_resolve, reject) => {
-        options.signal.addEventListener("abort", () => reject(new MockAPIUserAbortError()), { once: true });
+        options.signal.addEventListener(
+          "abort",
+          () => reject(new MockAPIUserAbortError()),
+          { once: true }
+        );
         controller.abort();
       });
     });
 
-    await expect(provider().analyzeImage(
-      { data: rasterImages["image/png"], mimeType: "image/png" },
-      { signal: controller.signal },
-    )).rejects.toMatchObject({ code: "network_timeout" });
+    await expect(
+      provider().analyzeImage(
+        { data: rasterImages["image/png"], mimeType: "image/png" },
+        { signal: controller.signal }
+      )
+    ).rejects.toMatchObject({ code: "network_timeout" });
     expect(responsesCreateMock.mock.calls[0][1].signal.aborted).toBe(true);
   });
 
   it("does not send a request when already cancelled", async () => {
     const controller = new AbortController();
     controller.abort();
-    await expect(provider().analyzeImage(
-      { data: rasterImages["image/png"], mimeType: "image/png" },
-      { signal: controller.signal },
-    )).rejects.toMatchObject({ code: "network_timeout" });
+    await expect(
+      provider().analyzeImage(
+        { data: rasterImages["image/png"], mimeType: "image/png" },
+        { signal: controller.signal }
+      )
+    ).rejects.toMatchObject({ code: "network_timeout" });
     expect(responsesCreateMock).not.toHaveBeenCalled();
   });
 
   it("keeps the provider abort deadline when a caller signal is supplied", async () => {
     const deadline = new AbortController();
-    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(deadline.signal);
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockReturnValue(deadline.signal);
     responsesCreateMock.mockImplementationOnce((_body, options) => {
       return new Promise((_resolve, reject) => {
-        options.signal.addEventListener("abort", () => reject(new MockAPIUserAbortError()), { once: true });
+        options.signal.addEventListener(
+          "abort",
+          () => reject(new MockAPIUserAbortError()),
+          { once: true }
+        );
         deadline.abort();
       });
     });
-    await expect(provider().analyzeImage(
-      { data: rasterImages["image/png"], mimeType: "image/png" },
-      { signal: new AbortController().signal },
-    )).rejects.toMatchObject({ code: "network_timeout" });
+    await expect(
+      provider().analyzeImage(
+        { data: rasterImages["image/png"], mimeType: "image/png" },
+        { signal: new AbortController().signal }
+      )
+    ).rejects.toMatchObject({ code: "network_timeout" });
     expect(timeout).toHaveBeenCalledWith(OPENAI_ABORT_TIMEOUT_MS);
   });
 
   it.each(["image/jpeg", "image/png", "image/webp"] as const)(
     "forwards valid %s bytes unchanged",
     async (mimeType) => {
-      responsesCreateMock.mockResolvedValueOnce({ output_text: JSON.stringify(demoFoodAnalysis) });
-      await expect(provider().analyzeImage({ data: rasterImages[mimeType], mimeType }))
-        .resolves.toMatchObject({ analysisStatus: "success" });
-      expect(responsesCreateMock.mock.calls[0]?.[0].input[0].content[1].image_url)
-        .toBe(`data:${mimeType};base64,${rasterImages[mimeType]}`);
-    },
+      responsesCreateMock.mockResolvedValueOnce({
+        output_text: JSON.stringify(demoFoodAnalysis),
+      });
+      await expect(
+        provider().analyzeImage({ data: rasterImages[mimeType], mimeType })
+      ).resolves.toMatchObject({ analysisStatus: "success" });
+      expect(
+        responsesCreateMock.mock.calls[0]?.[0].input[0].content[1].image_url
+      ).toBe(`data:${mimeType};base64,${rasterImages[mimeType]}`);
+    }
   );
 
   it.each(["image/jpeg", "image/png", "image/webp"] as const)(
     "rejects malformed %s before calling OpenAI",
     async (mimeType) => {
-      await expect(provider().analyzeImage({
-        data: Buffer.from("not-an-image").toString("base64"), mimeType,
-      })).rejects.toMatchObject({
-        code: "image_rejected", diagnostic: { stage: "image_prepare" },
+      await expect(
+        provider().analyzeImage({
+          data: Buffer.from("not-an-image").toString("base64"),
+          mimeType,
+        })
+      ).rejects.toMatchObject({
+        code: "image_rejected",
+        diagnostic: { stage: "image_prepare" },
       });
       expect(responsesCreateMock).not.toHaveBeenCalled();
-    },
+    }
   );
 
   it("rejects a truncated PNG whose metadata is readable but pixels cannot decode", async () => {
@@ -487,18 +646,32 @@ describe("OpenAIFoodVisionProvider structured response handling", () => {
     const idat = bytes.indexOf(Buffer.from("IDAT"));
     expect(idat).toBeGreaterThan(0);
     const truncated = bytes.subarray(0, idat + 8);
-    await expect(sharp(truncated).metadata()).resolves.toMatchObject({ format: "png" });
+    await expect(sharp(truncated).metadata()).resolves.toMatchObject({
+      format: "png",
+    });
 
-    await expect(provider().analyzeImage({
-      data: truncated.toString("base64"), mimeType: "image/png",
-    })).rejects.toMatchObject({ code: "image_rejected", diagnostic: { stage: "image_prepare" } });
+    await expect(
+      provider().analyzeImage({
+        data: truncated.toString("base64"),
+        mimeType: "image/png",
+      })
+    ).rejects.toMatchObject({
+      code: "image_rejected",
+      diagnostic: { stage: "image_prepare" },
+    });
     expect(responsesCreateMock).not.toHaveBeenCalled();
   });
 
   it("rejects a raster image whose detected format differs from its declared MIME", async () => {
-    await expect(provider().analyzeImage({
-      data: rasterImages["image/png"], mimeType: "image/jpeg",
-    })).rejects.toMatchObject({ code: "image_rejected", diagnostic: { stage: "image_prepare" } });
+    await expect(
+      provider().analyzeImage({
+        data: rasterImages["image/png"],
+        mimeType: "image/jpeg",
+      })
+    ).rejects.toMatchObject({
+      code: "image_rejected",
+      diagnostic: { stage: "image_prepare" },
+    });
     expect(responsesCreateMock).not.toHaveBeenCalled();
   });
 
@@ -506,31 +679,43 @@ describe("OpenAIFoodVisionProvider structured response handling", () => {
     "rejects a compressed %s header over 50M pixels before OpenAI",
     async (mimeType) => {
       const data = rasterWithHeaderDimensions(mimeType, 8001, 6250);
-      await expect(provider().analyzeImage({ data, mimeType })).rejects.toMatchObject({
+      await expect(
+        provider().analyzeImage({ data, mimeType })
+      ).rejects.toMatchObject({
         code: "image_rejected",
         cause: { message: "Input image exceeds pixel limit" },
         diagnostic: { stage: "image_prepare" },
       });
       expect(responsesCreateMock).not.toHaveBeenCalled();
-    },
+    }
   );
 
   it("accepts a real 48MP phone-sized JPEG and sends a bounded JPEG to OpenAI", async () => {
     const largeJpeg = await sharp({
       create: { width: 8064, height: 6048, channels: 3, background: "#a06030" },
-    }).jpeg({ quality: 70 }).toBuffer();
+    })
+      .jpeg({ quality: 70 })
+      .toBuffer();
     expect(largeJpeg.length).toBeLessThan(10 * 1024 * 1024);
-    responsesCreateMock.mockResolvedValueOnce({ output_text: JSON.stringify(demoFoodAnalysis) });
+    responsesCreateMock.mockResolvedValueOnce({
+      output_text: JSON.stringify(demoFoodAnalysis),
+    });
 
-    await expect(provider().analyzeImage({
-      data: largeJpeg.toString("base64"), mimeType: "image/jpeg",
-    })).resolves.toMatchObject({ analysisStatus: "success" });
-    const url = responsesCreateMock.mock.calls[0]?.[0].input[0].content[1].image_url;
+    await expect(
+      provider().analyzeImage({
+        data: largeJpeg.toString("base64"),
+        mimeType: "image/jpeg",
+      })
+    ).resolves.toMatchObject({ analysisStatus: "success" });
+    const url =
+      responsesCreateMock.mock.calls[0]?.[0].input[0].content[1].image_url;
     expect(url).toMatch(/^data:image\/jpeg;base64,/);
     const sent = Buffer.from(url.split(",")[1], "base64");
     expect(sent.length).toBeLessThan(largeJpeg.length);
     expect(await sharp(sent).metadata()).toMatchObject({
-      format: "jpeg", width: 1600, height: 1200,
+      format: "jpeg",
+      width: 1600,
+      height: 1200,
     });
   });
 
@@ -538,7 +723,9 @@ describe("OpenAIFoodVisionProvider structured response handling", () => {
     const originalStats = sharp.prototype.stats;
     let active = 0;
     let peak = 0;
-    vi.spyOn(sharp.prototype, "stats").mockImplementation(async function (this: Sharp) {
+    vi.spyOn(sharp.prototype, "stats").mockImplementation(async function (
+      this: Sharp
+    ) {
       active += 1;
       peak = Math.max(peak, active);
       try {
@@ -548,11 +735,19 @@ describe("OpenAIFoodVisionProvider structured response handling", () => {
         active -= 1;
       }
     });
-    responsesCreateMock.mockResolvedValue({ output_text: JSON.stringify(demoFoodAnalysis) });
+    responsesCreateMock.mockResolvedValue({
+      output_text: JSON.stringify(demoFoodAnalysis),
+    });
 
     await Promise.all([
-      provider().analyzeImage({ data: rasterImages["image/png"], mimeType: "image/png" }),
-      provider().analyzeImage({ data: rasterImages["image/jpeg"], mimeType: "image/jpeg" }),
+      provider().analyzeImage({
+        data: rasterImages["image/png"],
+        mimeType: "image/png",
+      }),
+      provider().analyzeImage({
+        data: rasterImages["image/jpeg"],
+        mimeType: "image/jpeg",
+      }),
     ]);
     expect(peak).toBe(1);
     expect(responsesCreateMock).toHaveBeenCalledTimes(2);
@@ -562,32 +757,57 @@ describe("OpenAIFoodVisionProvider structured response handling", () => {
     const originalStats = sharp.prototype.stats;
     let begin!: () => void;
     let release!: () => void;
-    const started = new Promise<void>((resolve) => { begin = resolve; });
-    const held = new Promise<void>((resolve) => { release = resolve; });
-    const stats = vi.spyOn(sharp.prototype, "stats").mockImplementationOnce(async function (this: Sharp) {
-      begin();
-      await held;
-      return originalStats.call(this);
+    const started = new Promise<void>((resolve) => {
+      begin = resolve;
     });
-    responsesCreateMock.mockResolvedValue({ output_text: JSON.stringify(demoFoodAnalysis) });
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const stats = vi
+      .spyOn(sharp.prototype, "stats")
+      .mockImplementationOnce(async function (this: Sharp) {
+        begin();
+        await held;
+        return originalStats.call(this);
+      });
+    responsesCreateMock.mockResolvedValue({
+      output_text: JSON.stringify(demoFoodAnalysis),
+    });
 
-    const first = provider().analyzeImage({ data: rasterImages["image/png"], mimeType: "image/png" });
+    const first = provider().analyzeImage({
+      data: rasterImages["image/png"],
+      mimeType: "image/png",
+    });
     await started;
     const controller = new AbortController();
     const cancelled = provider().analyzeImage(
       { data: rasterImages["image/jpeg"], mimeType: "image/jpeg" },
-      { signal: controller.signal },
+      { signal: controller.signal }
     );
-    const cancelledResult = expect(cancelled).rejects.toMatchObject({ code: "network_timeout" });
+    const cancelledResult = expect(cancelled).rejects.toMatchObject({
+      code: "network_timeout",
+    });
     controller.abort();
-    const later = provider().analyzeImage({ data: rasterImages["image/webp"], mimeType: "image/webp" });
-    const laterResult = expect(later).resolves.toMatchObject({ analysisStatus: "success" });
+    const later = provider().analyzeImage({
+      data: rasterImages["image/webp"],
+      mimeType: "image/webp",
+    });
+    const laterResult = expect(later).resolves.toMatchObject({
+      analysisStatus: "success",
+    });
     try {
       // The old queue waited for the first decode before settling cancellation.
-      await expect(Promise.race([
-        cancelled.then(() => "resolved", () => "rejected"),
-        new Promise((resolve) => setTimeout(() => resolve("still-waiting"), 50)),
-      ])).resolves.toBe("rejected");
+      await expect(
+        Promise.race([
+          cancelled.then(
+            () => "resolved",
+            () => "rejected"
+          ),
+          new Promise((resolve) =>
+            setTimeout(() => resolve("still-waiting"), 50)
+          ),
+        ])
+      ).resolves.toBe("rejected");
       expect(stats).toHaveBeenCalledOnce();
       expect(responsesCreateMock).not.toHaveBeenCalled();
     } finally {
@@ -604,21 +824,37 @@ describe("OpenAIFoodVisionProvider structured response handling", () => {
     const originalStats = sharp.prototype.stats;
     let begin!: () => void;
     let release!: () => void;
-    const started = new Promise<void>((resolve) => { begin = resolve; });
-    const held = new Promise<void>((resolve) => { release = resolve; });
-    const stats = vi.spyOn(sharp.prototype, "stats").mockImplementationOnce(async function (this: Sharp) {
-      begin();
-      await held;
-      return originalStats.call(this);
+    const started = new Promise<void>((resolve) => {
+      begin = resolve;
     });
-    responsesCreateMock.mockResolvedValue({ output_text: JSON.stringify(demoFoodAnalysis) });
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const stats = vi
+      .spyOn(sharp.prototype, "stats")
+      .mockImplementationOnce(async function (this: Sharp) {
+        begin();
+        await held;
+        return originalStats.call(this);
+      });
+    responsesCreateMock.mockResolvedValue({
+      output_text: JSON.stringify(demoFoodAnalysis),
+    });
 
-    const first = provider().analyzeImage({ data: rasterImages["image/png"], mimeType: "image/png" });
+    const first = provider().analyzeImage({
+      data: rasterImages["image/png"],
+      mimeType: "image/png",
+    });
     await started;
     vi.useFakeTimers();
     try {
-      const queued = provider().analyzeImage({ data: rasterImages["image/jpeg"], mimeType: "image/jpeg" });
-      const queuedResult = expect(queued).rejects.toMatchObject({ code: "network_timeout" });
+      const queued = provider().analyzeImage({
+        data: rasterImages["image/jpeg"],
+        mimeType: "image/jpeg",
+      });
+      const queuedResult = expect(queued).rejects.toMatchObject({
+        code: "network_timeout",
+      });
       await vi.advanceTimersByTimeAsync(60_000);
       await queuedResult;
       expect(stats).toHaveBeenCalledOnce();
@@ -631,79 +867,113 @@ describe("OpenAIFoodVisionProvider structured response handling", () => {
     expect(responsesCreateMock).toHaveBeenCalledOnce();
   });
 
-  it.each(["image/heic", "image/heif"] as const)("converts the %s branch to JPEG with a small PNG fixture", async (mimeType) => {
-    responsesCreateMock.mockResolvedValueOnce({
-      output_text: JSON.stringify(demoFoodAnalysis),
-    });
-    const png = await sharp({
-      create: {
+  it.each(["image/heic", "image/heif"] as const)(
+    "converts the %s branch to JPEG with a small PNG fixture",
+    async (mimeType) => {
+      responsesCreateMock.mockResolvedValueOnce({
+        output_text: JSON.stringify(demoFoodAnalysis),
+      });
+      const png = await sharp({
+        create: {
+          width: 1,
+          height: 1,
+          channels: 4,
+          background: { r: 255, g: 0, b: 0, alpha: 1 },
+        },
+      })
+        .png()
+        .toBuffer();
+
+      await provider().analyzeImage({
+        data: png.toString("base64"),
+        mimeType,
+      });
+
+      const request = responsesCreateMock.mock.calls[0]?.[0];
+      expect(request.input[0].content[1]).toMatchObject({
+        type: "input_image",
+        detail: "auto",
+      });
+      expect(request.input[0].content[1].image_url).toMatch(
+        /^data:image\/jpeg;base64,/
+      );
+      const output = Buffer.from(
+        request.input[0].content[1].image_url.split(",")[1],
+        "base64"
+      );
+      expect(await sharp(output).metadata()).toMatchObject({
+        format: "jpeg",
         width: 1,
         height: 1,
-        channels: 4,
-        background: { r: 255, g: 0, b: 0, alpha: 1 },
-      },
-    })
-      .png()
-      .toBuffer();
-
-    await provider().analyzeImage({
-      data: png.toString("base64"),
-      mimeType,
-    });
-
-    const request = responsesCreateMock.mock.calls[0]?.[0];
-    expect(request.input[0].content[1]).toMatchObject({
-      type: "input_image",
-      detail: "auto",
-    });
-    expect(request.input[0].content[1].image_url).toMatch(
-      /^data:image\/jpeg;base64,/,
-    );
-    const output = Buffer.from(request.input[0].content[1].image_url.split(",")[1], "base64");
-    expect(await sharp(output).metadata()).toMatchObject({ format: "jpeg", width: 1, height: 1 });
-  });
+      });
+    }
+  );
 
   it.each([
     ["image/heic", 8000, true],
     ["image/heif", 8000, true],
     ["image/heic", 8001, false],
     ["image/heif", 8001, false],
-  ] as const)("bounds %s preparation at width %i × 5000 (header-only probe)", async (mimeType, width, accepted) => {
-    responsesCreateMock.mockResolvedValueOnce({ output_text: JSON.stringify(demoFoodAnalysis) });
-    const png = await sharp({
-      create: { width: 1, height: 1, channels: 3, background: "red" },
-    }).png().toBuffer();
-    const smallJpeg = await sharp(png).jpeg().toBuffer();
-    png.writeUInt32BE(width, 16);
-    png.writeUInt32BE(5000, 20);
-    png.writeUInt32BE(crc32(png.subarray(12, 29)), 29);
+  ] as const)(
+    "bounds %s preparation at width %i × 5000 (header-only probe)",
+    async (mimeType, width, accepted) => {
+      responsesCreateMock.mockResolvedValueOnce({
+        output_text: JSON.stringify(demoFoodAnalysis),
+      });
+      const png = await sharp({
+        create: { width: 1, height: 1, channels: 3, background: "red" },
+      })
+        .png()
+        .toBuffer();
+      const smallJpeg = await sharp(png).jpeg().toBuffer();
+      png.writeUInt32BE(width, 16);
+      png.writeUInt32BE(5000, 20);
+      png.writeUInt32BE(crc32(png.subarray(12, 29)), 29);
 
-    // Exercise the real sharp constructor/header validation without decoding a
-    // 40M-pixel bitmap. The small fixture only probes this conversion branch;
-    // it is not a real HEIC codec or device acceptance test.
-    vi.spyOn(sharp.prototype, "toBuffer").mockImplementation(async function (this: Sharp) {
-      await this.metadata();
-      return smallJpeg;
-    });
-    const result = provider().analyzeImage({ data: png.toString("base64"), mimeType });
-    if (accepted) {
-      await expect(result).resolves.toMatchObject({ analysisStatus: "success" });
-      expect(responsesCreateMock).toHaveBeenCalledOnce();
-    } else {
-      await expect(result).rejects.toMatchObject({
+      // Exercise the real sharp constructor/header validation without decoding a
+      // 40M-pixel bitmap. The small fixture only probes this conversion branch;
+      // it is not a real HEIC codec or device acceptance test.
+      vi.spyOn(sharp.prototype, "toBuffer").mockImplementation(async function (
+        this: Sharp
+      ) {
+        await this.metadata();
+        return smallJpeg;
+      });
+      const result = provider().analyzeImage({
+        data: png.toString("base64"),
+        mimeType,
+      });
+      if (accepted) {
+        await expect(result).resolves.toMatchObject({
+          analysisStatus: "success",
+        });
+        expect(responsesCreateMock).toHaveBeenCalledOnce();
+      } else {
+        await expect(result).rejects.toMatchObject({
+          code: "image_rejected",
+          cause: { message: "Input image exceeds pixel limit" },
+          diagnostic: { stage: "image_prepare" },
+        });
+        expect(responsesCreateMock).not.toHaveBeenCalled();
+      }
+    }
+  );
+
+  it.each(["image/heic", "image/heif"] as const)(
+    "rejects corrupt %s preparation before calling OpenAI",
+    async (mimeType) => {
+      await expect(
+        provider().analyzeImage({
+          data: Buffer.from("invalid-image").toString("base64"),
+          mimeType,
+        })
+      ).rejects.toMatchObject({
         code: "image_rejected",
-        cause: { message: "Input image exceeds pixel limit" },
         diagnostic: { stage: "image_prepare" },
       });
       expect(responsesCreateMock).not.toHaveBeenCalled();
     }
-  });
-
-  it.each(["image/heic", "image/heif"] as const)("rejects corrupt %s preparation before calling OpenAI", async (mimeType) => {
-    await expect(provider().analyzeImage({ data: Buffer.from("invalid-image").toString("base64"), mimeType }))
-      .rejects.toMatchObject({ code: "image_rejected", diagnostic: { stage: "image_prepare" } });
-    expect(responsesCreateMock).not.toHaveBeenCalled();
-  });
+  );
 
   it("strips unknown fields and nullable optional fields before validation", async () => {
     responsesCreateMock.mockResolvedValueOnce({
@@ -739,7 +1009,10 @@ describe("OpenAIFoodVisionProvider structured response handling", () => {
     responsesCreateMock.mockResolvedValueOnce({ output_text: "{not-json" });
 
     const error = await provider()
-      .analyzeImage({ data: rasterImages["image/webp"], mimeType: "image/webp" })
+      .analyzeImage({
+        data: rasterImages["image/webp"],
+        mimeType: "image/webp",
+      })
       .catch((caught: unknown) => caught);
 
     expect(error).toMatchObject({
@@ -766,12 +1039,15 @@ describe("OpenAIFoodVisionProvider structured response handling", () => {
             type: "invalid_request_error",
             code: "invalid_parameter",
           },
-        }),
-      ),
+        })
+      )
     );
 
     const error = await provider()
-      .analyzeImage({ data: rasterImages["image/jpeg"], mimeType: "image/jpeg" })
+      .analyzeImage({
+        data: rasterImages["image/jpeg"],
+        mimeType: "image/jpeg",
+      })
       .catch((caught: unknown) => caught);
 
     expect(error).toMatchObject({
@@ -803,7 +1079,10 @@ describe("OpenAIFoodVisionProvider structured response handling", () => {
     responsesCreateMock.mockRejectedValueOnce(new MockAPIError(status));
 
     await expect(
-      provider().analyzeImage({ data: rasterImages["image/jpeg"], mimeType: "image/jpeg" }),
+      provider().analyzeImage({
+        data: rasterImages["image/jpeg"],
+        mimeType: "image/jpeg",
+      })
     ).rejects.toMatchObject({ name: "FoodVisionError", code });
   });
 
@@ -811,37 +1090,56 @@ describe("OpenAIFoodVisionProvider structured response handling", () => {
     ["Incorrect API key provided", "invalid_key"],
     ["The model `gpt-5.6-luna` does not exist", "model_unavailable"],
     ["Unsupported image MIME type", "image_rejected"],
-  ])("classifies OpenAI HTTP 400 from its message: %s", async (message, code) => {
-    responsesCreateMock.mockRejectedValueOnce(new MockAPIError(400, message));
+  ])(
+    "classifies OpenAI HTTP 400 from its message: %s",
+    async (message, code) => {
+      responsesCreateMock.mockRejectedValueOnce(new MockAPIError(400, message));
 
-    await expect(
-      provider().analyzeImage({ data: rasterImages["image/jpeg"], mimeType: "image/jpeg" }),
-    ).rejects.toMatchObject({ name: "FoodVisionError", code });
-  });
+      await expect(
+        provider().analyzeImage({
+          data: rasterImages["image/jpeg"],
+          mimeType: "image/jpeg",
+        })
+      ).rejects.toMatchObject({ name: "FoodVisionError", code });
+    }
+  );
 
   it("maps connection and timeout failures separately from unknown failures", async () => {
-    responsesCreateMock.mockRejectedValueOnce(new MockAPIConnectionTimeoutError());
+    responsesCreateMock.mockRejectedValueOnce(
+      new MockAPIConnectionTimeoutError()
+    );
     await expect(
-      provider().analyzeImage({ data: rasterImages["image/jpeg"], mimeType: "image/jpeg" }),
+      provider().analyzeImage({
+        data: rasterImages["image/jpeg"],
+        mimeType: "image/jpeg",
+      })
     ).rejects.toMatchObject({ code: "network_timeout" });
 
     responsesCreateMock.mockRejectedValueOnce(new MockAPIUserAbortError());
     await expect(
-      provider().analyzeImage({ data: rasterImages["image/jpeg"], mimeType: "image/jpeg" }),
+      provider().analyzeImage({
+        data: rasterImages["image/jpeg"],
+        mimeType: "image/jpeg",
+      })
     ).rejects.toMatchObject({ code: "network_timeout" });
 
     responsesCreateMock.mockRejectedValueOnce(new MockAPIConnectionError());
     await expect(
-      provider().analyzeImage({ data: rasterImages["image/jpeg"], mimeType: "image/jpeg" }),
+      provider().analyzeImage({
+        data: rasterImages["image/jpeg"],
+        mimeType: "image/jpeg",
+      })
     ).rejects.toMatchObject({ code: "service_unavailable" });
 
     responsesCreateMock.mockRejectedValueOnce(new TypeError("network failed"));
     await expect(
-      provider().analyzeImage({ data: rasterImages["image/jpeg"], mimeType: "image/jpeg" }),
+      provider().analyzeImage({
+        data: rasterImages["image/jpeg"],
+        mimeType: "image/jpeg",
+      })
     ).rejects.toMatchObject({ code: "unknown" });
   });
 });
-
 
 describe("food vision provider selection", () => {
   afterEach(() => vi.unstubAllEnvs());
@@ -877,15 +1175,21 @@ describe("food vision provider selection", () => {
     vi.stubEnv("GEMINI_API_KEY", "");
     vi.stubEnv("KCALCUE_VISION_PROVIDER", "gemini");
     expect(getFoodVisionProviderMode()).toBe("live");
-    expect(() => createFoodVisionProvider()).toThrowError(expect.objectContaining({ code: "invalid_key" }));
+    expect(() => createFoodVisionProvider()).toThrowError(
+      expect.objectContaining({ code: "invalid_key" })
+    );
 
     vi.stubEnv("GEMINI_API_KEY", "test-gemini-key");
     vi.stubEnv("GEMINI_MODEL", "gemini-3.5-flash");
     expect(getFoodVisionProviderMode()).toBe("live");
-    expect(() => createFoodVisionProvider()).toThrowError(expect.objectContaining({ code: "model_unavailable" }));
+    expect(() => createFoodVisionProvider()).toThrowError(
+      expect.objectContaining({ code: "model_unavailable" })
+    );
 
     vi.stubEnv("KCALCUE_VISION_PROVIDER", "claude");
     expect(getFoodVisionProviderMode()).toBe("live");
-    expect(() => createFoodVisionProvider()).toThrowError(expect.objectContaining({ code: "model_unavailable" }));
+    expect(() => createFoodVisionProvider()).toThrowError(
+      expect.objectContaining({ code: "model_unavailable" })
+    );
   });
 });

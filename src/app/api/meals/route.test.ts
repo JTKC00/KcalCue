@@ -13,15 +13,26 @@ vi.mock("@/lib/firebase/meals", async (original) => ({
   listMealPage: vi.fn(),
 }));
 vi.mock("@/lib/server/env", () => ({ getNutritionApiKey: vi.fn(() => null) }));
-vi.mock("@/lib/server/durable-nutrition-quota", () => ({ reserveHourlyUsdaCall: vi.fn() }));
+vi.mock("@/lib/server/durable-nutrition-quota", () => ({
+  reserveHourlyUsdaCall: vi.fn(),
+}));
 vi.mock("@/lib/server/meal-lookup-attempt", () => ({
-  claimMealLookupAttempt: vi.fn(), releaseMealLookupAttempt: vi.fn(),
+  claimMealLookupAttempt: vi.fn(),
+  releaseMealLookupAttempt: vi.fn(),
 }));
 
-import { commitMeal, listMealPage, listMeals, previousMeal } from "@/lib/firebase/meals";
+import {
+  commitMeal,
+  listMealPage,
+  listMeals,
+  previousMeal,
+} from "@/lib/firebase/meals";
 import { getNutritionApiKey } from "@/lib/server/env";
 import { reserveHourlyUsdaCall } from "@/lib/server/durable-nutrition-quota";
-import { claimMealLookupAttempt, releaseMealLookupAttempt } from "@/lib/server/meal-lookup-attempt";
+import {
+  claimMealLookupAttempt,
+  releaseMealLookupAttempt,
+} from "@/lib/server/meal-lookup-attempt";
 import { copy } from "@/content/zh-HK";
 import {
   LOW_FAT_MILK_UNCALCULATED_REASON,
@@ -38,7 +49,10 @@ import {
 import { clearUsdaCache } from "@/lib/nutrition/usda";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
 import type { NutritionMatch } from "@/lib/nutrition/types";
-import { CURRENT_MEAL_SCHEMA_VERSION, type MealRecord } from "@/lib/meals/types";
+import {
+  CURRENT_MEAL_SCHEMA_VERSION,
+  type MealRecord,
+} from "@/lib/meals/types";
 import { HttpError } from "@/lib/server/auth";
 import { GET, POST } from "./route";
 
@@ -53,20 +67,22 @@ const meal = {
   mode: "manual",
   analysis: null,
   photoPath: null,
-  items: [{
-    id: "banana",
-    displayName: "香蕉",
-    normalizedName: "banana",
-    identityLevel: "ingredient",
-    portionMin: 100,
-    portionMax: 120,
-    originalPortionMin: 100,
-    originalPortionMax: 120,
-    unit: "g",
-    recognitionConfidence: 0.9,
-    portionConfidence: 0.8,
-    uncertaintyReasons: [],
-  }],
+  items: [
+    {
+      id: "banana",
+      displayName: "香蕉",
+      normalizedName: "banana",
+      identityLevel: "ingredient",
+      portionMin: 100,
+      portionMax: 120,
+      originalPortionMin: 100,
+      originalPortionMax: 120,
+      unit: "g",
+      recognitionConfidence: 0.9,
+      portionConfidence: 0.8,
+      uncertaintyReasons: [],
+    },
+  ],
 };
 
 function jsonRequest(body: string) {
@@ -80,27 +96,46 @@ function jsonRequest(body: string) {
 describe("GET /api/meals revision reads", () => {
   beforeEach(() => {
     authorize.mockReset();
-    vi.mocked(listMeals).mockReset().mockResolvedValue([meal as unknown as MealRecord]);
-    vi.mocked(listMealPage).mockReset().mockResolvedValue({ records: [meal as unknown as MealRecord] });
+    vi.mocked(listMeals)
+      .mockReset()
+      .mockResolvedValue([meal as unknown as MealRecord]);
+    vi.mocked(listMealPage)
+      .mockReset()
+      .mockResolvedValue({ records: [meal as unknown as MealRecord] });
   });
 
   it("returns existing meals when the account revision document is absent", async () => {
     const get = vi.fn().mockResolvedValue({ data: () => undefined });
-    authorize.mockResolvedValue({ db: { doc: () => ({ get }) }, user: { id: "qa-user" } });
+    authorize.mockResolvedValue({
+      db: { doc: () => ({ get }) },
+      user: { id: "qa-user" },
+    });
 
-    const response = await GET(new Request("http://localhost/api/meals?since=empty"));
+    const response = await GET(
+      new Request("http://localhost/api/meals?since=empty")
+    );
 
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(await response.json()).toEqual({ records: [meal], revision: "empty" });
+    expect(await response.json()).toEqual({
+      records: [meal],
+      revision: "empty",
+    });
     expect(listMeals).toHaveBeenCalledOnce();
   });
 
   it("keeps the unchanged-revision shortcut when a revision exists", async () => {
-    const get = vi.fn().mockResolvedValue({ data: () => ({ revision: "rev-1" }) });
-    authorize.mockResolvedValue({ db: { doc: () => ({ get }) }, user: { id: "qa-user" } });
+    const get = vi
+      .fn()
+      .mockResolvedValue({ data: () => ({ revision: "rev-1" }) });
+    authorize.mockResolvedValue({
+      db: { doc: () => ({ get }) },
+      user: { id: "qa-user" },
+    });
 
-    const response = await GET(new Request("http://localhost/api/meals?since=rev-1"));
+    const response = await GET(
+      new Request("http://localhost/api/meals?since=rev-1")
+    );
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ revision: "rev-1" });
@@ -108,27 +143,51 @@ describe("GET /api/meals revision reads", () => {
   });
 
   it("rejects a legacy full read if its revision changes during the query", async () => {
-    const get = vi.fn()
+    const get = vi
+      .fn()
       .mockResolvedValueOnce({ data: () => ({ revision: "rev-1" }) })
       .mockResolvedValueOnce({ data: () => ({ revision: "rev-2" }) });
-    authorize.mockResolvedValue({ db: { doc: () => ({ get }) }, user: { id: "qa-user" } });
+    authorize.mockResolvedValue({
+      db: { doc: () => ({ get }) },
+      user: { id: "qa-user" },
+    });
     const response = await GET(new Request("http://localhost/api/meals"));
     expect(response.status).toBe(409);
-    expect(await response.json()).toEqual({ error: { code: "snapshot_changed" } });
+    expect(await response.json()).toEqual({
+      error: { code: "snapshot_changed" },
+    });
     expect(listMeals).toHaveBeenCalledOnce();
   });
 
   it("checks the account revision around a bounded page", async () => {
-    const get = vi.fn().mockResolvedValue({ data: () => ({ revision: "rev-1" }) });
-    authorize.mockResolvedValue({ db: { doc: () => ({ get }) }, user: { id: "qa-user" } });
-    vi.mocked(listMealPage).mockResolvedValue({ records: [meal as unknown as MealRecord], nextCursor: meal.id });
+    const get = vi
+      .fn()
+      .mockResolvedValue({ data: () => ({ revision: "rev-1" }) });
+    authorize.mockResolvedValue({
+      db: { doc: () => ({ get }) },
+      user: { id: "qa-user" },
+    });
+    vi.mocked(listMealPage).mockResolvedValue({
+      records: [meal as unknown as MealRecord],
+      nextCursor: meal.id,
+    });
 
-    const response = await GET(new Request("http://localhost/api/meals?paged=1"));
+    const response = await GET(
+      new Request("http://localhost/api/meals?paged=1")
+    );
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ records: [meal], revision: "rev-1", nextCursor: meal.id });
+    expect(await response.json()).toEqual({
+      records: [meal],
+      revision: "rev-1",
+      nextCursor: meal.id,
+    });
     expect(get).toHaveBeenCalledTimes(2);
-    expect(listMealPage).toHaveBeenCalledWith(expect.anything(), "qa-user", undefined);
+    expect(listMealPage).toHaveBeenCalledWith(
+      expect.anything(),
+      "qa-user",
+      undefined
+    );
     expect(listMeals).not.toHaveBeenCalled();
   });
 
@@ -138,36 +197,67 @@ describe("GET /api/meals revision reads", () => {
     "?paged=1&revision=rev-1",
   ])("rejects an invalid paged cursor request: %s", async (query) => {
     authorize.mockResolvedValue({ db: {}, user: { id: "qa-user" } });
-    const response = await GET(new Request(`http://localhost/api/meals${query}`));
+    const response = await GET(
+      new Request(`http://localhost/api/meals${query}`)
+    );
     expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ error: { code: "invalid_request" } });
+    expect(await response.json()).toEqual({
+      error: { code: "invalid_request" },
+    });
     expect(listMealPage).not.toHaveBeenCalled();
   });
 
   it("rejects a revision change before a continuation read", async () => {
-    const get = vi.fn().mockResolvedValue({ data: () => ({ revision: "rev-2" }) });
-    authorize.mockResolvedValue({ db: { doc: () => ({ get }) }, user: { id: "qa-user" } });
-    const response = await GET(new Request(`http://localhost/api/meals?paged=1&cursor=${meal.id}&revision=rev-1`));
+    const get = vi
+      .fn()
+      .mockResolvedValue({ data: () => ({ revision: "rev-2" }) });
+    authorize.mockResolvedValue({
+      db: { doc: () => ({ get }) },
+      user: { id: "qa-user" },
+    });
+    const response = await GET(
+      new Request(
+        `http://localhost/api/meals?paged=1&cursor=${meal.id}&revision=rev-1`
+      )
+    );
     expect(response.status).toBe(409);
-    expect(await response.json()).toEqual({ error: { code: "snapshot_changed" } });
+    expect(await response.json()).toEqual({
+      error: { code: "snapshot_changed" },
+    });
     expect(listMealPage).not.toHaveBeenCalled();
   });
 
   it("rejects a revision change during the page query", async () => {
-    const get = vi.fn()
+    const get = vi
+      .fn()
       .mockResolvedValueOnce({ data: () => ({ revision: "rev-1" }) })
       .mockResolvedValueOnce({ data: () => ({ revision: "rev-2" }) });
-    authorize.mockResolvedValue({ db: { doc: () => ({ get }) }, user: { id: "qa-user" } });
-    const response = await GET(new Request("http://localhost/api/meals?paged=1"));
+    authorize.mockResolvedValue({
+      db: { doc: () => ({ get }) },
+      user: { id: "qa-user" },
+    });
+    const response = await GET(
+      new Request("http://localhost/api/meals?paged=1")
+    );
     expect(response.status).toBe(409);
-    expect(await response.json()).toEqual({ error: { code: "snapshot_changed" } });
+    expect(await response.json()).toEqual({
+      error: { code: "snapshot_changed" },
+    });
   });
 
   it("reads a paged collection when the revision is empty even if since matches", async () => {
     const get = vi.fn().mockResolvedValue({ data: () => undefined });
-    authorize.mockResolvedValue({ db: { doc: () => ({ get }) }, user: { id: "qa-user" } });
-    const response = await GET(new Request("http://localhost/api/meals?paged=1&since=empty"));
-    expect(await response.json()).toEqual({ records: [meal], revision: "empty" });
+    authorize.mockResolvedValue({
+      db: { doc: () => ({ get }) },
+      user: { id: "qa-user" },
+    });
+    const response = await GET(
+      new Request("http://localhost/api/meals?paged=1&since=empty")
+    );
+    expect(await response.json()).toEqual({
+      records: [meal],
+      revision: "empty",
+    });
     expect(listMeals).toHaveBeenCalledOnce();
     expect(listMealPage).not.toHaveBeenCalled();
   });
@@ -175,16 +265,24 @@ describe("GET /api/meals revision reads", () => {
 
 describe("POST /api/meals bounded input", () => {
   beforeEach(() => {
-    authorize.mockReset().mockResolvedValue({ db: {}, user: { id: "qa-user" } });
+    authorize
+      .mockReset()
+      .mockResolvedValue({ db: {}, user: { id: "qa-user" } });
     vi.mocked(getNutritionApiKey).mockReset().mockReturnValue(null);
-    vi.mocked(reserveHourlyUsdaCall).mockReset().mockResolvedValue({ allowed: true, retryAfterSeconds: 0 });
-    vi.mocked(claimMealLookupAttempt).mockReset().mockResolvedValue({ state: "claimed", token: "test-token" });
+    vi.mocked(reserveHourlyUsdaCall)
+      .mockReset()
+      .mockResolvedValue({ allowed: true, retryAfterSeconds: 0 });
+    vi.mocked(claimMealLookupAttempt)
+      .mockReset()
+      .mockResolvedValue({ state: "claimed", token: "test-token" });
     vi.mocked(releaseMealLookupAttempt).mockReset().mockResolvedValue(true);
     vi.mocked(previousMeal).mockReset().mockResolvedValue(undefined);
-    vi.mocked(commitMeal).mockReset().mockImplementation(async (_db, _userId, record) => ({
-      ...record,
-      updatedAt: "2026-09-26T00:00:00.000Z",
-    }));
+    vi.mocked(commitMeal)
+      .mockReset()
+      .mockImplementation(async (_db, _userId, record) => ({
+        ...record,
+        updatedAt: "2026-09-26T00:00:00.000Z",
+      }));
   });
 
   afterEach(() => {
@@ -200,7 +298,10 @@ describe("POST /api/meals bounded input", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(body.record).toMatchObject({
-      id: meal.id, userId: "qa-user", version: 1, mutationId: meal.mutationId,
+      id: meal.id,
+      userId: "qa-user",
+      version: 1,
+      mutationId: meal.mutationId,
     });
     expect(commitMeal).toHaveBeenCalledOnce();
     expect(body.record.items[0].nutritionMatch.includedInTotal).toBe(true);
@@ -219,15 +320,30 @@ describe("POST /api/meals bounded input", () => {
       uncertaintyReasons: [] as string[],
       entrySource: "photo" as const,
     };
-    const saved = await POST(jsonRequest(JSON.stringify({
-      ...meal,
-      mode: "live",
-      analysis: null,
-      items: [
-        { ...whole, id: "milk-kept", originalPortionMin: 250, originalPortionMax: 250 },
-        { ...whole, id: "milk-extra", originalPortionMin: 250, originalPortionMax: 250, suspectedDuplicateMilk: true },
-      ],
-    })));
+    const saved = await POST(
+      jsonRequest(
+        JSON.stringify({
+          ...meal,
+          mode: "live",
+          analysis: null,
+          items: [
+            {
+              ...whole,
+              id: "milk-kept",
+              originalPortionMin: 250,
+              originalPortionMax: 250,
+            },
+            {
+              ...whole,
+              id: "milk-extra",
+              originalPortionMin: 250,
+              originalPortionMax: 250,
+              suspectedDuplicateMilk: true,
+            },
+          ],
+        })
+      )
+    );
     expect(saved.status).toBe(200);
     const record = (await saved.json()).record as MealRecord;
     expect(record.items).toHaveLength(2);
@@ -237,10 +353,18 @@ describe("POST /api/meals bounded input", () => {
     expect(record.items[1].nutritionMatch?.includedInTotal).toBe(false);
 
     vi.mocked(listMeals).mockResolvedValueOnce([record]);
-    authorize.mockResolvedValueOnce({ db: { doc: () => ({ get: async () => ({ data: () => ({ revision: "rev-1" }) }) }) }, user: { id: "qa-user" } });
+    authorize.mockResolvedValueOnce({
+      db: {
+        doc: () => ({
+          get: async () => ({ data: () => ({ revision: "rev-1" }) }),
+        }),
+      },
+      user: { id: "qa-user" },
+    });
     const listed = await GET(new Request("http://localhost/api/meals"));
     expect(listed.status).toBe(200);
-    const listedItems = (await listed.json()).records[0].items as MealRecord["items"];
+    const listedItems = (await listed.json()).records[0]
+      .items as MealRecord["items"];
     expect(listedItems[1].suspectedDuplicateMilk).toBe(true);
 
     vi.mocked(previousMeal).mockResolvedValueOnce({
@@ -254,18 +378,26 @@ describe("POST /api/meals bounded input", () => {
     } as never);
     const confirmed = { ...record.items[1] };
     delete confirmed.suspectedDuplicateMilk;
-    const followUp = await POST(jsonRequest(JSON.stringify({
-      ...meal,
-      mode: "live",
-      version: record.version,
-      mutationId: "33333333-3333-4333-8333-333333333333",
-      items: [record.items[0], confirmed],
-    })));
+    const followUp = await POST(
+      jsonRequest(
+        JSON.stringify({
+          ...meal,
+          mode: "live",
+          version: record.version,
+          mutationId: "33333333-3333-4333-8333-333333333333",
+          items: [record.items[0], confirmed],
+        })
+      )
+    );
     expect(followUp.status).toBe(200);
     const updated = (await followUp.json()).record as MealRecord;
     expect(updated.items).toHaveLength(2);
-    expect(updated.items.every(item => item.suspectedDuplicateMilk == null)).toBe(true);
-    expect(updated.items.every(item => item.nutritionMatch?.includedInTotal)).toBe(true);
+    expect(
+      updated.items.every((item) => item.suspectedDuplicateMilk == null)
+    ).toBe(true);
+    expect(
+      updated.items.every((item) => item.nutritionMatch?.includedInTotal)
+    ).toBe(true);
   });
 
   it("re-resolves nutrition and preserves complete calorie coverage when confirming duplicate milk with journalNote: null", async () => {
@@ -281,16 +413,31 @@ describe("POST /api/meals bounded input", () => {
       uncertaintyReasons: [] as string[],
       entrySource: "photo" as const,
     };
-    const saved = await POST(jsonRequest(JSON.stringify({
-      ...meal,
-      mode: "live",
-      analysis: null,
-      journalNote: null,
-      items: [
-        { ...whole, id: "milk-kept", originalPortionMin: 250, originalPortionMax: 250 },
-        { ...whole, id: "milk-extra", originalPortionMin: 250, originalPortionMax: 250, suspectedDuplicateMilk: true },
-      ],
-    })));
+    const saved = await POST(
+      jsonRequest(
+        JSON.stringify({
+          ...meal,
+          mode: "live",
+          analysis: null,
+          journalNote: null,
+          items: [
+            {
+              ...whole,
+              id: "milk-kept",
+              originalPortionMin: 250,
+              originalPortionMax: 250,
+            },
+            {
+              ...whole,
+              id: "milk-extra",
+              originalPortionMin: 250,
+              originalPortionMax: 250,
+              suspectedDuplicateMilk: true,
+            },
+          ],
+        })
+      )
+    );
     expect(saved.status).toBe(200);
     const record = (await saved.json()).record as MealRecord;
     expect(record.items[0].nutritionMatch?.includedInTotal).toBe(true);
@@ -308,19 +455,27 @@ describe("POST /api/meals bounded input", () => {
     } as never);
     const confirmed = { ...record.items[1] };
     delete confirmed.suspectedDuplicateMilk;
-    const followUp = await POST(jsonRequest(JSON.stringify({
-      ...meal,
-      mode: "live",
-      version: record.version,
-      mutationId: "33333333-3333-4333-8333-333333333333",
-      journalNote: null,
-      items: [record.items[0], confirmed],
-    })));
+    const followUp = await POST(
+      jsonRequest(
+        JSON.stringify({
+          ...meal,
+          mode: "live",
+          version: record.version,
+          mutationId: "33333333-3333-4333-8333-333333333333",
+          journalNote: null,
+          items: [record.items[0], confirmed],
+        })
+      )
+    );
     expect(followUp.status).toBe(200);
     const updated = (await followUp.json()).record as MealRecord;
     expect(updated.items).toHaveLength(2);
     expect(updated.items[1].suspectedDuplicateMilk).toBeUndefined();
-    expect(updated.items.every((item) => item.nutritionMatch?.includedInTotal === true)).toBe(true);
+    expect(
+      updated.items.every(
+        (item) => item.nutritionMatch?.includedInTotal === true
+      )
+    ).toBe(true);
     const calories = mealCalories(updated);
     expect(calories.coverage).toBe("complete");
     expect(calories.source).toBe("reference");
@@ -388,14 +543,18 @@ describe("POST /api/meals bounded input", () => {
       record: previous,
     });
 
-    const response = await POST(jsonRequest(JSON.stringify({
-      ...meal,
-      mode: "live",
-      version: 1,
-      mutationId: "44444444-4444-4444-8444-444444444444",
-      journalNote: null,
-      items: [pendingMilk, unknownItem],
-    })));
+    const response = await POST(
+      jsonRequest(
+        JSON.stringify({
+          ...meal,
+          mode: "live",
+          version: 1,
+          mutationId: "44444444-4444-4444-8444-444444444444",
+          journalNote: null,
+          items: [pendingMilk, unknownItem],
+        })
+      )
+    );
 
     expect(response.status).toBe(200);
     expect(reserveHourlyUsdaCall).not.toHaveBeenCalled();
@@ -408,12 +567,16 @@ describe("POST /api/meals bounded input", () => {
 
   it("recomputes a saved USDA gram match after a unit edit without another provider call", async () => {
     const localMatch = new LocalNutritionProvider().resolve({
-      ...meal.items[0], identityLevel: "ingredient", unit: "g",
+      ...meal.items[0],
+      identityLevel: "ingredient",
+      unit: "g",
     });
     const oldMatch: NutritionMatch = {
       ...localMatch,
       profile: {
-        ...localMatch.profile!, id: "usda-test", gramsPerUnit: { g: 1 },
+        ...localMatch.profile!,
+        id: "usda-test",
+        gramsPerUnit: { g: 1 },
         source: { ...localMatch.profile!.source, provider: "usda-fdc" },
       },
     };
@@ -422,14 +585,25 @@ describe("POST /api/meals bounded input", () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     vi.mocked(previousMeal).mockResolvedValue({
-      deleted: false, version: 1,
+      deleted: false,
+      version: 1,
       mutationId: "33333333-3333-4333-8333-333333333333",
-      record: { ...meal, mutationId: "33333333-3333-4333-8333-333333333333",
-        version: 1, items: [{ ...meal.items[0], nutritionMatch: oldMatch }] } as unknown as MealRecord,
+      record: {
+        ...meal,
+        mutationId: "33333333-3333-4333-8333-333333333333",
+        version: 1,
+        items: [{ ...meal.items[0], nutritionMatch: oldMatch }],
+      } as unknown as MealRecord,
     });
-    const response = await POST(jsonRequest(JSON.stringify({
-      ...meal, version: 1, items: [{ ...meal.items[0], unit: "ml" }],
-    })));
+    const response = await POST(
+      jsonRequest(
+        JSON.stringify({
+          ...meal,
+          version: 1,
+          items: [{ ...meal.items[0], unit: "ml" }],
+        })
+      )
+    );
     const body = await response.json();
     expect(response.status).toBe(200);
     expect(body.record.items[0].nutritionMatch.includedInTotal).toBe(false);
@@ -440,29 +614,45 @@ describe("POST /api/meals bounded input", () => {
   });
 
   it.each([
-    { admission: { allowed: false, retryAfterSeconds: 30 }, label: "exhausted" },
+    {
+      admission: { allowed: false, retryAfterSeconds: 30 },
+      label: "exhausted",
+    },
     { admission: new Error("quota storage unavailable"), label: "unavailable" },
-  ])("saves honest unresolved coverage when USDA budget is $label", async ({ admission }) => {
-    vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
-    if (admission instanceof Error)
-      vi.mocked(reserveHourlyUsdaCall).mockRejectedValue(admission);
-    else
-      vi.mocked(reserveHourlyUsdaCall).mockResolvedValue(admission);
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
-    const liveMeal = { ...meal, mode: "live", items: [{
-      ...meal.items[0], id: "unknown", displayName: "mystery food", normalizedName: "mystery food",
-    }] };
-    const response = await POST(jsonRequest(JSON.stringify(liveMeal)));
-    const body = await response.json();
-    expect(response.status).toBe(200);
-    expect(body.record.items[0].nutritionMatch.includedInTotal).toBe(false);
-    expect(body.record.items[0].nutritionMatch.profile).toBeNull();
-    expect(body.record.items[0].nutritionMatch.reasons).toContain(copy.nutritionLookupFailed);
-    expect(commitMeal).toHaveBeenCalledOnce();
-    expect(reserveHourlyUsdaCall).toHaveBeenCalledOnce();
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
+  ])(
+    "saves honest unresolved coverage when USDA budget is $label",
+    async ({ admission }) => {
+      vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
+      if (admission instanceof Error)
+        vi.mocked(reserveHourlyUsdaCall).mockRejectedValue(admission);
+      else vi.mocked(reserveHourlyUsdaCall).mockResolvedValue(admission);
+      const fetchMock = vi.fn();
+      vi.stubGlobal("fetch", fetchMock);
+      const liveMeal = {
+        ...meal,
+        mode: "live",
+        items: [
+          {
+            ...meal.items[0],
+            id: "unknown",
+            displayName: "mystery food",
+            normalizedName: "mystery food",
+          },
+        ],
+      };
+      const response = await POST(jsonRequest(JSON.stringify(liveMeal)));
+      const body = await response.json();
+      expect(response.status).toBe(200);
+      expect(body.record.items[0].nutritionMatch.includedInTotal).toBe(false);
+      expect(body.record.items[0].nutritionMatch.profile).toBeNull();
+      expect(body.record.items[0].nutritionMatch.reasons).toContain(
+        copy.nutritionLookupFailed
+      );
+      expect(commitMeal).toHaveBeenCalledOnce();
+      expect(reserveHourlyUsdaCall).toHaveBeenCalledOnce();
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
+  );
 
   it.each(["ml", "piece", "bowl", "cup"] as const)(
     "saves an unknown %s portion without a futile USDA quota reservation or fetch",
@@ -470,10 +660,19 @@ describe("POST /api/meals bounded input", () => {
       vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
       const fetchMock = vi.fn();
       vi.stubGlobal("fetch", fetchMock);
-      const liveMeal = { ...meal, mode: "live", items: [{
-        ...meal.items[0], id: "unknown", displayName: "mystery food",
-        normalizedName: "mystery food", unit,
-      }] };
+      const liveMeal = {
+        ...meal,
+        mode: "live",
+        items: [
+          {
+            ...meal.items[0],
+            id: "unknown",
+            displayName: "mystery food",
+            normalizedName: "mystery food",
+            unit,
+          },
+        ],
+      };
 
       const response = await POST(jsonRequest(JSON.stringify(liveMeal)));
       const body = await response.json();
@@ -484,7 +683,7 @@ describe("POST /api/meals bounded input", () => {
       expect(commitMeal).toHaveBeenCalledOnce();
       expect(reserveHourlyUsdaCall).not.toHaveBeenCalled();
       expect(fetchMock).not.toHaveBeenCalled();
-    },
+    }
   );
 
   it("does not repeat nutrition lookup work for a note-only edit", async () => {
@@ -523,14 +722,18 @@ describe("POST /api/meals bounded input", () => {
       record: previous,
     });
 
-    const response = await POST(jsonRequest(JSON.stringify({
-      ...meal,
-      mode: "live",
-      version: 1,
-      mutationId: "44444444-4444-4444-8444-444444444444",
-      items: [item],
-      journalNote: "新備註",
-    })));
+    const response = await POST(
+      jsonRequest(
+        JSON.stringify({
+          ...meal,
+          mode: "live",
+          version: 1,
+          mutationId: "44444444-4444-4444-8444-444444444444",
+          items: [item],
+          journalNote: "新備註",
+        })
+      )
+    );
 
     expect(response.status).toBe(200);
     expect(reserveHourlyUsdaCall).not.toHaveBeenCalled();
@@ -541,17 +744,31 @@ describe("POST /api/meals bounded input", () => {
   });
 
   it("changes the durable mutation fingerprint when only the journal note changes", async () => {
-    const first = await POST(jsonRequest(JSON.stringify({
-      ...meal, journalNote: "第一版",
-    })));
+    const first = await POST(
+      jsonRequest(
+        JSON.stringify({
+          ...meal,
+          journalNote: "第一版",
+        })
+      )
+    );
     expect(first.status).toBe(200);
-    const firstFingerprint = vi.mocked(claimMealLookupAttempt).mock.calls.at(-1)?.[1].fingerprint;
+    const firstFingerprint = vi
+      .mocked(claimMealLookupAttempt)
+      .mock.calls.at(-1)?.[1].fingerprint;
 
-    const second = await POST(jsonRequest(JSON.stringify({
-      ...meal, journalNote: "第二版",
-    })));
+    const second = await POST(
+      jsonRequest(
+        JSON.stringify({
+          ...meal,
+          journalNote: "第二版",
+        })
+      )
+    );
     expect(second.status).toBe(200);
-    const secondFingerprint = vi.mocked(claimMealLookupAttempt).mock.calls.at(-1)?.[1].fingerprint;
+    const secondFingerprint = vi
+      .mocked(claimMealLookupAttempt)
+      .mock.calls.at(-1)?.[1].fingerprint;
 
     expect(firstFingerprint).toMatch(/^[a-f0-9]{64}$/);
     expect(secondFingerprint).toMatch(/^[a-f0-9]{64}$/);
@@ -560,15 +777,29 @@ describe("POST /api/meals bounded input", () => {
 
   it("keeps a concurrent same-mutation save retryable before any USDA request", async () => {
     vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
-    vi.mocked(claimMealLookupAttempt).mockResolvedValue({ state: "busy", retryAfterSeconds: 20 });
+    vi.mocked(claimMealLookupAttempt).mockResolvedValue({
+      state: "busy",
+      retryAfterSeconds: 20,
+    });
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    const liveMeal = { ...meal, mode: "live", items: [{
-      ...meal.items[0], id: "unknown", displayName: "mystery food", normalizedName: "mystery food",
-    }] };
+    const liveMeal = {
+      ...meal,
+      mode: "live",
+      items: [
+        {
+          ...meal.items[0],
+          id: "unknown",
+          displayName: "mystery food",
+          normalizedName: "mystery food",
+        },
+      ],
+    };
     const response = await POST(jsonRequest(JSON.stringify(liveMeal)));
     expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({ error: { code: "operation_in_progress" } });
+    expect(await response.json()).toEqual({
+      error: { code: "operation_in_progress" },
+    });
     expect(fetchMock).not.toHaveBeenCalled();
     expect(reserveHourlyUsdaCall).not.toHaveBeenCalled();
     expect(commitMeal).not.toHaveBeenCalled();
@@ -576,17 +807,31 @@ describe("POST /api/meals bounded input", () => {
 
   it("saves a lease-expired retry with unresolved coverage and no second provider call", async () => {
     vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
-    vi.mocked(claimMealLookupAttempt).mockResolvedValue({ state: "fallback", token: "retry-token" });
+    vi.mocked(claimMealLookupAttempt).mockResolvedValue({
+      state: "fallback",
+      token: "retry-token",
+    });
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    const liveMeal = { ...meal, mode: "live", items: [{
-      ...meal.items[0], id: "unknown", displayName: "mystery food", normalizedName: "mystery food",
-    }] };
+    const liveMeal = {
+      ...meal,
+      mode: "live",
+      items: [
+        {
+          ...meal.items[0],
+          id: "unknown",
+          displayName: "mystery food",
+          normalizedName: "mystery food",
+        },
+      ],
+    };
     const response = await POST(jsonRequest(JSON.stringify(liveMeal)));
     const body = await response.json();
     expect(response.status).toBe(200);
     expect(body.record.items[0].nutritionMatch.includedInTotal).toBe(false);
-    expect(body.record.items[0].nutritionMatch.reasons).toContain(copy.nutritionLookupFailed);
+    expect(body.record.items[0].nutritionMatch.reasons).toContain(
+      copy.nutritionLookupFailed
+    );
     expect(fetchMock).not.toHaveBeenCalled();
     expect(reserveHourlyUsdaCall).not.toHaveBeenCalled();
     expect(commitMeal).toHaveBeenCalledOnce();
@@ -596,7 +841,9 @@ describe("POST /api/meals bounded input", () => {
   it("does not send a contradictory dairy label to USDA when saving a live meal", async () => {
     clearUsdaCache();
     vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL) => Response.json({ foods: [] }));
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
+      Response.json({ foods: [] })
+    );
     vi.stubGlobal("fetch", fetchMock);
     const dairy = {
       ...meal.items[0],
@@ -621,30 +868,45 @@ describe("POST /api/meals bounded input", () => {
       normalizedName: "mystery food",
       identityLevel: "ingredient" as const,
     };
-    const response = await POST(jsonRequest(JSON.stringify({
-      ...meal,
-      mode: "live",
-      items: [dairy, lowFat, mystery],
-    })));
+    const response = await POST(
+      jsonRequest(
+        JSON.stringify({
+          ...meal,
+          mode: "live",
+          items: [dairy, lowFat, mystery],
+        })
+      )
+    );
     const body = await response.json();
-    const queries = fetchMock.mock.calls.map((call) =>
-      new URL(String(call[0])).searchParams.get("query") ?? "");
+    const queries = fetchMock.mock.calls.map(
+      (call) => new URL(String(call[0])).searchParams.get("query") ?? ""
+    );
 
     expect(response.status).toBe(200);
     expect(queries).toEqual(["mystery food"]);
     expect(reserveHourlyUsdaCall).toHaveBeenCalledOnce();
     expect(body.record.items[0].nutritionMatch.includedInTotal).toBe(false);
-    expect(body.record.items[0].nutritionMatch.reasons[0]).toBe(PLANT_MILK_CONTRADICTION_REASON);
-    expect(body.record.items[0].nutritionMatch.reasons).not.toContain(copy.nutritionLookupFailed);
-    expect(body.record.items[1].nutritionMatch.reasons[0]).toBe(PLANT_MILK_CONTRADICTION_REASON);
-    expect(body.record.items[2].nutritionMatch.reasons).not.toContain(PLANT_MILK_CONTRADICTION_REASON);
+    expect(body.record.items[0].nutritionMatch.reasons[0]).toBe(
+      PLANT_MILK_CONTRADICTION_REASON
+    );
+    expect(body.record.items[0].nutritionMatch.reasons).not.toContain(
+      copy.nutritionLookupFailed
+    );
+    expect(body.record.items[1].nutritionMatch.reasons[0]).toBe(
+      PLANT_MILK_CONTRADICTION_REASON
+    );
+    expect(body.record.items[2].nutritionMatch.reasons).not.toContain(
+      PLANT_MILK_CONTRADICTION_REASON
+    );
     expect(commitMeal).toHaveBeenCalledOnce();
   });
 
   it("does not send 熱牛奶 with an oat-milk note to USDA when saving a live meal", async () => {
     clearUsdaCache();
     vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL) => Response.json({ foods: [] }));
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
+      Response.json({ foods: [] })
+    );
     vi.stubGlobal("fetch", fetchMock);
     const hotMilk = {
       ...meal.items[0],
@@ -661,29 +923,42 @@ describe("POST /api/meals bounded input", () => {
       normalizedName: "mystery food",
       identityLevel: "ingredient" as const,
     };
-    const response = await POST(jsonRequest(JSON.stringify({
-      ...meal,
-      mode: "live",
-      items: [hotMilk, mystery],
-    })));
+    const response = await POST(
+      jsonRequest(
+        JSON.stringify({
+          ...meal,
+          mode: "live",
+          items: [hotMilk, mystery],
+        })
+      )
+    );
     const body = await response.json();
-    const queries = fetchMock.mock.calls.map((call) =>
-      new URL(String(call[0])).searchParams.get("query") ?? "");
+    const queries = fetchMock.mock.calls.map(
+      (call) => new URL(String(call[0])).searchParams.get("query") ?? ""
+    );
 
     expect(response.status).toBe(200);
     expect(queries).toEqual(["mystery food"]);
     expect(reserveHourlyUsdaCall).toHaveBeenCalledOnce();
     expect(body.record.items[0].nutritionMatch.includedInTotal).toBe(false);
-    expect(body.record.items[0].nutritionMatch.reasons[0]).toBe(PLANT_MILK_CONTRADICTION_REASON);
-    expect(body.record.items[0].nutritionMatch.reasons).not.toContain(copy.nutritionLookupFailed);
-    expect(body.record.items[1].nutritionMatch.reasons).not.toContain(PLANT_MILK_CONTRADICTION_REASON);
+    expect(body.record.items[0].nutritionMatch.reasons[0]).toBe(
+      PLANT_MILK_CONTRADICTION_REASON
+    );
+    expect(body.record.items[0].nutritionMatch.reasons).not.toContain(
+      copy.nutritionLookupFailed
+    );
+    expect(body.record.items[1].nutritionMatch.reasons).not.toContain(
+      PLANT_MILK_CONTRADICTION_REASON
+    );
     expect(commitMeal).toHaveBeenCalledOnce();
   });
 
   it("uses the meal note as plant-milk evidence when 熱牛奶 has no item note", async () => {
     clearUsdaCache();
     vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL) => Response.json({ foods: [] }));
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
+      Response.json({ foods: [] })
+    );
     vi.stubGlobal("fetch", fetchMock);
     const hotMilk = {
       ...meal.items[0],
@@ -697,12 +972,16 @@ describe("POST /api/meals bounded input", () => {
       originalPortionMin: 250,
       originalPortionMax: 350,
     };
-    const response = await POST(jsonRequest(JSON.stringify({
-      ...meal,
-      mode: "live",
-      journalNote: "這杯是燕麥奶",
-      items: [hotMilk],
-    })));
+    const response = await POST(
+      jsonRequest(
+        JSON.stringify({
+          ...meal,
+          mode: "live",
+          journalNote: "這杯是燕麥奶",
+          items: [hotMilk],
+        })
+      )
+    );
     const body = await response.json();
 
     expect(response.status).toBe(200);
@@ -710,115 +989,169 @@ describe("POST /api/meals bounded input", () => {
     expect(body.record.journalNote).toBe("這杯是燕麥奶");
     expect(body.record.items[0].notes).toBeUndefined();
     expect(body.record.items[0].nutritionMatch.profile).toBeNull();
-    expect(body.record.items[0].nutritionMatch.reasons[0]).toBe(PLANT_MILK_CONTRADICTION_REASON);
+    expect(body.record.items[0].nutritionMatch.reasons[0]).toBe(
+      PLANT_MILK_CONTRADICTION_REASON
+    );
     expect(commitMeal).toHaveBeenCalledOnce();
   });
 
   it("blocks dairy milk from an oat-milk photo even though the item is named 牛奶", async () => {
     clearUsdaCache();
     vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL) => Response.json({ foods: [] }));
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
+      Response.json({ foods: [] })
+    );
     vi.stubGlobal("fetch", fetchMock);
     const drink = oatMilkCartonPhotoAnalysis.foods[0];
-    const response = await POST(jsonRequest(JSON.stringify({
-      ...meal,
-      mode: "live",
-      analysis: oatMilkCartonPhotoAnalysis,
-      items: [{
-        ...drink,
-        id: "oat-carton",
-        originalPortionMin: drink.portionMin,
-        originalPortionMax: drink.portionMax,
-      }],
-    })));
+    const response = await POST(
+      jsonRequest(
+        JSON.stringify({
+          ...meal,
+          mode: "live",
+          analysis: oatMilkCartonPhotoAnalysis,
+          items: [
+            {
+              ...drink,
+              id: "oat-carton",
+              originalPortionMin: drink.portionMin,
+              originalPortionMax: drink.portionMax,
+            },
+          ],
+        })
+      )
+    );
     const body = await response.json();
 
     expect(response.status).toBe(200);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(body.record.items[0].nutritionMatch.profile).toBeNull();
-    expect(body.record.items[0].nutritionMatch.reasons[0]).toBe(PLANT_MILK_CONTRADICTION_REASON);
+    expect(body.record.items[0].nutritionMatch.reasons[0]).toBe(
+      PLANT_MILK_CONTRADICTION_REASON
+    );
   });
 
   it("does not send a photo labelled only 牛奶 to USDA whole milk", async () => {
     clearUsdaCache();
     vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL) => Response.json({ foods: [] }));
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
+      Response.json({ foods: [] })
+    );
     vi.stubGlobal("fetch", fetchMock);
-    const response = await POST(jsonRequest(JSON.stringify({
-      ...meal,
-      mode: "live",
-      analysis: {
-        analysisStatus: "success",
-        foods: [{
-          displayName: "牛奶",
-          normalizedName: "milk",
-          identityLevel: "ingredient",
-          portionMin: 250,
-          portionMax: 250,
-          unit: "ml",
-          recognitionConfidence: 0.7,
-          portionConfidence: 0.4,
-          uncertaintyReasons: ["未能讀到紙盒上的種類。"],
-        }],
-        uncertaintyReasons: ["紙盒飲品的種類未能確認。"],
-        visibleEvidence: ["一盒飲品。"],
-        estimatedInformation: [],
-        unknownInformation: ["紙盒上的品牌未能讀到。"],
-      },
-      items: [{
-        ...meal.items[0],
-        id: "photo-milk",
-        displayName: "牛奶",
-        normalizedName: "milk",
-        identityLevel: "ingredient",
-        unit: "ml",
-        portionMin: 250,
-        portionMax: 250,
-        originalPortionMin: 250,
-        originalPortionMax: 250,
-        entrySource: "photo",
-        uncertaintyReasons: ["未能讀到紙盒上的種類。"],
-      }],
-    })));
+    const response = await POST(
+      jsonRequest(
+        JSON.stringify({
+          ...meal,
+          mode: "live",
+          analysis: {
+            analysisStatus: "success",
+            foods: [
+              {
+                displayName: "牛奶",
+                normalizedName: "milk",
+                identityLevel: "ingredient",
+                portionMin: 250,
+                portionMax: 250,
+                unit: "ml",
+                recognitionConfidence: 0.7,
+                portionConfidence: 0.4,
+                uncertaintyReasons: ["未能讀到紙盒上的種類。"],
+              },
+            ],
+            uncertaintyReasons: ["紙盒飲品的種類未能確認。"],
+            visibleEvidence: ["一盒飲品。"],
+            estimatedInformation: [],
+            unknownInformation: ["紙盒上的品牌未能讀到。"],
+          },
+          items: [
+            {
+              ...meal.items[0],
+              id: "photo-milk",
+              displayName: "牛奶",
+              normalizedName: "milk",
+              identityLevel: "ingredient",
+              unit: "ml",
+              portionMin: 250,
+              portionMax: 250,
+              originalPortionMin: 250,
+              originalPortionMax: 250,
+              entrySource: "photo",
+              uncertaintyReasons: ["未能讀到紙盒上的種類。"],
+            },
+          ],
+        })
+      )
+    );
     const body = await response.json();
 
     expect(response.status).toBe(200);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(body.record.items[0].nutritionMatch.profile).toBeNull();
     expect(body.record.items[0].nutritionMatch.includedInTotal).toBe(false);
-    expect(body.record.items[0].nutritionMatch.reasons[0]).toBe(PHOTO_GENERIC_MILK_CONFIRMATION_REASON);
+    expect(body.record.items[0].nutritionMatch.reasons[0]).toBe(
+      PHOTO_GENERIC_MILK_CONFIRMATION_REASON
+    );
   });
 
-  it.each(["oat", "soy"] as const)("saves a %s chooser selection with its own included reference", async (choice) => {
-    const response = await POST(jsonRequest(JSON.stringify({
-      ...meal, mode: "live", analysis: productionGlassMilkUnknownAnalysis,
-      items: [{ ...productionGlassMilkUnknownAnalysis.foods[0], id: "plant-choice", portionMin: 250, portionMax: 250, originalPortionMin: 250, originalPortionMax: 250, entrySource: "photo", userMilkTypeChoice: choice }],
-    })));
-    const body = await response.json();
-    expect(response.status).toBe(200);
-    expect(body.record.items[0].userMilkTypeChoice).toBe(choice);
-    expect(body.record.items[0].nutritionMatch.profile.id).toBe(choice === "oat" ? "oat-milk" : "unsweetened-soy-milk");
-    expect(body.record.items[0].nutritionMatch.includedInTotal).toBe(true);
-  });
+  it.each(["oat", "soy"] as const)(
+    "saves a %s chooser selection with its own included reference",
+    async (choice) => {
+      const response = await POST(
+        jsonRequest(
+          JSON.stringify({
+            ...meal,
+            mode: "live",
+            analysis: productionGlassMilkUnknownAnalysis,
+            items: [
+              {
+                ...productionGlassMilkUnknownAnalysis.foods[0],
+                id: "plant-choice",
+                portionMin: 250,
+                portionMax: 250,
+                originalPortionMin: 250,
+                originalPortionMax: 250,
+                entrySource: "photo",
+                userMilkTypeChoice: choice,
+              },
+            ],
+          })
+        )
+      );
+      const body = await response.json();
+      expect(response.status).toBe(200);
+      expect(body.record.items[0].userMilkTypeChoice).toBe(choice);
+      expect(body.record.items[0].nutritionMatch.profile.id).toBe(
+        choice === "oat" ? "oat-milk" : "unsweetened-soy-milk"
+      );
+      expect(body.record.items[0].nutritionMatch.includedInTotal).toBe(true);
+    }
+  );
 
   it("counts an explicit 全脂牛奶 choice when the model filed the drink as a dish", async () => {
     clearUsdaCache();
     vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL) => Response.json({ foods: [] }));
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
+      Response.json({ foods: [] })
+    );
     vi.stubGlobal("fetch", fetchMock);
-    const response = await POST(jsonRequest(JSON.stringify({
-      ...meal,
-      mode: "live",
-      analysis: oatPackagingWholeMilkChoiceAnalysis,
-      items: [{
-        ...wholeMilkChoiceStillDish,
-        id: "chosen-whole-milk",
-        originalPortionMin: 250,
-        originalPortionMax: 250,
-        entrySource: "photo",
-        userMilkTypeChoice: "whole",
-      }],
-    })));
+    const response = await POST(
+      jsonRequest(
+        JSON.stringify({
+          ...meal,
+          mode: "live",
+          analysis: oatPackagingWholeMilkChoiceAnalysis,
+          items: [
+            {
+              ...wholeMilkChoiceStillDish,
+              id: "chosen-whole-milk",
+              originalPortionMin: 250,
+              originalPortionMax: 250,
+              entrySource: "photo",
+              userMilkTypeChoice: "whole",
+            },
+          ],
+        })
+      )
+    );
     const body = await response.json();
 
     expect(response.status).toBe(200);
@@ -826,33 +1159,43 @@ describe("POST /api/meals bounded input", () => {
     expect(body.record.items[0].userMilkTypeChoice).toBe("whole");
     expect(body.record.items[0].nutritionMatch.profile.id).toBe("whole-milk");
     expect(body.record.items[0].nutritionMatch.includedInTotal).toBe(true);
-    expect(body.record.items[0].nutritionMatch.coverageReason).not.toBe("UNKNOWN_DISH");
+    expect(body.record.items[0].nutritionMatch.coverageReason).not.toBe(
+      "UNKNOWN_DISH"
+    );
   });
 
   it("counts 全脂牛奶 at 250 ml for the production glass even when the model left it a dish", async () => {
     clearUsdaCache();
     vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL) => Response.json({ foods: [] }));
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
+      Response.json({ foods: [] })
+    );
     vi.stubGlobal("fetch", fetchMock);
     const source = productionGlassMilkUnknownAnalysis.foods[0];
-    const response = await POST(jsonRequest(JSON.stringify({
-      ...meal,
-      mode: "live",
-      analysis: productionGlassMilkUnknownAnalysis,
-      items: [{
-        ...source,
-        id: "production-glass",
-        displayName: "全脂牛奶",
-        normalizedName: "全脂牛奶",
-        identityLevel: "dish",
-        portionMin: 250,
-        portionMax: 250,
-        originalPortionMin: 250,
-        originalPortionMax: 250,
-        entrySource: "photo",
-        userMilkTypeChoice: "whole",
-      }],
-    })));
+    const response = await POST(
+      jsonRequest(
+        JSON.stringify({
+          ...meal,
+          mode: "live",
+          analysis: productionGlassMilkUnknownAnalysis,
+          items: [
+            {
+              ...source,
+              id: "production-glass",
+              displayName: "全脂牛奶",
+              normalizedName: "全脂牛奶",
+              identityLevel: "dish",
+              portionMin: 250,
+              portionMax: 250,
+              originalPortionMin: 250,
+              originalPortionMax: 250,
+              entrySource: "photo",
+              userMilkTypeChoice: "whole",
+            },
+          ],
+        })
+      )
+    );
     const body = await response.json();
 
     expect(response.status).toBe(200);
@@ -860,28 +1203,40 @@ describe("POST /api/meals bounded input", () => {
     expect(body.record.items[0].userMilkTypeChoice).toBe("whole");
     expect(body.record.items[0].nutritionMatch.profile.id).toBe("whole-milk");
     expect(body.record.items[0].nutritionMatch.includedInTotal).toBe(true);
-    expect(body.record.items[0].nutritionMatch.coverageReason).not.toBe("UNKNOWN_DISH");
-    expect(body.record.items[0].nutritionMatch.identity.canonicalName).not.toBe("mixed-dish");
+    expect(body.record.items[0].nutritionMatch.coverageReason).not.toBe(
+      "UNKNOWN_DISH"
+    );
+    expect(body.record.items[0].nutritionMatch.identity.canonicalName).not.toBe(
+      "mixed-dish"
+    );
   });
 
   it("keeps a model 全脂牛奶 label blocked when the carton says oat milk", async () => {
     clearUsdaCache();
     vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL) => Response.json({ foods: [] }));
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
+      Response.json({ foods: [] })
+    );
     vi.stubGlobal("fetch", fetchMock);
-    const response = await POST(jsonRequest(JSON.stringify({
-      ...meal,
-      mode: "live",
-      analysis: oatPackagingWholeMilkChoiceAnalysis,
-      items: [{
-        ...wholeMilkChoiceStillDish,
-        id: "model-whole-milk",
-        notes: "紙盒標示燕麥奶",
-        originalPortionMin: 250,
-        originalPortionMax: 250,
-        entrySource: "photo",
-      }],
-    })));
+    const response = await POST(
+      jsonRequest(
+        JSON.stringify({
+          ...meal,
+          mode: "live",
+          analysis: oatPackagingWholeMilkChoiceAnalysis,
+          items: [
+            {
+              ...wholeMilkChoiceStillDish,
+              id: "model-whole-milk",
+              notes: "紙盒標示燕麥奶",
+              originalPortionMin: 250,
+              originalPortionMax: 250,
+              entrySource: "photo",
+            },
+          ],
+        })
+      )
+    );
     const body = await response.json();
 
     expect(response.status).toBe(200);
@@ -889,7 +1244,9 @@ describe("POST /api/meals bounded input", () => {
     expect(body.record.items[0].userMilkTypeChoice).toBeUndefined();
     expect(body.record.items[0].nutritionMatch.profile).toBeNull();
     expect(body.record.items[0].nutritionMatch.includedInTotal).toBe(false);
-    expect(body.record.items[0].nutritionMatch.reasons[0]).toBe(PLANT_MILK_CONTRADICTION_REASON);
+    expect(body.record.items[0].nutritionMatch.reasons[0]).toBe(
+      PLANT_MILK_CONTRADICTION_REASON
+    );
   });
 
   it.each([undefined, "8"])(
@@ -897,17 +1254,24 @@ describe("POST /api/meals bounded input", () => {
     async (contentLength) => {
       const cancel = vi.fn();
       let pulls = 0;
-      const stream = new ReadableStream<Uint8Array>({
-        pull(controller) {
-          pulls++;
-          controller.enqueue(new Uint8Array(pulls === 1 ? 1 : 450_000));
+      const stream = new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            pulls++;
+            controller.enqueue(new Uint8Array(pulls === 1 ? 1 : 450_000));
+          },
+          cancel,
         },
-        cancel,
-      }, { highWaterMark: 0 });
+        { highWaterMark: 0 }
+      );
       const headers = new Headers({ "content-type": "application/json" });
-      if (contentLength !== undefined) headers.set("content-length", contentLength);
+      if (contentLength !== undefined)
+        headers.set("content-length", contentLength);
       const request = new Request("http://localhost/api/meals", {
-        method: "POST", headers, body: stream, duplex: "half",
+        method: "POST",
+        headers,
+        body: stream,
+        duplex: "half",
       } as RequestInit);
       const parse = vi.spyOn(JSON, "parse");
       const response = await POST(request);
@@ -915,17 +1279,22 @@ describe("POST /api/meals bounded input", () => {
       expect(parse).not.toHaveBeenCalled();
       parse.mockRestore();
       expect(response.status).toBe(413);
-      expect(await response.json()).toEqual({ error: { code: "invalid_request" } });
+      expect(await response.json()).toEqual({
+        error: { code: "invalid_request" },
+      });
       expect(cancel).toHaveBeenCalledOnce();
       expect(pulls).toBe(2);
       expect(previousMeal).not.toHaveBeenCalled();
       expect(commitMeal).not.toHaveBeenCalled();
-    },
+    }
   );
 
   it("keeps the 150,000-character allowance for UTF-8 JSON", async () => {
     const empty = JSON.stringify({ ...meal, padding: "" });
-    const text = JSON.stringify({ ...meal, padding: "飯".repeat(150_000 - empty.length) });
+    const text = JSON.stringify({
+      ...meal,
+      padding: "飯".repeat(150_000 - empty.length),
+    });
     expect(text.length).toBe(150_000);
     expect(new TextEncoder().encode(text).length).toBeGreaterThan(400_000);
 
@@ -937,11 +1306,16 @@ describe("POST /api/meals bounded input", () => {
 
   it("still rejects decoded text above the existing character limit", async () => {
     const empty = JSON.stringify({ ...meal, padding: "" });
-    const text = JSON.stringify({ ...meal, padding: "a".repeat(150_001 - empty.length) });
+    const text = JSON.stringify({
+      ...meal,
+      padding: "a".repeat(150_001 - empty.length),
+    });
     const response = await POST(jsonRequest(text));
 
     expect(response.status).toBe(413);
-    expect(await response.json()).toEqual({ error: { code: "invalid_request" } });
+    expect(await response.json()).toEqual({
+      error: { code: "invalid_request" },
+    });
     expect(commitMeal).not.toHaveBeenCalled();
   });
 
@@ -949,20 +1323,30 @@ describe("POST /api/meals bounded input", () => {
     const response = await POST(jsonRequest('{"private-input":'));
 
     expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ error: { code: "invalid_request" } });
+    expect(await response.json()).toEqual({
+      error: { code: "invalid_request" },
+    });
     expect(commitMeal).not.toHaveBeenCalled();
   });
 
   it("returns a controlled error for an interrupted input stream", async () => {
     const stream = new ReadableStream<Uint8Array>({
-      pull(controller) { controller.error(new Error("private transport details")); },
+      pull(controller) {
+        controller.error(new Error("private transport details"));
+      },
     });
-    const response = await POST(new Request("http://localhost/api/meals", {
-      method: "POST", body: stream, duplex: "half",
-    } as RequestInit));
+    const response = await POST(
+      new Request("http://localhost/api/meals", {
+        method: "POST",
+        body: stream,
+        duplex: "half",
+      } as RequestInit)
+    );
 
     expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ error: { code: "invalid_request" } });
+    expect(await response.json()).toEqual({
+      error: { code: "invalid_request" },
+    });
     expect(commitMeal).not.toHaveBeenCalled();
   });
 
@@ -973,7 +1357,9 @@ describe("POST /api/meals bounded input", () => {
     const response = await POST(request);
 
     expect(response.status).toBe(401);
-    expect(await response.json()).toEqual({ error: { code: "login_required" } });
+    expect(await response.json()).toEqual({
+      error: { code: "login_required" },
+    });
     expect(getReader).not.toHaveBeenCalled();
     expect(commitMeal).not.toHaveBeenCalled();
   });
@@ -1020,7 +1406,8 @@ describe("POST /api/meals bounded input", () => {
       confidence: "low",
       matchType: "unresolved",
       reasons: ["cached mystery unresolved"],
-      identity: new LocalNutritionProvider().resolve(otherUnresolvedItem).identity,
+      identity: new LocalNutritionProvider().resolve(otherUnresolvedItem)
+        .identity,
       includedInTotal: false,
       coverageReason: "INSUFFICIENT_COVERAGE",
     };
@@ -1053,23 +1440,36 @@ describe("POST /api/meals bounded input", () => {
 
     // Save 1: journalNote present with unchanged calorieBasis (reusePreviousNutrition === true) + valid manual 400 kcal ->
     // refreshes legacy unresolved low-fat milk without dropping manual correction or re-calling USDA for mystery food.
-    const withManual = await POST(jsonRequest(JSON.stringify({
-      ...meal,
-      mode: "live",
-      version: 1,
-      mutationId: "44444444-4444-4444-8444-444444444444",
-      journalNote: "舊備註",
-      calorieCorrection: { kcal: 400 },
-      items: [lowFatItem, otherUnresolvedItem],
-    })));
+    const withManual = await POST(
+      jsonRequest(
+        JSON.stringify({
+          ...meal,
+          mode: "live",
+          version: 1,
+          mutationId: "44444444-4444-4444-8444-444444444444",
+          journalNote: "舊備註",
+          calorieCorrection: { kcal: 400 },
+          items: [lowFatItem, otherUnresolvedItem],
+        })
+      )
+    );
     const withManualBody = await withManual.json();
     expect(withManual.status).toBe(200);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(reserveHourlyUsdaCall).not.toHaveBeenCalled();
-    expect(withManualBody.record.items[0].nutritionMatch.includedInTotal).toBe(true);
-    expect(withManualBody.record.items[0].nutritionMatch.profile.id).toBe("low-fat-milk");
-    expect(withManualBody.record.items[1].nutritionMatch).toEqual(legacyMysteryUnresolved);
-    expect(withManualBody.record.calorieCorrection).toEqual({ kcal: 400, source: "user" });
+    expect(withManualBody.record.items[0].nutritionMatch.includedInTotal).toBe(
+      true
+    );
+    expect(withManualBody.record.items[0].nutritionMatch.profile.id).toBe(
+      "low-fat-milk"
+    );
+    expect(withManualBody.record.items[1].nutritionMatch).toEqual(
+      legacyMysteryUnresolved
+    );
+    expect(withManualBody.record.calorieCorrection).toEqual({
+      kcal: 400,
+      source: "user",
+    });
 
     // Save 2: legacy single low-fat milk meal with no manual override updates mealCalories & dayCalories on save/read-back.
     vi.mocked(previousMeal).mockResolvedValue({
@@ -1084,20 +1484,31 @@ describe("POST /api/meals bounded input", () => {
         items: [{ ...lowFatItem, nutritionMatch: legacyLowFatUnresolved }],
       },
     });
-    const withoutManual = await POST(jsonRequest(JSON.stringify({
-      ...meal,
-      mode: "live",
-      version: 1,
-      mutationId: "66666666-6666-4666-8666-666666666666",
-      calorieCorrection: null,
-      items: [lowFatItem],
-    })));
+    const withoutManual = await POST(
+      jsonRequest(
+        JSON.stringify({
+          ...meal,
+          mode: "live",
+          version: 1,
+          mutationId: "66666666-6666-4666-8666-666666666666",
+          calorieCorrection: null,
+          items: [lowFatItem],
+        })
+      )
+    );
     const saved = (await withoutManual.json()).record as MealRecord;
     expect(withoutManual.status).toBe(200);
     expect(saved.items[0].nutritionMatch?.profile?.id).toBe("low-fat-milk");
     expect(saved.items[0].nutritionMatch?.includedInTotal).toBe(true);
-    expect(mealCalories(saved)).toMatchObject({ source: "reference", coverage: "complete", range: { min: 105, max: 130 } });
-    expect(dayCalories([saved])).toMatchObject({ range: { min: 105, max: 130 }, isPartial: false });
+    expect(mealCalories(saved)).toMatchObject({
+      source: "reference",
+      coverage: "complete",
+      range: { min: 105, max: 130 },
+    });
+    expect(dayCalories([saved])).toMatchObject({
+      range: { min: 105, max: 130 },
+      isPartial: false,
+    });
   });
 
   it("blocks unconfirmed uncertain dairy fat milk from USDA live lookup on meal save", async () => {
@@ -1106,20 +1517,26 @@ describe("POST /api/meals bounded input", () => {
     const fetchMock = vi.fn(async () => Response.json({ foods: [] }));
     vi.stubGlobal("fetch", fetchMock);
 
-    const response = await POST(jsonRequest(JSON.stringify({
-      ...meal,
-      mode: "live",
-      items: [{
-        ...meal.items[0],
-        id: "uncertain-fat-milk",
-        displayName: "全脂牛奶",
-        normalizedName: "whole milk",
-        identityLevel: "ingredient",
-        unit: "g",
-        entrySource: "photo",
-        notes: "可能是全脂或低脂牛奶",
-      }],
-    })));
+    const response = await POST(
+      jsonRequest(
+        JSON.stringify({
+          ...meal,
+          mode: "live",
+          items: [
+            {
+              ...meal.items[0],
+              id: "uncertain-fat-milk",
+              displayName: "全脂牛奶",
+              normalizedName: "whole milk",
+              identityLevel: "ingredient",
+              unit: "g",
+              entrySource: "photo",
+              notes: "可能是全脂或低脂牛奶",
+            },
+          ],
+        })
+      )
+    );
     const body = await response.json();
 
     expect(response.status).toBe(200);
@@ -1127,6 +1544,8 @@ describe("POST /api/meals bounded input", () => {
     expect(reserveHourlyUsdaCall).not.toHaveBeenCalled();
     expect(body.record.items[0].nutritionMatch.profile).toBeNull();
     expect(body.record.items[0].nutritionMatch.includedInTotal).toBe(false);
-    expect(body.record.items[0].nutritionMatch.reasons[0]).toBe(PHOTO_GENERIC_MILK_CONFIRMATION_REASON);
+    expect(body.record.items[0].nutritionMatch.reasons[0]).toBe(
+      PHOTO_GENERIC_MILK_CONFIRMATION_REASON
+    );
   });
 });

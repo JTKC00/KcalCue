@@ -212,13 +212,13 @@ Statistics 不存第二套權威 totals，不新建統計 collection／scheduler
 
 這是計劃名稱，不是已建立的 PR。
 
-| 順序 | 工作 | 完成條件 |
-| --- | --- | --- |
-| J1a | Notes compatibility foundation | 型別／schema／API transaction／cache／outbox／ACK 舊新兼容通過；暫不開新輸入 UI |
-| J1b | Journal-first UI | 手動入口清楚；備註新增／修改／清除／reload；有效手動 kcal 不因筆記編輯消失 |
-| J2 | Deterministic statistics | 7／30 日聚合、各種缺值／範圍／分母／同步狀態的純函式測試 |
-| J3 | Insights UI + Today 一致性 | mobile 圖表與文字表；空白日不是 0 kcal；各頁與 domain 結果一致 |
-| J1c | History search & filters | 食物／備註關鍵字、餐次及日期範圍查找；篩選不偷偷改 Insights |
+| 順序 | 工作                           | 完成條件                                                                        |
+| ---- | ------------------------------ | ------------------------------------------------------------------------------- |
+| J1a  | Notes compatibility foundation | 型別／schema／API transaction／cache／outbox／ACK 舊新兼容通過；暫不開新輸入 UI |
+| J1b  | Journal-first UI               | 手動入口清楚；備註新增／修改／清除／reload；有效手動 kcal 不因筆記編輯消失      |
+| J2   | Deterministic statistics       | 7／30 日聚合、各種缺值／範圍／分母／同步狀態的純函式測試                        |
+| J3   | Insights UI + Today 一致性     | mobile 圖表與文字表；空白日不是 0 kcal；各頁與 domain 結果一致                  |
+| J1c  | History search & filters       | 食物／備註關鍵字、餐次及日期範圍查找；篩選不偷偷改 Insights                     |
 
 J1a 先完成並驗收相容橋接版，再以它作最終 v1 的回退基礎。其餘 PR 逐個合併已審查內容，避免多條舊分支相互堆疊；不要求每個小 PR 都另行 live deploy。最終整合版走一次完整 release acceptance。
 

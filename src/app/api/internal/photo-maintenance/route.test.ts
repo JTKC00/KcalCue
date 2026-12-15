@@ -25,7 +25,9 @@ describe("internal photo maintenance route", () => {
     delete process.env.KCALCUE_PHOTO_MAINTENANCE_SECRET;
     fixture.admin.mockReset().mockReturnValue({
       db: {},
-      storage: { app: { options: { credential: { getAccessToken: vi.fn() } } } },
+      storage: {
+        app: { options: { credential: { getAccessToken: vi.fn() } } },
+      },
     });
     fixture.runCycle.mockReset().mockResolvedValue({
       status: "completed",
@@ -35,9 +37,24 @@ describe("internal photo maintenance route", () => {
       staleOver24hCount: 0,
       phases: {
         expiry: { scanned: 0, processed: 0, errors: 0, errorCodes: [] },
-        attachedTombstones: { scanned: 0, processed: 0, errors: 0, errorCodes: [] },
-        deletingCleanup: { scanned: 0, processed: 0, errors: 0, errorCodes: [] },
-        deletedReconcile: { scanned: 0, processed: 0, errors: 0, errorCodes: [] },
+        attachedTombstones: {
+          scanned: 0,
+          processed: 0,
+          errors: 0,
+          errorCodes: [],
+        },
+        deletingCleanup: {
+          scanned: 0,
+          processed: 0,
+          errors: 0,
+          errorCodes: [],
+        },
+        deletedReconcile: {
+          scanned: 0,
+          processed: 0,
+          errors: 0,
+          errorCodes: [],
+        },
       },
     });
   });
@@ -51,10 +68,12 @@ describe("internal photo maintenance route", () => {
       new Request("http://localhost/api/internal/photo-maintenance", {
         method: "POST",
         headers: { Authorization: `Bearer ${validSecret}` },
-      }),
+      })
     );
     expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({ error: { code: "photo_maintenance_disabled" } });
+    expect(await response.json()).toEqual({
+      error: { code: "photo_maintenance_disabled" },
+    });
     expect(fixture.runCycle).not.toHaveBeenCalled();
   });
 
@@ -63,7 +82,9 @@ describe("internal photo maintenance route", () => {
     process.env.KCALCUE_PHOTO_MAINTENANCE_SECRET = validSecret;
 
     const missing = await POST(
-      new Request("http://localhost/api/internal/photo-maintenance", { method: "POST" }),
+      new Request("http://localhost/api/internal/photo-maintenance", {
+        method: "POST",
+      })
     );
     expect(missing.status).toBe(401);
 
@@ -71,7 +92,7 @@ describe("internal photo maintenance route", () => {
       new Request("http://localhost/api/internal/photo-maintenance", {
         method: "POST",
         headers: { Authorization: "Bearer wrong-secret" },
-      }),
+      })
     );
     expect(wrong.status).toBe(401);
     expect(fixture.runCycle).not.toHaveBeenCalled();
@@ -89,7 +110,7 @@ describe("internal photo maintenance route", () => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ maxItems: 99 }),
-      }),
+      })
     );
     expect(bad.status).toBe(400);
     expect(fixture.runCycle).not.toHaveBeenCalled();
@@ -108,7 +129,7 @@ describe("internal photo maintenance route", () => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ maxItems: 5 }),
-      }),
+      })
     );
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
@@ -122,7 +143,7 @@ describe("internal photo maintenance route", () => {
           bucketName: "private-maintenance-fixture",
           projectNumber: "123456789012",
         },
-      },
+      }
     );
   });
 });

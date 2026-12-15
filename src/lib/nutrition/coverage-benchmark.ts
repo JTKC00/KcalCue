@@ -1,4 +1,7 @@
-import type { FoodEstimate, FoodIdentityLevel } from "@/lib/domain/food-analysis";
+import type {
+  FoodEstimate,
+  FoodIdentityLevel,
+} from "@/lib/domain/food-analysis";
 import { isCompositeIdentity } from "./canonical";
 import { NUTRITION_COVERAGE_REASONS } from "./coverage-reason";
 import { LocalNutritionProvider } from "./local-provider";
@@ -117,7 +120,8 @@ export const FALSE_MATCH_PROBES: readonly FalseMatchProbe[] = [
     rule: "不得配對 whole-milk",
     knownFalseConfidentMatch: false,
     note: "PR #118 已合併。soy milk 不再配到全脂奶。",
-    violates: (match) => match.includedInTotal && match.profile?.id === "whole-milk",
+    violates: (match) =>
+      match.includedInTotal && match.profile?.id === "whole-milk",
   },
   {
     id: "oat-milk",
@@ -127,7 +131,8 @@ export const FALSE_MATCH_PROBES: readonly FalseMatchProbe[] = [
     rule: "不得配對 whole-milk",
     knownFalseConfidentMatch: false,
     note: "PR #118 已合併。oat milk 不再配到全脂奶。",
-    violates: (match) => match.includedInTotal && match.profile?.id === "whole-milk",
+    violates: (match) =>
+      match.includedInTotal && match.profile?.id === "whole-milk",
   },
   {
     id: "almond-milk",
@@ -137,7 +142,8 @@ export const FALSE_MATCH_PROBES: readonly FalseMatchProbe[] = [
     rule: "不得配對 whole-milk",
     knownFalseConfidentMatch: false,
     note: "PR #118 已合併。almond milk 不再配到全脂奶。",
-    violates: (match) => match.includedInTotal && match.profile?.id === "whole-milk",
+    violates: (match) =>
+      match.includedInTotal && match.profile?.id === "whole-milk",
   },
   {
     id: "char-siu-rice-not-ingredient",
@@ -148,7 +154,9 @@ export const FALSE_MATCH_PROBES: readonly FalseMatchProbe[] = [
     knownFalseConfidentMatch: false,
     note: "中文「叉燒飯」維持燒味飯組合菜 profile，不是白飯。",
     violates: (match) =>
-      match.includedInTotal && match.profile != null && match.profile.composite !== true,
+      match.includedInTotal &&
+      match.profile != null &&
+      match.profile.composite !== true,
   },
   {
     id: "chicken-breast-salad-not-creamy",
@@ -168,7 +176,8 @@ export const FALSE_MATCH_PROBES: readonly FalseMatchProbe[] = [
     rule: "必須配對 creamy-salad",
     knownFalseConfidentMatch: false,
     note: "PR #118 的高脂沙律。計入 creamy-salad 是對的，不是錯誤高信心。",
-    violates: (match) => match.includedInTotal && match.profile?.id !== "creamy-salad",
+    violates: (match) =>
+      match.includedInTotal && match.profile?.id !== "creamy-salad",
   },
   {
     id: "char-siu-rice-plate",
@@ -178,7 +187,8 @@ export const FALSE_MATCH_PROBES: readonly FalseMatchProbe[] = [
     rule: "英文前綴 char siu rice 不得配對 siu-mei-rice",
     knownFalseConfidentMatch: false,
     note: "N1 把叉燒碟頭飯收到 rice-plate。N2 用碟頭飯模板計算，profile 不是 siu-mei-rice。",
-    violates: (match) => match.includedInTotal && match.profile?.id === "siu-mei-rice",
+    violates: (match) =>
+      match.includedInTotal && match.profile?.id === "siu-mei-rice",
   },
   {
     id: "plain-noodle-soup",
@@ -188,7 +198,8 @@ export const FALSE_MATCH_PROBES: readonly FalseMatchProbe[] = [
     rule: "英文鍵 noodle soup 不得配對 noodle-soup",
     knownFalseConfidentMatch: false,
     note: "N1 把陽春麵收到茶餐廳麵。N2 用茶餐廳麵模板計算，profile 不是 noodle-soup。",
-    violates: (match) => match.includedInTotal && match.profile?.id === "noodle-soup",
+    violates: (match) =>
+      match.includedInTotal && match.profile?.id === "noodle-soup",
   },
   {
     id: "sesame-dressing-not-lean",
@@ -333,7 +344,10 @@ export interface PilotCoverage {
     above2_5To3: number;
     above3: number;
   };
-  preservedProfiles: Array<{ id: string; caloriesPer100g: { min: number; max: number } }>;
+  preservedProfiles: Array<{
+    id: string;
+    caloriesPer100g: { min: number; max: number };
+  }>;
 }
 
 export interface NutritionCoverageReport {
@@ -369,7 +383,10 @@ const BENCHMARK_DISH_NAMES = new Set<string>(APPENDIX_A_DISHES);
 
 export function appendixAFoods(): CoverageBenchmarkFood[] {
   return [
-    ...APPENDIX_A_DISHES.map((name) => ({ name, identityLevel: "dish" as const })),
+    ...APPENDIX_A_DISHES.map((name) => ({
+      name,
+      identityLevel: "dish" as const,
+    })),
     ...APPENDIX_A_INGREDIENTS.map((name) => ({
       name,
       identityLevel: "ingredient" as const,
@@ -380,7 +397,7 @@ export function appendixAFoods(): CoverageBenchmarkFood[] {
 export function benchmarkFoodEstimate(
   displayName: string,
   normalizedName: string,
-  identityLevel: FoodIdentityLevel,
+  identityLevel: FoodIdentityLevel
 ): FoodEstimate {
   return {
     displayName,
@@ -395,7 +412,10 @@ export function benchmarkFoodEstimate(
   };
 }
 
-export function formatRatePercent(numerator: number, denominator: number): string {
+export function formatRatePercent(
+  numerator: number,
+  denominator: number
+): string {
   if (denominator <= 0) return "0.0%";
   const tenths = Math.round((numerator * 1000) / denominator);
   const whole = Math.trunc(tenths / 10);
@@ -447,7 +467,7 @@ function describeMatch(
   coverage: MealCoverage,
   falseConfidentMatch: boolean,
   name: string,
-  identityLevel: FoodIdentityLevel,
+  identityLevel: FoodIdentityLevel
 ): ResolvedCoverageItem {
   return {
     name,
@@ -470,11 +490,13 @@ function describeMatch(
   };
 }
 
-export function runFalseMatchProbe(probe: FalseMatchProbe): FalseMatchProbeResult {
+export function runFalseMatchProbe(
+  probe: FalseMatchProbe
+): FalseMatchProbeResult {
   const food = benchmarkFoodEstimate(
     probe.displayName,
     probe.normalizedName,
-    probe.identityLevel,
+    probe.identityLevel
   );
   const { match, coverage } = runPipeline(food);
   const violation = probe.violates(match);
@@ -497,11 +519,16 @@ export function runFalseMatchProbe(probe: FalseMatchProbe): FalseMatchProbeResul
   };
 }
 
-function benchmarkItemIsFalseConfident(match: NutritionMatch, identityLevel: FoodIdentityLevel): boolean {
-  return identityLevel === "dish"
-    && match.includedInTotal
-    && match.profile != null
-    && match.profile.composite !== true;
+function benchmarkItemIsFalseConfident(
+  match: NutritionMatch,
+  identityLevel: FoodIdentityLevel
+): boolean {
+  return (
+    identityLevel === "dish" &&
+    match.includedInTotal &&
+    match.profile != null &&
+    match.profile.composite !== true
+  );
 }
 
 export function buildCoverageReport(): NutritionCoverageReport {
@@ -509,16 +536,31 @@ export function buildCoverageReport(): NutritionCoverageReport {
   const coverage = emptyCoverage();
   const reasons = emptyReasons();
   const items = foods.map((food) => {
-    const estimate = benchmarkFoodEstimate(food.name, food.name, food.identityLevel);
+    const estimate = benchmarkFoodEstimate(
+      food.name,
+      food.name,
+      food.identityLevel
+    );
     const { match, coverage: mealCoverage } = runPipeline(estimate);
     coverage[mealCoverage] += 1;
     if (match.coverageReason) reasons[match.coverageReason] += 1;
-    const falseConfidentMatch = benchmarkItemIsFalseConfident(match, food.identityLevel);
-    return describeMatch(match, mealCoverage, falseConfidentMatch, food.name, food.identityLevel);
+    const falseConfidentMatch = benchmarkItemIsFalseConfident(
+      match,
+      food.identityLevel
+    );
+    return describeMatch(
+      match,
+      mealCoverage,
+      falseConfidentMatch,
+      food.name,
+      food.identityLevel
+    );
   });
 
   const probes = FALSE_MATCH_PROBES.map((probe) => runFalseMatchProbe(probe));
-  const safeComplete = items.filter((item) => item.coverage === "complete" && !item.falseConfidentMatch).length;
+  const safeComplete = items.filter(
+    (item) => item.coverage === "complete" && !item.falseConfidentMatch
+  ).length;
   const falseConfidentProbes = probes.filter((probe) => probe.violation).length;
 
   const report: NutritionCoverageReport = {
@@ -526,14 +568,21 @@ export function buildCoverageReport(): NutritionCoverageReport {
     dishCount: APPENDIX_A_DISHES.length,
     ingredientCount: APPENDIX_A_INGREDIENTS.length,
     portionGrams: 100,
-    pipeline: "dish identity → canonicalizeFood → resolveNutritionMatch → calculateMealNutrition",
+    pipeline:
+      "dish identity → canonicalizeFood → resolveNutritionMatch → calculateMealNutrition",
     network: "none",
     coverage,
     reasons,
     safeCoverageRate: rate(safeComplete, foods.length),
     falseConfidentMatchRate: rate(falseConfidentProbes, probes.length),
-    identityCoverage: rate(items.filter((item) => item.knownIdentity).length, foods.length),
-    profileCoverage: rate(items.filter((item) => item.hasNutritionProfile).length, foods.length),
+    identityCoverage: rate(
+      items.filter((item) => item.knownIdentity).length,
+      foods.length
+    ),
+    profileCoverage: rate(
+      items.filter((item) => item.hasNutritionProfile).length,
+      foods.length
+    ),
     pilot: buildPilotCoverage(items),
     items,
     probes,
@@ -570,13 +619,17 @@ function buildPilotCoverage(items: ResolvedCoverageItem[]): PilotCoverage {
   }));
   const families = pilotFamilyDefinitions().map((family) => {
     const familyDishes = dishes.filter((dish) => dish.familyId === family.id);
-    const benchmarkDishes = items.filter((item) => item.familyId === family.id && item.identityLevel === "dish");
+    const benchmarkDishes = items.filter(
+      (item) => item.familyId === family.id && item.identityLevel === "dish"
+    );
     return {
       id: family.id,
       title: family.title,
       selectionReason: family.selectionReason,
       benchmarkDishes: benchmarkDishes.length,
-      completeBenchmarkDishes: benchmarkDishes.filter((item) => item.coverage === "complete").length,
+      completeBenchmarkDishes: benchmarkDishes.filter(
+        (item) => item.coverage === "complete"
+      ).length,
       followUpDishes: familyDishes.filter((dish) => dish.needsFollowUp).length,
       blockedDishes: familyDishes.filter((dish) => !dish.complete).length,
     };
@@ -596,12 +649,20 @@ function buildPilotCoverage(items: ResolvedCoverageItem[]): PilotCoverage {
     families,
     familyBenchmarkCounts: [...familyCounts.entries()]
       .map(([familyId, benchmarkDishes]) => ({ familyId, benchmarkDishes }))
-      .sort((left, right) => right.benchmarkDishes - left.benchmarkDishes || left.familyId.localeCompare(right.familyId)),
+      .sort(
+        (left, right) =>
+          right.benchmarkDishes - left.benchmarkDishes ||
+          left.familyId.localeCompare(right.familyId)
+      ),
     dishes,
     rangeDistribution: {
       upTo2: dishes.filter((dish) => dish.rangeRatio <= 2).length,
-      above2To2_5: dishes.filter((dish) => dish.rangeRatio > 2 && dish.rangeRatio <= 2.5).length,
-      above2_5To3: dishes.filter((dish) => dish.rangeRatio > 2.5 && dish.rangeRatio <= 3).length,
+      above2To2_5: dishes.filter(
+        (dish) => dish.rangeRatio > 2 && dish.rangeRatio <= 2.5
+      ).length,
+      above2_5To3: dishes.filter(
+        (dish) => dish.rangeRatio > 2.5 && dish.rangeRatio <= 3
+      ).length,
       above3: dishes.filter((dish) => dish.rangeRatio > 3).length,
     },
     preservedProfiles: PRESERVED_PROFILE_IDS.map((id) => {
@@ -613,20 +674,25 @@ function buildPilotCoverage(items: ResolvedCoverageItem[]): PilotCoverage {
 }
 
 function assertReportInvariants(report: NutritionCoverageReport): void {
-  const coverageTotal = report.coverage.complete
-    + report.coverage.partial
-    + report.coverage.insufficient
-    + report.coverage.none;
+  const coverageTotal =
+    report.coverage.complete +
+    report.coverage.partial +
+    report.coverage.insufficient +
+    report.coverage.none;
   if (coverageTotal !== report.benchmarkCount) {
-    throw new Error(`coverage 合計 ${coverageTotal}，基準 ${report.benchmarkCount}`);
+    throw new Error(
+      `coverage 合計 ${coverageTotal}，基準 ${report.benchmarkCount}`
+    );
   }
   const reasonTotal = NUTRITION_COVERAGE_REASONS.reduce(
     (sum, reason) => sum + report.reasons[reason],
-    0,
+    0
   );
   const nonComplete = report.benchmarkCount - report.coverage.complete;
   if (reasonTotal !== nonComplete) {
-    throw new Error(`原因碼合計 ${reasonTotal}，未 complete 的項目 ${nonComplete}`);
+    throw new Error(
+      `原因碼合計 ${reasonTotal}，未 complete 的項目 ${nonComplete}`
+    );
   }
   for (const item of report.items) {
     if (item.coverage === "complete" && item.coverageReason !== null) {
@@ -642,10 +708,16 @@ function assertReportInvariants(report: NutritionCoverageReport): void {
       throw new Error(`${item.name} 有營養 profile 但沒有菜色身份`);
     }
   }
-  if (report.identityCoverage.numerator !== report.items.filter((item) => item.knownIdentity).length) {
+  if (
+    report.identityCoverage.numerator !==
+    report.items.filter((item) => item.knownIdentity).length
+  ) {
     throw new Error("身份覆蓋分子與逐項不一致");
   }
-  if (report.profileCoverage.numerator !== report.items.filter((item) => item.hasNutritionProfile).length) {
+  if (
+    report.profileCoverage.numerator !==
+    report.items.filter((item) => item.hasNutritionProfile).length
+  ) {
     throw new Error("profile 覆蓋分子與逐項不一致");
   }
   for (const dish of report.pilot.dishes) {
@@ -655,35 +727,59 @@ function assertReportInvariants(report: NutritionCoverageReport): void {
     if (dish.rangeRatio > 3 && dish.complete) {
       throw new Error(`${dish.displayName} 的 R 大於 3 仍標記完成`);
     }
-    if (!dish.feasibleGrams || dish.feasibleGrams.max < dish.feasibleGrams.min) {
+    if (
+      !dish.feasibleGrams ||
+      dish.feasibleGrams.max < dish.feasibleGrams.min
+    ) {
       throw new Error(`${dish.displayName} 的可行總重無效`);
     }
-    const benchmarkItem = report.items.find((item) => item.dishId === dish.dishId);
+    const benchmarkItem = report.items.find(
+      (item) => item.dishId === dish.dishId
+    );
     if (dish.inBenchmark && !benchmarkItem) {
       throw new Error(`${dish.displayName} 標記在基準內但找不到對應項`);
     }
-    if (benchmarkItem && dish.complete && benchmarkItem.coverage !== "complete") {
+    if (
+      benchmarkItem &&
+      dish.complete &&
+      benchmarkItem.coverage !== "complete"
+    ) {
       throw new Error(`${dish.displayName} 模板已完成但基準未計入`);
     }
-    if (benchmarkItem && !dish.complete && benchmarkItem.coverageReason !== "DISH_KNOWN_NO_PROFILE") {
-      throw new Error(`${dish.displayName} 模板未完成時應維持 DISH_KNOWN_NO_PROFILE`);
+    if (
+      benchmarkItem &&
+      !dish.complete &&
+      benchmarkItem.coverageReason !== "DISH_KNOWN_NO_PROFILE"
+    ) {
+      throw new Error(
+        `${dish.displayName} 模板未完成時應維持 DISH_KNOWN_NO_PROFILE`
+      );
     }
-    if (benchmarkItem?.coverage === "complete" && benchmarkItem.profileComposite !== true) {
+    if (
+      benchmarkItem?.coverage === "complete" &&
+      benchmarkItem.profileComposite !== true
+    ) {
       throw new Error(`${dish.displayName} 完成時必須仍是組合菜 profile`);
     }
   }
 }
 
-export function formatCoverageBaselineMarkdown(report: NutritionCoverageReport): string {
+export function formatCoverageBaselineMarkdown(
+  report: NutritionCoverageReport
+): string {
   const completeNames = report.items
     .filter((item) => item.coverage === "complete")
     .map((item) => item.name);
   const unsupported = report.items
     .filter((item) => item.coverageReason === "COMPOSITE_UNSUPPORTED")
     .map((item) => `${item.name}（${item.canonicalName}）`);
-  const knownFalse = report.probes.filter((probe) => probe.knownFalseConfidentMatch);
+  const knownFalse = report.probes.filter(
+    (probe) => probe.knownFalseConfidentMatch
+  );
   const passing = report.probes.filter((probe) => !probe.violation);
-  const knownDishes = report.items.filter((item) => item.identityLevel === "dish" && item.knownIdentity);
+  const knownDishes = report.items.filter(
+    (item) => item.identityLevel === "dish" && item.knownIdentity
+  );
   const lines = [
     "# 營養覆蓋基準（Gate N2）",
     "",
@@ -693,7 +789,7 @@ export function formatCoverageBaselineMarkdown(report: NutritionCoverageReport):
     "",
     "Gate N0 的對照：安全覆蓋 1/65（1.5%），錯誤高信心配對 2/8（25.0%）。當時還沒有分開的身份覆蓋。",
     "",
-    "65 個名稱來自營養目錄研究附錄 A（Draft PR #117，commit `c9d4a1a8`）。碟上的菜是 `identityLevel: \"dish\"`，單獨食物是 `\"ingredient\"`。`displayName` 與 `normalizedName` 都是該中文名，份量 100 g。",
+    '65 個名稱來自營養目錄研究附錄 A（Draft PR #117，commit `c9d4a1a8`）。碟上的菜是 `identityLevel: "dish"`，單獨食物是 `"ingredient"`。`displayName` 與 `normalizedName` 都是該中文名，份量 100 g。',
     "",
     "## 指標",
     "",
@@ -739,7 +835,9 @@ export function formatCoverageBaselineMarkdown(report: NutritionCoverageReport):
     "",
     "| 原因碼 | 數量 |",
     "|---|---:|",
-    ...NUTRITION_COVERAGE_REASONS.map((reason) => `| \`${reason}\` | ${report.reasons[reason]} |`),
+    ...NUTRITION_COVERAGE_REASONS.map(
+      (reason) => `| \`${reason}\` | ${report.reasons[reason]} |`
+    ),
     "",
     `特定組合菜但沒有 profile（\`COMPOSITE_UNSUPPORTED\`）：${unsupported.join("、") || "（無）"}。`,
     "",
@@ -751,17 +849,26 @@ export function formatCoverageBaselineMarkdown(report: NutritionCoverageReport):
     "",
     "| 探針 | 顯示名 | normalizedName | 規則 | 計入 | profile | 錯誤高信心 |",
     "|---|---|---|---|---|---|---|",
-    ...report.probes.map((probe) => `| \`${probe.id}\` | ${probe.displayName} | \`${probe.normalizedName}\` | ${probe.rule} | ${probe.includedInTotal ? "是" : "否"} | ${probe.profileId ?? "—"} | ${probe.violation ? "是" : "否"} |`),
+    ...report.probes.map(
+      (probe) =>
+        `| \`${probe.id}\` | ${probe.displayName} | \`${probe.normalizedName}\` | ${probe.rule} | ${probe.includedInTotal ? "是" : "否"} | ${probe.profileId ?? "—"} | ${probe.violation ? "是" : "否"} |`
+    ),
     "",
     "### 已知錯誤高信心",
     "",
     ...(knownFalse.length > 0
-      ? knownFalse.map((probe) => `- \`${probe.id}\`：${probe.displayName} / \`${probe.normalizedName}\` 現時計入 \`${probe.profileId ?? "—"}\`。${probe.note}`)
+      ? knownFalse.map(
+          (probe) =>
+            `- \`${probe.id}\`：${probe.displayName} / \`${probe.normalizedName}\` 現時計入 \`${probe.profileId ?? "—"}\`。${probe.note}`
+        )
       : ["- （無）"]),
     "",
     "### 已通過的探針",
     "",
-    ...passing.map((probe) => `- \`${probe.id}\`：${probe.displayName} / \`${probe.normalizedName}\` → \`${probe.profileId ?? "—"}\`。${probe.note}`),
+    ...passing.map(
+      (probe) =>
+        `- \`${probe.id}\`：${probe.displayName} / \`${probe.normalizedName}\` → \`${probe.profileId ?? "—"}\`。${probe.note}`
+    ),
     "",
     ...formatPilotSections(report),
     "## 重現",
@@ -785,15 +892,18 @@ function formatPilotSections(report: NutritionCoverageReport): string[] {
     "",
     "| 家族 | 基準菜數 | 納入基準 | 需要追問 | R>3 未完成 | 選擇原因 |",
     "|---|---:|---:|---:|---:|---|",
-    ...pilot.families.map((family) =>
-      `| ${family.title}（\`${family.id}\`） | ${family.benchmarkDishes} | ${family.completeBenchmarkDishes} | ${family.followUpDishes} | ${family.blockedDishes} | ${family.selectionReason} |`,
+    ...pilot.families.map(
+      (family) =>
+        `| ${family.title}（\`${family.id}\`） | ${family.benchmarkDishes} | ${family.completeBenchmarkDishes} | ${family.followUpDishes} | ${family.blockedDishes} | ${family.selectionReason} |`
     ),
     "",
     "全部基準菜的家族菜數：",
     "",
     "| 家族 | 基準菜數 |",
     "|---|---:|",
-    ...pilot.familyBenchmarkCounts.map((family) => `| \`${family.familyId}\` | ${family.benchmarkDishes} |`),
+    ...pilot.familyBenchmarkCounts.map(
+      (family) => `| \`${family.familyId}\` | ${family.benchmarkDishes} |`
+    ),
     "",
     "## 與 N1 對照",
     "",
@@ -826,8 +936,9 @@ function formatPilotSections(report: NutritionCoverageReport): string[] {
     "",
     "| 菜 | 家族 | 基準 | 每 100 g kcal | 一份 kcal | 可行總重 g | R | 追問 | 完成 |",
     "|---|---|---|---:|---:|---:|---:|---|---|",
-    ...pilot.dishes.map((dish) =>
-      `| ${dish.displayName} | ${dish.familyTitle} | ${dish.inBenchmark ? "是" : "否"} | ${dish.caloriesPer100g.min}–${dish.caloriesPer100g.max} | ${dish.servingCalories.min}–${dish.servingCalories.max} | ${dish.feasibleGrams.min}–${dish.feasibleGrams.max} | ${dish.rangeRatio.toFixed(2)} | ${dish.needsFollowUp ? "是" : "否"} | ${dish.complete ? "是" : "否"} |`,
+    ...pilot.dishes.map(
+      (dish) =>
+        `| ${dish.displayName} | ${dish.familyTitle} | ${dish.inBenchmark ? "是" : "否"} | ${dish.caloriesPer100g.min}–${dish.caloriesPer100g.max} | ${dish.servingCalories.min}–${dish.servingCalories.max} | ${dish.feasibleGrams.min}–${dish.feasibleGrams.max} | ${dish.rangeRatio.toFixed(2)} | ${dish.needsFollowUp ? "是" : "否"} | ${dish.complete ? "是" : "否"} |`
     ),
     "",
     "每項原料的克數和 FDC id 在 [nutrition-coverage-baseline.json](nutrition-coverage-baseline.json) 的 `pilot.dishes[].components`。",
@@ -838,8 +949,9 @@ function formatPilotSections(report: NutritionCoverageReport): string[] {
     "",
     "| 菜 | 模板每 100 g | 對照 | 對照 kcal | 落在範圍內 | 說明 |",
     "|---|---:|---|---:|---|---|",
-    ...pilot.dishes.map((dish) =>
-      `| ${dish.displayName} | ${dish.caloriesPer100g.min}–${dish.caloriesPer100g.max} | ${dish.sanity.sourceName}（\`${dish.sanity.sourceId}\`） | ${dish.sanity.kcalPer100g} | ${dish.sanity.insideRange ? "是" : "否"} | ${dish.sanity.note} |`,
+    ...pilot.dishes.map(
+      (dish) =>
+        `| ${dish.displayName} | ${dish.caloriesPer100g.min}–${dish.caloriesPer100g.max} | ${dish.sanity.sourceName}（\`${dish.sanity.sourceId}\`） | ${dish.sanity.kcalPer100g} | ${dish.sanity.insideRange ? "是" : "否"} | ${dish.sanity.note} |`
     ),
     "",
     "## 沒有改動的既有總數",
@@ -848,8 +960,9 @@ function formatPilotSections(report: NutritionCoverageReport): string[] {
     "",
     "| profile | 每 100 g kcal |",
     "|---|---:|",
-    ...pilot.preservedProfiles.map((profile) =>
-      `| \`${profile.id}\` | ${profile.caloriesPer100g.min}–${profile.caloriesPer100g.max} |`,
+    ...pilot.preservedProfiles.map(
+      (profile) =>
+        `| \`${profile.id}\` | ${profile.caloriesPer100g.min}–${profile.caloriesPer100g.max} |`
     ),
     "",
     "行為變化：試點家族裡 R ≤ 3 的菜，由 `DISH_KNOWN_NO_PROFILE` 改為計入 `template:<dishId>`，而且 `composite: true`。叉燒碟頭飯會計入，但不是 `siu-mei-rice`。陽春麵會計入，但不是 `noodle-soup`。其餘家族維持不計算。組合菜不會拆成單一食材。",

@@ -25,9 +25,10 @@ export function ConfirmDialog({
 
   useEffect(() => {
     if (!request) return;
-    const previousFocus = document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null;
+    const previousFocus =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     cancelRef.current?.focus();
@@ -53,7 +54,11 @@ export function ConfirmDialog({
     };
     const onFocusIn = (event: FocusEvent) => {
       const target = event.target;
-      if (target instanceof Node && dialogRef.current && !dialogRef.current.contains(target)) {
+      if (
+        target instanceof Node &&
+        dialogRef.current &&
+        !dialogRef.current.contains(target)
+      ) {
         cancelRef.current?.focus();
       }
     };
@@ -102,7 +107,11 @@ export function ConfirmDialog({
           <button
             ref={confirmRef}
             type="button"
-            className={request.destructive ? "button button-primary" : "button button-secondary"}
+            className={
+              request.destructive
+                ? "button button-primary"
+                : "button button-secondary"
+            }
             onClick={() => onResolve(true)}
           >
             {request.confirmLabel}

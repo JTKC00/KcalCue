@@ -10,7 +10,11 @@ import {
   portionRangeToGrams,
   roundRange,
 } from "./calculation";
-import { canonicalizeFood, contradictoryDairyMilkLabel, normalizeFoodName } from "./canonical";
+import {
+  canonicalizeFood,
+  contradictoryDairyMilkLabel,
+  normalizeFoodName,
+} from "./canonical";
 import { CREAM_MACARONI_UNCALCULATED_REASON } from "./negative-rules";
 import { LocalNutritionProvider } from "./local-provider";
 import { resolveNutritionMatch } from "./resolver";
@@ -86,12 +90,9 @@ describe("portion unit conversion", () => {
     "converts %s portions into grams",
     (unit, portionMin, portionMax, expected) => {
       expect(
-        portionRangeToGrams(
-          makeFood({ unit, portionMin, portionMax }),
-          profile,
-        ),
+        portionRangeToGrams(makeFood({ unit, portionMin, portionMax }), profile)
       ).toEqual(expected);
-    },
+    }
   );
 
   it("returns null when the reference profile cannot convert the unit", () => {
@@ -105,7 +106,7 @@ describe("calorie and macronutrient ranges", () => {
       calculateNutritionRanges(profile.nutrientsPer100g, {
         min: 100,
         max: 150,
-      }),
+      })
     ).toEqual({
       calories: { min: 200, max: 300 },
       protein: { min: 20, max: 30 },
@@ -123,8 +124,8 @@ describe("calorie and macronutrient ranges", () => {
           carbs: { min: 0, max: 1 },
           fat: { min: 3, max: 10 },
         },
-        { min: 120, max: 160 },
-      ),
+        { min: 120, max: 160 }
+      )
     ).toEqual({
       calories: { min: 216, max: 368 },
       protein: { min: 33.6, max: 51.2 },
@@ -143,7 +144,10 @@ describe("calorie and macronutrient ranges", () => {
 
 describe("partial nutrition", () => {
   it("keeps known food totals and marks 1/2 coverage as insufficient", () => {
-    const calculated = calculateFoodNutrition(makeFood(), includedMatch(profile));
+    const calculated = calculateFoodNutrition(
+      makeFood(),
+      includedMatch(profile)
+    );
     const missing = calculateFoodNutrition(
       makeFood({ displayName: "未知食物", normalizedName: "unknown food" }),
       {
@@ -158,7 +162,7 @@ describe("partial nutrition", () => {
           qualifiers: [],
         },
         includedInTotal: false,
-      },
+      }
     );
     const meal = calculateMealNutrition([calculated, missing]);
 
@@ -204,7 +208,7 @@ describe("partial nutrition", () => {
   it("distinguishes a missing unit conversion from a missing profile", () => {
     const result = calculateFoodNutrition(
       makeFood({ unit: "bowl" }),
-      includedMatch(profile),
+      includedMatch(profile)
     );
 
     expect(result.ranges).toBeNull();
@@ -214,41 +218,102 @@ describe("partial nutrition", () => {
 
 describe("canonicalization", () => {
   it("maps Chinese and English wording to the same identities", () => {
-    expect(canonicalizeFood(makeFood({ displayName: "香煎雞胸肉", normalizedName: "pan-seared chicken breast" }))).toMatchObject({
+    expect(
+      canonicalizeFood(
+        makeFood({
+          displayName: "香煎雞胸肉",
+          normalizedName: "pan-seared chicken breast",
+        })
+      )
+    ).toMatchObject({
       canonicalName: "chicken-breast",
       category: "poultry",
       preparation: "pan_fried",
     });
-    expect(canonicalizeFood(makeFood({ displayName: "煎雞胸", normalizedName: "chicken breast" }))).toMatchObject({
+    expect(
+      canonicalizeFood(
+        makeFood({ displayName: "煎雞胸", normalizedName: "chicken breast" })
+      )
+    ).toMatchObject({
       canonicalName: "chicken-breast",
     });
-    expect(canonicalizeFood(makeFood({ displayName: "香草雞胸扒", normalizedName: "herb chicken breast" }))).toMatchObject({
+    expect(
+      canonicalizeFood(
+        makeFood({
+          displayName: "香草雞胸扒",
+          normalizedName: "herb chicken breast",
+        })
+      )
+    ).toMatchObject({
       canonicalName: "chicken-breast",
     });
-    expect(canonicalizeFood(makeFood({ displayName: "grilled chicken breast", normalizedName: "grilled chicken breast" }))).toMatchObject({
+    expect(
+      canonicalizeFood(
+        makeFood({
+          displayName: "grilled chicken breast",
+          normalizedName: "grilled chicken breast",
+        })
+      )
+    ).toMatchObject({
       canonicalName: "chicken-breast",
       preparation: "grilled",
     });
-    expect(canonicalizeFood(makeFood({ displayName: "紅米白飯", normalizedName: "red and white rice" }))).toMatchObject({
+    expect(
+      canonicalizeFood(
+        makeFood({
+          displayName: "紅米白飯",
+          normalizedName: "red and white rice",
+        })
+      )
+    ).toMatchObject({
       canonicalName: "rice",
       category: "rice",
     });
-    expect(canonicalizeFood(makeFood({ displayName: "紅米白飯", normalizedName: "red and white rice" })).qualifiers).toContain("wholegrain");
-    expect(canonicalizeFood(makeFood({ displayName: "炒什錦蔬菜", normalizedName: "stir-fried mixed vegetables" }))).toMatchObject({
+    expect(
+      canonicalizeFood(
+        makeFood({
+          displayName: "紅米白飯",
+          normalizedName: "red and white rice",
+        })
+      ).qualifiers
+    ).toContain("wholegrain");
+    expect(
+      canonicalizeFood(
+        makeFood({
+          displayName: "炒什錦蔬菜",
+          normalizedName: "stir-fried mixed vegetables",
+        })
+      )
+    ).toMatchObject({
       canonicalName: "mixed-vegetables",
       preparation: "stir_fried",
     });
-    expect(canonicalizeFood(makeFood({ displayName: "番茄風味醬汁", normalizedName: "tomato flavored sauce" }))).toMatchObject({
+    expect(
+      canonicalizeFood(
+        makeFood({
+          displayName: "番茄風味醬汁",
+          normalizedName: "tomato flavored sauce",
+        })
+      )
+    ).toMatchObject({
       canonicalName: "tomato-sauce",
       category: "sauce",
     });
-    expect(canonicalizeFood(makeFood({ displayName: "炒麵", normalizedName: "fried noodles" }))).toMatchObject({
+    expect(
+      canonicalizeFood(
+        makeFood({ displayName: "炒麵", normalizedName: "fried noodles" })
+      )
+    ).toMatchObject({
       canonicalName: "fried-noodles",
       category: "mixed",
       preparation: "stir_fried",
       qualifiers: ["composite"],
     });
-    expect(canonicalizeFood(makeFood({ displayName: "混合菜式", normalizedName: "mixed dish" }))).toMatchObject({
+    expect(
+      canonicalizeFood(
+        makeFood({ displayName: "混合菜式", normalizedName: "mixed dish" })
+      )
+    ).toMatchObject({
       canonicalName: "unknown",
       category: "unknown",
     });
@@ -258,32 +323,38 @@ describe("canonicalization", () => {
     ["橙汁", "orange juice", true, "fruit-juice"],
     ["果汁", "fruit juice", true, "fruit-juice"],
     ["椰汁", "coconut juice", false, undefined],
-  ] as const)("does not classify %s as savory sauce", (displayName, normalizedName, expectedIncluded, expectedProfileId) => {
-    const food = makeFood({ displayName, normalizedName });
-    const identity = canonicalizeFood(food);
-    const match = resolveNutritionMatch(food, localNutritionProfiles);
+  ] as const)(
+    "does not classify %s as savory sauce",
+    (displayName, normalizedName, expectedIncluded, expectedProfileId) => {
+      const food = makeFood({ displayName, normalizedName });
+      const identity = canonicalizeFood(food);
+      const match = resolveNutritionMatch(food, localNutritionProfiles);
 
-    expect(identity.canonicalName).not.toBe("sauce");
-    expect(identity.canonicalName).not.toBe("tomato-sauce");
-    expect(match.profile?.id).not.toBe("savory-sauce");
-    expect(match.includedInTotal).toBe(expectedIncluded);
-    expect(match.profile?.id).toBe(expectedProfileId);
-  });
+      expect(identity.canonicalName).not.toBe("sauce");
+      expect(identity.canonicalName).not.toBe("tomato-sauce");
+      expect(match.profile?.id).not.toBe("savory-sauce");
+      expect(match.includedInTotal).toBe(expectedIncluded);
+      expect(match.profile?.id).toBe(expectedProfileId);
+    }
+  );
 
   it.each([
     ["茄汁", "tomato sauce", "tomato-sauce"],
     ["醬汁", "savory sauce", "savory-sauce"],
     ["豉油汁", "soy sauce", "savory-sauce"],
     ["汁", "juice", "savory-sauce"],
-  ] as const)("keeps %s as a sauce identity", (displayName, normalizedName, profileId) => {
-    const food = makeFood({ displayName, normalizedName });
-    const identity = canonicalizeFood(food);
-    const match = resolveNutritionMatch(food, localNutritionProfiles);
+  ] as const)(
+    "keeps %s as a sauce identity",
+    (displayName, normalizedName, profileId) => {
+      const food = makeFood({ displayName, normalizedName });
+      const identity = canonicalizeFood(food);
+      const match = resolveNutritionMatch(food, localNutritionProfiles);
 
-    expect(identity.category).toBe("sauce");
-    expect(match.profile?.id).toBe(profileId);
-    expect(match.includedInTotal).toBe(true);
-  });
+      expect(identity.category).toBe("sauce");
+      expect(match.profile?.id).toBe(profileId);
+      expect(match.includedInTotal).toBe(true);
+    }
+  );
 
   it("normalizes punctuation and whitespace", () => {
     expect(normalizeFoodName("  ＷＨＩＴＥ   ＲＩＣＥ  ")).toBe("white rice");
@@ -296,9 +367,13 @@ describe("nutrition matching", () => {
 
   it("still supports exact local names for Demo foods", () => {
     expect(provider.findByName("  ＷＨＩＴＥ   ＲＩＣＥ  ")?.id).toBe(
-      "white-rice-cooked",
+      "white-rice-cooked"
     );
-    expect(provider.resolve(makeFood({ displayName: "白飯", normalizedName: "cooked white rice" }))).toMatchObject({
+    expect(
+      provider.resolve(
+        makeFood({ displayName: "白飯", normalizedName: "cooked white rice" })
+      )
+    ).toMatchObject({
       matchType: "exact_canonical",
       includedInTotal: true,
       profile: { id: "white-rice-cooked" },
@@ -307,7 +382,7 @@ describe("nutrition matching", () => {
 
   it("matches synonyms without requiring the exact provider output string", () => {
     const breast = provider.resolve(
-      makeFood({ displayName: "煎雞胸", normalizedName: "chicken breast" }),
+      makeFood({ displayName: "煎雞胸", normalizedName: "chicken breast" })
     );
     expect(breast.profile?.canonicalName).toBe("chicken-breast");
     expect(breast.includedInTotal).toBe(true);
@@ -316,7 +391,7 @@ describe("nutrition matching", () => {
 
   it("keeps banana as a high-confidence exact identity", () => {
     const match = provider.resolve(
-      makeFood({ displayName: "香蕉", normalizedName: "banana" }),
+      makeFood({ displayName: "香蕉", normalizedName: "banana" })
     );
     expect(match).toMatchObject({
       profile: { id: "banana" },
@@ -326,9 +401,13 @@ describe("nutrition matching", () => {
   });
 
   it("does not mark an exact local food as included when its unit has no gram factor", () => {
-    const match = provider.resolve(makeFood({
-      displayName: "香蕉", normalizedName: "banana", unit: "ml",
-    }));
+    const match = provider.resolve(
+      makeFood({
+        displayName: "香蕉",
+        normalizedName: "banana",
+        unit: "ml",
+      })
+    );
     expect(match).toMatchObject({
       profile: null,
       matchType: "unresolved",
@@ -342,7 +421,7 @@ describe("nutrition matching", () => {
       makeFood({
         displayName: "港式咖喱牛腩",
         normalizedName: "hong kong beef curry",
-      }),
+      })
     );
     expect(match.includedInTotal).toBe(false);
     expect(match.matchType).toBe("unresolved");
@@ -351,15 +430,18 @@ describe("nutrition matching", () => {
   it("returns unresolved when nothing in the catalog is close", () => {
     expect(
       provider.resolve(
-        makeFood({ displayName: "太空食品", normalizedName: "space food brick" }),
-      ).matchType,
+        makeFood({
+          displayName: "太空食品",
+          normalizedName: "space food brick",
+        })
+      ).matchType
     ).toBe("unresolved");
   });
 
   it("does not use a low-confidence generic match in the meal total", () => {
     const match = resolveNutritionMatch(
       makeFood({ displayName: "某種青菜", normalizedName: "some greens" }),
-      localNutritionProfiles,
+      localNutritionProfiles
     );
     if (match.matchType === "approximate_generic") {
       expect(match.includedInTotal).toBe(false);
@@ -418,13 +500,15 @@ describe("recognised protein vegetable salad estimation", () => {
     const match = provider.resolve(food);
     const meal = service.calculateMeal([food]);
 
-    expect(canonicalizeFood(food).canonicalName).toBe("protein-vegetable-salad");
+    expect(canonicalizeFood(food).canonicalName).toBe(
+      "protein-vegetable-salad"
+    );
     expect(match.includedInTotal).toBe(true);
     expect(match.profile?.id).toBe("protein-vegetable-salad");
     expect(match.profile?.id).not.toBe("chicken-breast-cooked");
     expect(match.profile?.id).not.toBe("mixed-vegetables-stir-fried");
     expect(match.profile?.nutrientsPer100g.calories.min).toBeLessThan(
-      match.profile?.nutrientsPer100g.calories.max ?? 0,
+      match.profile?.nutrientsPer100g.calories.max ?? 0
     );
     expect(meal.coverage).toBe("complete");
     expect(mealShowsTotal(meal.coverage)).toBe(true);
@@ -455,15 +539,18 @@ describe("recognised protein vegetable salad estimation", () => {
     ["水果沙律", "fruit salad", "dish", "mixed-dish"],
     ["香蕉沙律", "banana salad", "dish", "mixed-dish"],
     ["薯仔沙律", "potato salad", "dish", "mixed-dish"],
-  ] as const)("keeps %s unresolved", (displayName, normalizedName, identityLevel, canonicalName) => {
-    const food = makeFood({ displayName, normalizedName, identityLevel });
-    const meal = service.calculateMeal([food]);
+  ] as const)(
+    "keeps %s unresolved",
+    (displayName, normalizedName, identityLevel, canonicalName) => {
+      const food = makeFood({ displayName, normalizedName, identityLevel });
+      const meal = service.calculateMeal([food]);
 
-    expect(canonicalizeFood(food).canonicalName).toBe(canonicalName);
-    expect(meal.coverage).toBe("none");
-    expect(meal.totals.calories).toEqual({ min: 0, max: 0 });
-    expect(meal.foods[0]?.profile?.id).not.toBe("protein-vegetable-salad");
-  });
+      expect(canonicalizeFood(food).canonicalName).toBe(canonicalName);
+      expect(meal.coverage).toBe("none");
+      expect(meal.totals.calories).toEqual({ min: 0, max: 0 });
+      expect(meal.foods[0]?.profile?.id).not.toBe("protein-vegetable-salad");
+    }
+  );
 
   it("does not invent a total when the salad portion is unknown", () => {
     const food: ObservedFood = {
@@ -477,7 +564,10 @@ describe("recognised protein vegetable salad estimation", () => {
     };
     const meal = service.calculateMeal([food]);
 
-    expect(provider.resolve({ ...food, portionMin: 450, portionMax: 700 }).includedInTotal).toBe(true);
+    expect(
+      provider.resolve({ ...food, portionMin: 450, portionMax: 700 })
+        .includedInTotal
+    ).toBe(true);
     expect(meal.coverage).toBe("none");
     expect(meal.foods[0]?.ranges).toBeNull();
     expect(meal.foods[0]?.unavailableReason).toContain("個人食用份量未知");
@@ -485,8 +575,11 @@ describe("recognised protein vegetable salad estimation", () => {
 
   it("counts an unconfirmed duplicate in meal coverage but never counts its calories", () => {
     const confirmed = makeFood({
-      displayName: "全脂牛奶", normalizedName: "whole milk",
-      portionMin: 250, portionMax: 250, unit: "ml",
+      displayName: "全脂牛奶",
+      normalizedName: "whole milk",
+      portionMin: 250,
+      portionMax: 250,
+      unit: "ml",
     });
     const suspect = { ...confirmed, suspectedDuplicateMilk: true as const };
     const matched = service.calculateMeal([confirmed]);
@@ -503,12 +596,22 @@ describe("recognised protein vegetable salad estimation", () => {
     const confirmedSecond = service.calculateMeal([confirmed, confirmed]);
     expect(confirmedSecond.coverage).toBe("complete");
     expect(confirmedSecond.includedCount).toBe(2);
-    expect(confirmedSecond.totals.calories.min).toBe(matched.totals.calories.min * 2);
+    expect(confirmedSecond.totals.calories.min).toBe(
+      matched.totals.calories.min * 2
+    );
   });
 
   it("does not hide a pending duplicate from coverage when its personal portion is unknown", () => {
-    const confirmed = makeFood({ displayName: "全脂牛奶", normalizedName: "whole milk" });
-    const pending = { ...confirmed, portionMin: null, portionMax: null, suspectedDuplicateMilk: true as const };
+    const confirmed = makeFood({
+      displayName: "全脂牛奶",
+      normalizedName: "whole milk",
+    });
+    const pending = {
+      ...confirmed,
+      portionMin: null,
+      portionMax: null,
+      suspectedDuplicateMilk: true as const,
+    };
     const result = service.calculateMeal([confirmed, pending]);
     expect(result.coverage).toBe("partial");
     expect(result.totalCount).toBe(2);
@@ -527,14 +630,24 @@ describe("recognised protein vegetable salad estimation", () => {
     ["雞胸沙拉", "chicken breast salad"],
     ["雜菜沙律", "mixed vegetable salad"],
     ["chicken salad no dressing", "chicken salad no dressing"],
-  ])("keeps lean salad %s on the 60–160 profile", (displayName, normalizedName) => {
-    const food = makeFood({ displayName, normalizedName, identityLevel: "dish" });
-    const match = provider.resolve(food);
+  ])(
+    "keeps lean salad %s on the 60–160 profile",
+    (displayName, normalizedName) => {
+      const food = makeFood({
+        displayName,
+        normalizedName,
+        identityLevel: "dish",
+      });
+      const match = provider.resolve(food);
 
-    expect(match.includedInTotal).toBe(true);
-    expect(match.profile?.id).toBe("protein-vegetable-salad");
-    expect(match.profile?.nutrientsPer100g.calories).toEqual({ min: 60, max: 160 });
-  });
+      expect(match.includedInTotal).toBe(true);
+      expect(match.profile?.id).toBe("protein-vegetable-salad");
+      expect(match.profile?.nutrientsPer100g.calories).toEqual({
+        min: 60,
+        max: 160,
+      });
+    }
+  );
 
   it.each([
     ["沙律碗", "salad bowl"],
@@ -542,7 +655,11 @@ describe("recognised protein vegetable salad estimation", () => {
     ["意粉沙律", "pasta salad"],
     ["雞肉沙律伴醬", "chicken salad with dressing"],
   ])("does not estimate %s", (displayName, normalizedName) => {
-    const food = makeFood({ displayName, normalizedName, identityLevel: "dish" });
+    const food = makeFood({
+      displayName,
+      normalizedName,
+      identityLevel: "dish",
+    });
     const meal = service.calculateMeal([food]);
 
     expect(meal.coverage).toBe("none");
@@ -601,11 +718,13 @@ describe("high-fat salad profile", () => {
   });
 
   it("brackets the cited FDC points without treating the dish as pure mayonnaise", () => {
-    const profile = provider.resolve(makeFood({
-      displayName: "凱撒雞沙律",
-      normalizedName: "chicken caesar salad",
-      identityLevel: "dish",
-    })).profile;
+    const profile = provider.resolve(
+      makeFood({
+        displayName: "凱撒雞沙律",
+        normalizedName: "chicken caesar salad",
+        identityLevel: "dish",
+      })
+    ).profile;
     expect(profile?.source.sourceId).toContain("2708947");
     expect(profile?.source.retrievedAt).toBe("2026-10-08");
     expect(profile?.source.attribution).toContain("FoodData Central");
@@ -638,7 +757,9 @@ describe("high-fat salad profile", () => {
     const calculated = service.calculateMeal([food]).foods[0];
     expect(calculated?.profile?.nutrientsPer100g.calories.min).toBe(63);
     expect(calculated?.ranges?.calories).toEqual({ min: 63, max: 257 });
-    expect(roundRange(calculated?.ranges?.calories ?? { min: 0, max: 0 }, 5)).toEqual({
+    expect(
+      roundRange(calculated?.ranges?.calories ?? { min: 0, max: 0 }, 5)
+    ).toEqual({
       min: 60,
       max: 260,
     });
@@ -649,7 +770,7 @@ describe("high-fat salad profile", () => {
         carbs: { min: 0, max: 0 },
         fat: { min: 0, max: 0 },
       },
-      { min: 98, max: 98 },
+      { min: 98, max: 98 }
     );
     expect(slightlyUnder.calories.min).toBeCloseTo(61.74, 2);
     expect(Math.round(slightlyUnder.calories.min)).toBe(62);
@@ -692,14 +813,18 @@ describe("high-fat salad profile", () => {
       });
       const match = provider.resolve(food);
       const meal = service.calculateMeal([food]);
-      expect(canonicalizeFood(food).canonicalName, displayName).toBe("cream-macaroni");
+      expect(canonicalizeFood(food).canonicalName, displayName).toBe(
+        "cream-macaroni"
+      );
       expect(match.identity.dishId, displayName).toBe("cream-macaroni");
       expect(match.identity.hasNutritionProfile, displayName).toBe(false);
       expect(match.profile, displayName).toBeNull();
       expect(match.includedInTotal, displayName).toBe(false);
       expect(match.matchType, displayName).toBe("unresolved");
       expect(match.coverageReason, displayName).toBe("DISH_KNOWN_NO_PROFILE");
-      expect(match.reasons[0], displayName).toBe(CREAM_MACARONI_UNCALCULATED_REASON);
+      expect(match.reasons[0], displayName).toBe(
+        CREAM_MACARONI_UNCALCULATED_REASON
+      );
       expect(meal.coverage, displayName).toBe("none");
       expect(meal.totals.calories).toEqual({ min: 0, max: 0 });
     }
@@ -770,7 +895,14 @@ describe("high-fat salad profile", () => {
       portionMin: 100,
       portionMax: 100,
     });
-    for (const food of [noted, prepared, calorieNote, creamCalorieNote, cornAlone, cornCjkAlone]) {
+    for (const food of [
+      noted,
+      prepared,
+      calorieNote,
+      creamCalorieNote,
+      cornAlone,
+      cornCjkAlone,
+    ]) {
       const label = `${food.displayName} / ${food.notes ?? food.preparationMethod ?? ""}`;
       const match = provider.resolve(food);
       expect(canonicalizeFood(food).canonicalName, label).toBe("creamy-salad");
@@ -780,26 +912,42 @@ describe("high-fat salad profile", () => {
     }
     for (const food of [hotNote, hotEnglishNote]) {
       const hot = provider.resolve(food);
-      expect(canonicalizeFood(food).canonicalName, food.notes).toBe("cream-macaroni");
+      expect(canonicalizeFood(food).canonicalName, food.notes).toBe(
+        "cream-macaroni"
+      );
       expect(hot.includedInTotal, food.notes).toBe(false);
       expect(hot.coverageReason, food.notes).toBe("DISH_KNOWN_NO_PROFILE");
     }
   });
 
   it("does not treat soy milk as whole milk", () => {
-    const soy = provider.resolve(makeFood({ displayName: "豆漿", normalizedName: "soy milk" }));
-    const milk = provider.resolve(makeFood({ displayName: "牛奶", normalizedName: "whole milk" }));
-    const tea = provider.resolve(makeFood({
-      displayName: "港式奶茶",
-      normalizedName: "hong kong milk tea",
-      identityLevel: "dish",
-    }));
+    const soy = provider.resolve(
+      makeFood({ displayName: "豆漿", normalizedName: "soy milk" })
+    );
+    const milk = provider.resolve(
+      makeFood({ displayName: "牛奶", normalizedName: "whole milk" })
+    );
+    const tea = provider.resolve(
+      makeFood({
+        displayName: "港式奶茶",
+        normalizedName: "hong kong milk tea",
+        identityLevel: "dish",
+      })
+    );
 
     expect(soy.includedInTotal).toBe(false);
     expect(soy.profile?.id).not.toBe("whole-milk");
-    expect(canonicalizeFood(makeFood({ displayName: "豆漿", normalizedName: "soy milk" })).canonicalName).not.toBe("milk");
+    expect(
+      canonicalizeFood(
+        makeFood({ displayName: "豆漿", normalizedName: "soy milk" })
+      ).canonicalName
+    ).not.toBe("milk");
     expect(milk.profile?.id).toBe("whole-milk");
-    expect(provider.resolve(makeFood({ displayName: "牛奶", normalizedName: "milk" })).profile?.id).toBe("whole-milk");
+    expect(
+      provider.resolve(
+        makeFood({ displayName: "牛奶", normalizedName: "milk" })
+      ).profile?.id
+    ).toBe("whole-milk");
     expect(tea.profile?.id).toBe("milk-tea");
     for (const [displayName, normalizedName] of [
       ["燕麥奶", "oat milk"],
@@ -825,11 +973,16 @@ describe("high-fat salad profile", () => {
         identityLevel,
         portionMin: 100,
         portionMax: 100,
-        visibleIngredients: displayName.includes("麥片") ? ["麥片", "牛奶"] : ["燕麥", "牛奶"],
+        visibleIngredients: displayName.includes("麥片")
+          ? ["麥片", "牛奶"]
+          : ["燕麥", "牛奶"],
       });
       const match = provider.resolve(item);
       expect(contradictoryDairyMilkLabel(item), displayName).toBe(false);
-      expect(canonicalizeFood(item).canonicalName, `${displayName} ${identityLevel}`).toBe("milk");
+      expect(
+        canonicalizeFood(item).canonicalName,
+        `${displayName} ${identityLevel}`
+      ).toBe("milk");
       expect(match.profile?.id, displayName).toBe("whole-milk");
       expect(match.includedInTotal, displayName).toBe(true);
     }
@@ -841,11 +994,28 @@ describe("high-fat salad profile", () => {
       notes: "杏仁奶",
     });
     expect(contradictoryDairyMilkLabel(porridgeWithAlmond)).toBe(true);
-    expect(provider.resolve(porridgeWithAlmond).profile?.id).not.toBe("whole-milk");
+    expect(provider.resolve(porridgeWithAlmond).profile?.id).not.toBe(
+      "whole-milk"
+    );
 
-    const oats = makeFood({ displayName: "燕麥", normalizedName: "oats", portionMin: 40, portionMax: 40 });
-    const dairy = makeFood({ displayName: "牛奶", normalizedName: "whole milk", portionMin: 100, portionMax: 100 });
-    const cereal = makeFood({ displayName: "麥片", normalizedName: "cereal", portionMin: 40, portionMax: 40 });
+    const oats = makeFood({
+      displayName: "燕麥",
+      normalizedName: "oats",
+      portionMin: 40,
+      portionMax: 40,
+    });
+    const dairy = makeFood({
+      displayName: "牛奶",
+      normalizedName: "whole milk",
+      portionMin: 100,
+      portionMax: 100,
+    });
+    const cereal = makeFood({
+      displayName: "麥片",
+      normalizedName: "cereal",
+      portionMin: 40,
+      portionMax: 40,
+    });
     const separate = service.calculateMeal([oats, dairy, cereal]);
     expect(provider.resolve(oats).profile?.id).not.toBe("whole-milk");
     expect(provider.resolve(cereal).profile?.id).not.toBe("whole-milk");

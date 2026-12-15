@@ -9,7 +9,8 @@ import {
   type FirestoreCatalogShard,
 } from "@/lib/nutrition/catalog-entry";
 
-export const NUTRITION_CATALOG_SHARDS_COLLECTION = "kcalcueNutritionCatalogShards";
+export const NUTRITION_CATALOG_SHARDS_COLLECTION =
+  "kcalcueNutritionCatalogShards";
 export const DEFAULT_CATALOG_CACHE_TTL_MS = 10 * 60 * 1000;
 export const DEFAULT_CATALOG_LOAD_TIMEOUT_MS = 8 * 1000;
 const MAX_SHARD_GUNZIP_BYTES = 4 * 1024 * 1024;
@@ -25,7 +26,10 @@ function decodeRawShardDoc(raw: unknown): unknown {
     }).toString("utf8");
     const entries = JSON.parse(jsonText);
     if (!Array.isArray(entries)) return null;
-    if (typeof record.entryCount === "number" && record.entryCount !== entries.length) {
+    if (
+      typeof record.entryCount === "number" &&
+      record.entryCount !== entries.length
+    ) {
       return null;
     }
     const { entriesGzip: _omitGzip, entryCount: _omitCount, ...rest } = record;
@@ -46,12 +50,14 @@ interface CatalogCacheState {
 
 const cacheByDb = new WeakMap<Firestore, CatalogCacheState>();
 
-function isQueryableFirestore(db: Firestore | null | undefined): db is Firestore {
+function isQueryableFirestore(
+  db: Firestore | null | undefined
+): db is Firestore {
   return Boolean(db && typeof db.collection === "function");
 }
 
 function selectCompleteShardsBySource(
-  validShards: readonly FirestoreCatalogShard[],
+  validShards: readonly FirestoreCatalogShard[]
 ): {
   completeBySource: Map<string, FirestoreCatalogShard[]>;
   incompleteSources: string[];
@@ -75,13 +81,16 @@ function selectCompleteShardsBySource(
   const incompleteNewerVersions: string[] = [];
 
   for (const [sourceKey, byVersion] of grouped) {
-    const versions = [...byVersion.entries()].sort(([a], [b]) => b.localeCompare(a));
+    const versions = [...byVersion.entries()].sort(([a], [b]) =>
+      b.localeCompare(a)
+    );
     let chosen: FirestoreCatalogShard[] | null = null;
     let chosenIndex = -1;
     for (let idx = 0; idx < versions.length; idx++) {
       const [, versionShards] = versions[idx]!;
       const expectedCount = versionShards[0]?.shardCount ?? 0;
-      if (expectedCount <= 0 || versionShards.length !== expectedCount) continue;
+      if (expectedCount <= 0 || versionShards.length !== expectedCount)
+        continue;
       const seenIndexes = new Set<number>();
       let valid = true;
       for (const shard of versionShards) {
@@ -132,7 +141,12 @@ export function clearNutritionCatalogCache(db?: Firestore): void {
 
 export async function loadFirestoreNutritionCatalogIndex(
   db: Firestore | null | undefined,
-  options?: { ttlMs?: number; now?: number; forceRefresh?: boolean; timeoutMs?: number },
+  options?: {
+    ttlMs?: number;
+    now?: number;
+    forceRefresh?: boolean;
+    timeoutMs?: number;
+  }
 ): Promise<CatalogIndex> {
   if (!isQueryableFirestore(db)) return emptyCatalogIndex();
 
@@ -167,17 +181,24 @@ export async function loadFirestoreNutritionCatalogIndex(
         .collection(NUTRITION_CATALOG_SHARDS_COLLECTION)
         .where("active", "==", true)
         .get();
-      const snapshot = timeoutMs > 0
-        ? await Promise.race([
-          queryPromise,
-          new Promise<never>((_, reject) => {
-            timeoutHandle = setTimeout(() => reject(new Error("catalog_load_timeout")), timeoutMs);
-            if (typeof timeoutHandle === "object" && "unref" in timeoutHandle) {
-              timeoutHandle.unref();
-            }
-          }),
-        ])
-        : await queryPromise;
+      const snapshot =
+        timeoutMs > 0
+          ? await Promise.race([
+              queryPromise,
+              new Promise<never>((_, reject) => {
+                timeoutHandle = setTimeout(
+                  () => reject(new Error("catalog_load_timeout")),
+                  timeoutMs
+                );
+                if (
+                  typeof timeoutHandle === "object" &&
+                  "unref" in timeoutHandle
+                ) {
+                  timeoutHandle.unref();
+                }
+              }),
+            ])
+          : await queryPromise;
 
       const validShards: FirestoreCatalogShard[] = [];
       const invalidSources = new Set<string>();
@@ -190,7 +211,11 @@ export async function loadFirestoreNutritionCatalogIndex(
           validShards.push(parsed.data);
         } else {
           skippedShards += 1;
-          if (raw && typeof raw.sourceKey === "string" && raw.sourceKey.trim()) {
+          if (
+            raw &&
+            typeof raw.sourceKey === "string" &&
+            raw.sourceKey.trim()
+          ) {
             invalidSources.add(raw.sourceKey.trim());
           }
         }
@@ -214,14 +239,19 @@ export async function loadFirestoreNutritionCatalogIndex(
         return state.index;
       }
 
-      const mergedBySource = new Map<string, FirestoreCatalogShard[]>(completeBySource);
+      const mergedBySource = new Map<string, FirestoreCatalogShard[]>(
+        completeBySource
+      );
       const missingSources: string[] = [];
       // Retain the last known complete shard set for any previously cached source that is
       // incomplete, invalid, or completely missing from this snapshot, and retry on short cooldown.
       for (const [prevSourceKey, prevShards] of state.shardsBySource) {
         if (!mergedBySource.has(prevSourceKey) && prevShards.length > 0) {
           mergedBySource.set(prevSourceKey, prevShards);
-          if (!incompleteSources.includes(prevSourceKey) && !invalidSources.has(prevSourceKey)) {
+          if (
+            !incompleteSources.includes(prevSourceKey) &&
+            !invalidSources.has(prevSourceKey)
+          ) {
             missingSources.push(prevSourceKey);
           }
         }
@@ -237,7 +267,8 @@ export async function loadFirestoreNutritionCatalogIndex(
       const nextIndex = buildCatalogIndex(activeShards);
       state.shardsBySource = mergedBySource;
       state.index = nextIndex;
-      state.expiresAt = now + (degraded ? Math.min(ttlMs, ERROR_RETRY_COOLDOWN_MS) : ttlMs);
+      state.expiresAt =
+        now + (degraded ? Math.min(ttlMs, ERROR_RETRY_COOLDOWN_MS) : ttlMs);
 
       if (degraded) {
         console.error("[kcalcue:nutrition-catalog]", {
@@ -253,7 +284,8 @@ export async function loadFirestoreNutritionCatalogIndex(
     } catch (error) {
       console.error("[kcalcue:nutrition-catalog]", {
         loadFailed: true,
-        timedOut: error instanceof Error && error.message === "catalog_load_timeout",
+        timedOut:
+          error instanceof Error && error.message === "catalog_load_timeout",
         staleEntries: state.index.entryCount,
       });
       state.expiresAt = now + Math.min(ttlMs, ERROR_RETRY_COOLDOWN_MS);

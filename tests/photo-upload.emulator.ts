@@ -14,11 +14,18 @@ import { uploadPrivateMealPhoto } from "@/lib/firebase/photo-upload";
 import { HttpError } from "@/lib/server/auth";
 import type { StoredPhoto } from "@/lib/server/stored-photo";
 
-if (!process.env.FIRESTORE_EMULATOR_HOST ||
-    !/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST))
-  throw new Error("Requires local Firestore emulator; refuses live project access");
+if (
+  !process.env.FIRESTORE_EMULATOR_HOST ||
+  !/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST)
+)
+  throw new Error(
+    "Requires local Firestore emulator; refuses live project access"
+  );
 
-const app = initializeApp({ projectId: "demo-kcalcue-photo-upload" }, "photo-upload-emulator-test");
+const app = initializeApp(
+  { projectId: "demo-kcalcue-photo-upload" },
+  "photo-upload-emulator-test"
+);
 const db = getFirestore(app);
 const policy = {
   uploadsEnabled: true,
@@ -50,27 +57,29 @@ function request() {
   };
 }
 
-function makeObjects(overrides: {
-  create?: () => Promise<{
-    generation: string;
-    size: number;
-    contentType: "image/jpeg";
-    inputSha256: string;
-    jpegSha256: string;
-    width: number;
-    height: number;
-  }>;
-  metadata?: () => Promise<{
-    generation: string;
-    size: number;
-    contentType: "image/jpeg";
-    inputSha256: string;
-    jpegSha256: string;
-    width: number;
-    height: number;
-  }>;
-  read?: () => Promise<Uint8Array<ArrayBuffer>>;
-} = {}) {
+function makeObjects(
+  overrides: {
+    create?: () => Promise<{
+      generation: string;
+      size: number;
+      contentType: "image/jpeg";
+      inputSha256: string;
+      jpegSha256: string;
+      width: number;
+      height: number;
+    }>;
+    metadata?: () => Promise<{
+      generation: string;
+      size: number;
+      contentType: "image/jpeg";
+      inputSha256: string;
+      jpegSha256: string;
+      width: number;
+      height: number;
+    }>;
+    read?: () => Promise<Uint8Array<ArrayBuffer>>;
+  } = {}
+) {
   const defaultMeta = () => ({
     generation: exactGeneration,
     size: jpeg.byteLength,
@@ -98,17 +107,29 @@ describe("private meal photo upload flow", () => {
     const input = request();
     const objects = makeObjects();
     await expect(
-      uploadPrivateMealPhoto(db, objects, uid, input, stored, { ...policy, uploadsEnabled: false }),
+      uploadPrivateMealPhoto(db, objects, uid, input, stored, {
+        ...policy,
+        uploadsEnabled: false,
+      })
     ).rejects.toMatchObject({ status: 503, code: "photo_uploads_disabled" });
     expect(objects.create).not.toHaveBeenCalled();
-    expect((await photoAssetRef(db, uid, input.uploadId).get()).exists).toBe(false);
+    expect((await photoAssetRef(db, uid, input.uploadId).get()).exists).toBe(
+      false
+    );
   });
 
   it("reserves, writes once, stages exact generation, and stays idempotent on same-ID retry", async () => {
     const uid = `owner-${crypto.randomUUID()}`;
     const input = request();
     const objects = makeObjects();
-    const first = await uploadPrivateMealPhoto(db, objects, uid, input, stored, policy);
+    const first = await uploadPrivateMealPhoto(
+      db,
+      objects,
+      uid,
+      input,
+      stored,
+      policy
+    );
     expect(first.asset.state).toBe("staged");
     expect(first.photoRef).toEqual({
       attachmentId: input.uploadId,
@@ -126,10 +147,17 @@ describe("private meal photo upload flow", () => {
       inputSha256,
       640,
       480,
-      undefined,
+      undefined
     );
 
-    const retry = await uploadPrivateMealPhoto(db, objects, uid, input, stored, policy);
+    const retry = await uploadPrivateMealPhoto(
+      db,
+      objects,
+      uid,
+      input,
+      stored,
+      policy
+    );
     expect(retry.photoRef).toEqual(first.photoRef);
     expect(objects.create).toHaveBeenCalledTimes(1);
   });
@@ -148,8 +176,8 @@ describe("private meal photo upload flow", () => {
         uid,
         { ...input, inputSha256: otherSha },
         { ...stored, inputSha256: otherSha },
-        policy,
-      ),
+        policy
+      )
     ).rejects.toMatchObject({ status: 409, code: "photo_upload_conflict" });
     expect(objects.create).toHaveBeenCalledTimes(1);
   });
@@ -158,9 +186,18 @@ describe("private meal photo upload flow", () => {
     const uid = `owner-${crypto.randomUUID()}`;
     const input = request();
     const objects = makeObjects({
-      create: async () => { throw new HttpError(409, "photo_object_exists"); },
+      create: async () => {
+        throw new HttpError(409, "photo_object_exists");
+      },
     });
-    const recovered = await uploadPrivateMealPhoto(db, objects, uid, input, stored, policy);
+    const recovered = await uploadPrivateMealPhoto(
+      db,
+      objects,
+      uid,
+      input,
+      stored,
+      policy
+    );
     expect(recovered.asset.state).toBe("staged");
     expect(recovered.photoRef.generation).toBe(exactGeneration);
     expect(objects.metadata).toHaveBeenCalledTimes(1);
@@ -171,12 +208,19 @@ describe("private meal photo upload flow", () => {
     const uid = `owner-${crypto.randomUUID()}`;
     const input = request();
     const objects = makeObjects({
-      create: async () => { throw new HttpError(503, "photo_storage_unavailable"); },
+      create: async () => {
+        throw new HttpError(503, "photo_storage_unavailable");
+      },
     });
-    await expect(uploadPrivateMealPhoto(db, objects, uid, input, stored, policy))
-      .rejects.toMatchObject({ status: 503, code: "photo_storage_unavailable" });
-    expect((await photoAssetRef(db, uid, input.uploadId).get()).data()?.state).toBe("uploading");
-    expect((await db.doc(`${accountPath(uid)}/photoQuota/current`).get()).data()).toEqual({
+    await expect(
+      uploadPrivateMealPhoto(db, objects, uid, input, stored, policy)
+    ).rejects.toMatchObject({ status: 503, code: "photo_storage_unavailable" });
+    expect(
+      (await photoAssetRef(db, uid, input.uploadId).get()).data()?.state
+    ).toBe("uploading");
+    expect(
+      (await db.doc(`${accountPath(uid)}/photoQuota/current`).get()).data()
+    ).toEqual({
       pendingCount: 1,
       reservedBytes: MAX_PHOTO_JPEG_BYTES,
     });
@@ -188,7 +232,9 @@ describe("private meal photo upload flow", () => {
     await reservePhotoAsset(db, uid, input, policy);
     const objects = makeObjects({
       create: async () => {
-        await mealCollection(db, uid).doc(input.mealId).set({ deleted: true, version: 1 });
+        await mealCollection(db, uid)
+          .doc(input.mealId)
+          .set({ deleted: true, version: 1 });
         await photoAssetRef(db, uid, input.uploadId).update({
           expiresAt: Timestamp.fromMillis(Date.now() - 1000),
         });
@@ -203,9 +249,12 @@ describe("private meal photo upload flow", () => {
         };
       },
     });
-    await expect(uploadPrivateMealPhoto(db, objects, uid, input, stored, policy))
-      .rejects.toMatchObject({ status: 409, code: "photo_upload_expired" });
-    expect((await photoAssetRef(db, uid, input.uploadId).get()).data()).toMatchObject({
+    await expect(
+      uploadPrivateMealPhoto(db, objects, uid, input, stored, policy)
+    ).rejects.toMatchObject({ status: 409, code: "photo_upload_expired" });
+    expect(
+      (await photoAssetRef(db, uid, input.uploadId).get()).data()
+    ).toMatchObject({
       state: "deleting",
       generation: exactGeneration,
     });

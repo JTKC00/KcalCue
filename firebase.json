@@ -9,7 +9,10 @@
       }
     ],
     "headers": [
-      { "source": "/api/**", "headers": [{ "key": "Cache-Control", "value": "private, no-store" }] }
+      {
+        "source": "/api/**",
+        "headers": [{ "key": "Cache-Control", "value": "private, no-store" }]
+      }
     ]
   },
   "emulators": {

@@ -42,7 +42,9 @@ describe("disabled-by-default private photo upload route", () => {
     delete process.env.KCALCUE_PHOTO_MAX_RESERVED_BYTES_PROJECT;
     fixture.auth.mockReset().mockResolvedValue({
       db: {},
-      storage: { app: { options: { credential: { getAccessToken: vi.fn() } } } },
+      storage: {
+        app: { options: { credential: { getAccessToken: vi.fn() } } },
+      },
       user: { id: crypto.randomUUID() },
     });
     fixture.upload.mockReset();
@@ -55,11 +57,16 @@ describe("disabled-by-default private photo upload route", () => {
   it("fails closed with 503 when disabled by default before parsing any body", async () => {
     const parse = vi.spyOn(Response.prototype, "formData");
     const response = await POST(
-      new Request("http://localhost/api/meals/m/photo-uploads/u", { method: "POST", body: "ignored" }),
-      makeContext(),
+      new Request("http://localhost/api/meals/m/photo-uploads/u", {
+        method: "POST",
+        body: "ignored",
+      }),
+      makeContext()
     );
     expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({ error: { code: "photo_uploads_disabled" } });
+    expect(await response.json()).toEqual({
+      error: { code: "photo_uploads_disabled" },
+    });
     expect(parse).not.toHaveBeenCalled();
     expect(fixture.upload).not.toHaveBeenCalled();
     parse.mockRestore();
@@ -69,25 +76,33 @@ describe("disabled-by-default private photo upload route", () => {
     process.env.KCALCUE_PHOTO_UPLOADS_ENABLED = "true";
     process.env.KCALCUE_MEAL_PHOTO_BUCKET = "private-upload-fixture";
     const response = await POST(
-      new Request("http://localhost/api/meals/m/photo-uploads/u", { method: "POST" }),
-      makeContext(),
+      new Request("http://localhost/api/meals/m/photo-uploads/u", {
+        method: "POST",
+      }),
+      makeContext()
     );
     expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({ error: { code: "photo_quota_not_configured" } });
+    expect(await response.json()).toEqual({
+      error: { code: "photo_quota_not_configured" },
+    });
   });
 
   it("rejects unauthenticated requests and malformed route UUIDs", async () => {
     enableUploadEnv();
     fixture.auth.mockRejectedValueOnce(new HttpError(401, "login_required"));
     const unauth = await POST(
-      new Request("http://localhost/api/meals/m/photo-uploads/u", { method: "POST" }),
-      makeContext(),
+      new Request("http://localhost/api/meals/m/photo-uploads/u", {
+        method: "POST",
+      }),
+      makeContext()
     );
     expect(unauth.status).toBe(401);
 
     const badIds = await POST(
-      new Request("http://localhost/api/meals/m/photo-uploads/u", { method: "POST" }),
-      makeContext("not-a-uuid", "also-bad"),
+      new Request("http://localhost/api/meals/m/photo-uploads/u", {
+        method: "POST",
+      }),
+      makeContext("not-a-uuid", "also-bad")
     );
     expect(badIds.status).toBe(400);
     expect(fixture.upload).not.toHaveBeenCalled();
@@ -98,8 +113,11 @@ describe("disabled-by-default private photo upload route", () => {
     const data = new FormData();
     data.set("image", new Blob(["not an image"], { type: "image/jpeg" }));
     const response = await POST(
-      new Request("http://localhost/api/meals/m/photo-uploads/u", { method: "POST", body: data }),
-      makeContext(),
+      new Request("http://localhost/api/meals/m/photo-uploads/u", {
+        method: "POST",
+        body: data,
+      }),
+      makeContext()
     );
     expect(response.status).toBe(415);
     expect(await response.json()).toEqual({ error: { code: "invalid_file" } });
@@ -111,19 +129,27 @@ describe("disabled-by-default private photo upload route", () => {
     const uid = crypto.randomUUID();
     fixture.auth.mockResolvedValue({
       db: {},
-      storage: { app: { options: { credential: { getAccessToken: vi.fn() } } } },
+      storage: {
+        app: { options: { credential: { getAccessToken: vi.fn() } } },
+      },
       user: { id: uid },
     });
     for (let i = 0; i < PHOTO_UPLOAD_RATE_LIMIT.limit; i++) {
       const response = await POST(
-        new Request("http://localhost/api/meals/m/photo-uploads/u", { method: "POST", body: "invalid" }),
-        makeContext(),
+        new Request("http://localhost/api/meals/m/photo-uploads/u", {
+          method: "POST",
+          body: "invalid",
+        }),
+        makeContext()
       );
       expect(response.status).toBe(400);
     }
     const blocked = await POST(
-      new Request("http://localhost/api/meals/m/photo-uploads/u", { method: "POST", body: "invalid" }),
-      makeContext(),
+      new Request("http://localhost/api/meals/m/photo-uploads/u", {
+        method: "POST",
+        body: "invalid",
+      }),
+      makeContext()
     );
     expect(blocked.status).toBe(429);
     expect(blocked.headers.get("Retry-After")).toBe("10");
@@ -152,16 +178,24 @@ describe("disabled-by-default private photo upload route", () => {
 
     const source = await sharp({
       create: { width: 16, height: 12, channels: 3, background: "green" },
-    }).jpeg().toBuffer();
+    })
+      .jpeg()
+      .toBuffer();
     const data = new FormData();
-    data.set("image", new Blob([new Uint8Array(source)], { type: "image/jpeg" }));
+    data.set(
+      "image",
+      new Blob([new Uint8Array(source)], { type: "image/jpeg" })
+    );
 
     const response = await POST(
-      new Request(`http://localhost/api/meals/${mealId}/photo-uploads/${uploadId}`, {
-        method: "POST",
-        body: data,
-      }),
-      makeContext(mealId, uploadId),
+      new Request(
+        `http://localhost/api/meals/${mealId}/photo-uploads/${uploadId}`,
+        {
+          method: "POST",
+          body: data,
+        }
+      ),
+      makeContext(mealId, uploadId)
     );
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");

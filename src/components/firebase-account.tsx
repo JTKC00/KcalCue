@@ -26,7 +26,10 @@ function completeEmailLinkOnce(email: string) {
   return promise;
 }
 
-export function Account({ onDone, suppressStoredEmail = false }: {
+export function Account({
+  onDone,
+  suppressStoredEmail = false,
+}: {
   onDone: () => void;
   suppressStoredEmail?: boolean;
 }) {
@@ -72,14 +75,14 @@ export function Account({ onDone, suppressStoredEmail = false }: {
         await sendEmailLink(email.trim());
         setRetryAt(Date.now() + 60_000);
         setMessage(
-          "已寄出登入連結，請查看收件箱及垃圾郵件。請在這個裝置開啟連結；跨裝置時需再次輸入 Email。PWA 草稿會保留在原來的瀏覽器／App。",
+          "已寄出登入連結，請查看收件箱及垃圾郵件。請在這個裝置開啟連結；跨裝置時需再次輸入 Email。PWA 草稿會保留在原來的瀏覽器／App。"
         );
       }
     } catch {
       setMessage(
         link
           ? "Email 或登入連結不正確，或連結已過期。可重新寄送。"
-          : "未能寄出登入連結，請檢查 Email、網絡及稍後再試。",
+          : "未能寄出登入連結，請檢查 Email、網絡及稍後再試。"
       );
     } finally {
       setBusy(false);
@@ -145,8 +148,8 @@ export function Account({ onDone, suppressStoredEmail = false }: {
             .then(onDone)
             .catch(() =>
               setMessage(
-                "Google 登入未完成，請允許彈出視窗後重試，或使用 Email 登入連結。",
-              ),
+                "Google 登入未完成，請允許彈出視窗後重試，或使用 Email 登入連結。"
+              )
             )
             .finally(() => setBusy(false));
         }}

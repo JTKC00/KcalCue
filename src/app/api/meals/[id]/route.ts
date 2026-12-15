@@ -3,7 +3,7 @@ import { authenticated, apiError, HttpError } from "@/lib/server/auth";
 import { deleteMeal } from "@/lib/firebase/meals";
 export async function DELETE(
   request: Request,
-  context: { params: Promise<{ id: string }> },
+  context: { params: Promise<{ id: string }> }
 ) {
   try {
     const { db, user } = await authenticated(request);
@@ -22,7 +22,7 @@ export async function DELETE(
     await deleteMeal(db, user.id, id, version, mutationId!);
     return Response.json(
       { ok: true },
-      { headers: { "Cache-Control": "no-store" } },
+      { headers: { "Cache-Control": "no-store" } }
     );
   } catch (error) {
     return apiError(error);

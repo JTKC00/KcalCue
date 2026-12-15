@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createEditableFoodItems } from "@/lib/domain/editable-meal";
@@ -32,7 +39,12 @@ vi.mock("@/lib/firebase/client", () => ({
 }));
 vi.mock("@/lib/meals/repository", () => ({
   RepositoryError: class extends Error {
-    constructor(public code: string, public status: number) { super(code); }
+    constructor(
+      public code: string,
+      public status: number
+    ) {
+      super(code);
+    }
   },
   MealRepository: class {
     list = fixture.list;
@@ -61,9 +73,16 @@ vi.mock("@/lib/meals/photo", async (original) => ({
   preparePhoto: fixture.preparePhoto,
 }));
 vi.mock("./kcalcue-app", () => ({
-  KcalCueApp: ({ onPhotoSelected, onDraftChange }: {
+  KcalCueApp: ({
+    onPhotoSelected,
+    onDraftChange,
+  }: {
     onPhotoSelected: (file: File) => void;
-    onDraftChange: (change: { mode: "live"; analysis: typeof demoFoodAnalysis; items: ReturnType<typeof createEditableFoodItems> }) => void;
+    onDraftChange: (change: {
+      mode: "live";
+      analysis: typeof demoFoodAnalysis;
+      items: ReturnType<typeof createEditableFoodItems>;
+    }) => void;
   }) => (
     <div>
       <button
@@ -74,7 +93,9 @@ vi.mock("./kcalcue-app", () => ({
             analysis: demoFoodAnalysis,
             items: createEditableFoodItems(demoFoodAnalysis.foods),
           });
-          onPhotoSelected(new File(["photo"], "meal.jpg", { type: "image/jpeg" }));
+          onPhotoSelected(
+            new File(["photo"], "meal.jpg", { type: "image/jpeg" })
+          );
         }}
       >
         模擬AI起草並選圖
@@ -89,32 +110,58 @@ import { MealJournal } from "./meal-journal";
 
 beforeEach(() => {
   fixture.list.mockReset().mockResolvedValue([]);
-  fixture.state.mockReset().mockResolvedValue({ remote: [], jobs: [], syncedAt: null });
+  fixture.state
+    .mockReset()
+    .mockResolvedValue({ remote: [], jobs: [], syncedAt: null });
   fixture.save.mockReset().mockImplementation(async (draft, mutationId) => ({
-    ...draft, userId: "a", mutationId, version: draft.version + 1, updatedAt: new Date().toISOString(),
+    ...draft,
+    userId: "a",
+    mutationId,
+    version: draft.version + 1,
+    updatedAt: new Date().toISOString(),
   }));
-  fixture.saveWithPhoto.mockReset().mockImplementation(async (draft, mutationId) => ({
-    ...draft, userId: "a", mutationId, version: draft.version + 1, updatedAt: new Date().toISOString(),
-  }));
-  fixture.saveQueuedWithoutPhoto.mockReset().mockResolvedValue(crypto.randomUUID());
+  fixture.saveWithPhoto
+    .mockReset()
+    .mockImplementation(async (draft, mutationId) => ({
+      ...draft,
+      userId: "a",
+      mutationId,
+      version: draft.version + 1,
+      updatedAt: new Date().toISOString(),
+    }));
+  fixture.saveQueuedWithoutPhoto
+    .mockReset()
+    .mockResolvedValue(crypto.randomUUID());
   fixture.requeueExpiredPhotoUpload.mockReset().mockResolvedValue({
     mutationId: crypto.randomUUID(),
     uploadId: crypto.randomUUID(),
   });
   fixture.sync.mockReset();
   fixture.write.mockReset();
-  fixture.preparePhoto.mockReset().mockResolvedValue(new Blob(["jpeg"], { type: "image/jpeg" }));
+  fixture.preparePhoto
+    .mockReset()
+    .mockResolvedValue(new Blob(["jpeg"], { type: "image/jpeg" }));
   fixture.uid = "a";
   localStorage.clear();
   window.history.replaceState(null, "", "#today");
-  Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+  Object.defineProperty(navigator, "onLine", {
+    configurable: true,
+    value: false,
+  });
 });
 
 afterEach(cleanup);
 
 it("hides photo retention opt-in and preserves non-saving privacy copy when disabled", async () => {
-  render(<MealJournal initialProviderMode="live" initialPhotoUploadsEnabled={false} />);
-  await act(async () => { fixture.callback?.({ uid: "a", email: "a@example.com" }); });
+  render(
+    <MealJournal
+      initialProviderMode="live"
+      initialPhotoUploadsEnabled={false}
+    />
+  );
+  await act(async () => {
+    fixture.callback?.({ uid: "a", email: "a@example.com" });
+  });
 
   fireEvent.click(screen.getByRole("button", { name: "帳戶與安裝" }));
   expect(screen.getByText(/不會存入 Firebase Storage/)).toBeInTheDocument();
@@ -122,7 +169,9 @@ it("hides photo retention opt-in and preserves non-saving privacy copy when disa
   fireEvent.click(screen.getByRole("button", { name: "新增" }));
   fireEvent.click(screen.getByRole("button", { name: "模擬AI起草並選圖" }));
   await waitFor(() => expect(fixture.preparePhoto).toHaveBeenCalled());
-  expect(screen.queryByRole("checkbox", { name: /儲存餐點縮圖供歷史查看/ })).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("checkbox", { name: /儲存餐點縮圖供歷史查看/ })
+  ).not.toBeInTheDocument();
 });
 
 it("defaults opt-in unchecked, queues photo atomically when checked offline, and supports remove + escape hatch", async () => {
@@ -147,54 +196,84 @@ it("defaults opt-in unchecked, queues photo atomically when checked offline, and
       items: createEditableFoodItems(demoFoodAnalysis.foods),
     } satisfies MealRecord,
   };
-  fixture.state.mockResolvedValue({ remote: [], jobs: [blockedJob], syncedAt: null });
+  fixture.state.mockResolvedValue({
+    remote: [],
+    jobs: [blockedJob],
+    syncedAt: null,
+  });
 
-  render(<MealJournal initialProviderMode="live" initialPhotoUploadsEnabled={true} />);
-  await act(async () => { fixture.callback?.({ uid: "a", email: "a@example.com" }); });
+  render(
+    <MealJournal initialProviderMode="live" initialPhotoUploadsEnabled={true} />
+  );
+  await act(async () => {
+    fixture.callback?.({ uid: "a", email: "a@example.com" });
+  });
 
   // Blocked photo upload job offers escape hatch without photo.
-  fireEvent.click(await screen.findByRole("button", { name: "不附圖儲存餐點" }));
-  await waitFor(() => expect(fixture.saveQueuedWithoutPhoto).toHaveBeenCalledWith(blockedJob.record.id, blockedJob.id, "a"));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "不附圖儲存餐點" })
+  );
+  await waitFor(() =>
+    expect(fixture.saveQueuedWithoutPhoto).toHaveBeenCalledWith(
+      blockedJob.record.id,
+      blockedJob.id,
+      "a"
+    )
+  );
 
   // Privacy copy reflects optional thumbnail retention when enabled.
   fireEvent.click(screen.getByRole("button", { name: "帳戶與安裝" }));
-  expect(screen.getByText(/只有在你明確勾選「儲存餐點縮圖供歷史查看」並儲存後/)).toBeInTheDocument();
+  expect(
+    screen.getByText(/只有在你明確勾選「儲存餐點縮圖供歷史查看」並儲存後/)
+  ).toBeInTheDocument();
 
   // Opt-in starts unchecked, and checking it saves via saveWithPhoto + local pending message offline.
   fireEvent.click(screen.getByRole("button", { name: "新增" }));
   fireEvent.click(screen.getByRole("button", { name: "模擬AI起草並選圖" }));
-  const checkbox = await screen.findByRole("checkbox", { name: /儲存餐點縮圖供歷史查看/ });
+  const checkbox = await screen.findByRole("checkbox", {
+    name: /儲存餐點縮圖供歷史查看/,
+  });
   expect(checkbox).not.toBeChecked();
   fireEvent.click(checkbox);
   expect(checkbox).toBeChecked();
 
-  fixture.saveWithPhoto.mockImplementationOnce(async (draft, mutationId, uploadId) => {
-    const record = {
-      ...draft, userId: "a", mutationId, version: draft.version + 1, updatedAt: new Date().toISOString(),
-    };
-    fixture.state.mockResolvedValue({
-      remote: [],
-      jobs: [{
-        id: mutationId,
-        kind: "save",
-        expectedVersion: draft.version,
-        photoUpload: {
-          uploadId,
-          sha256: "a".repeat(64),
-          byteSize: 4,
-          pipelineVersion: 1,
-          status: "pending",
-        },
-        record,
-      }],
-      syncedAt: null,
-    });
-    return record;
-  });
+  fixture.saveWithPhoto.mockImplementationOnce(
+    async (draft, mutationId, uploadId) => {
+      const record = {
+        ...draft,
+        userId: "a",
+        mutationId,
+        version: draft.version + 1,
+        updatedAt: new Date().toISOString(),
+      };
+      fixture.state.mockResolvedValue({
+        remote: [],
+        jobs: [
+          {
+            id: mutationId,
+            kind: "save",
+            expectedVersion: draft.version,
+            photoUpload: {
+              uploadId,
+              sha256: "a".repeat(64),
+              byteSize: 4,
+              pipelineVersion: 1,
+              status: "pending",
+            },
+            record,
+          },
+        ],
+        syncedAt: null,
+      });
+      return record;
+    }
+  );
 
   fireEvent.click(screen.getByRole("button", { name: /離線儲存餐點/ }));
   await waitFor(() => expect(fixture.saveWithPhoto).toHaveBeenCalledTimes(1));
-  expect(await screen.findByText("已保留本機；餐點及附圖待同步。")).toBeInTheDocument();
+  expect(
+    await screen.findByText("已保留本機；餐點及附圖待同步。")
+  ).toBeInTheDocument();
 });
 
 it("offers retry-upload and save-without-photo actions when a staged photo expires (photo_not_staged)", async () => {
@@ -219,17 +298,31 @@ it("offers retry-upload and save-without-photo actions when a staged photo expir
       items: createEditableFoodItems(demoFoodAnalysis.foods),
     } satisfies MealRecord,
   };
-  fixture.state.mockResolvedValue({ remote: [], jobs: [expiredStagedJob], syncedAt: null });
+  fixture.state.mockResolvedValue({
+    remote: [],
+    jobs: [expiredStagedJob],
+    syncedAt: null,
+  });
 
-  render(<MealJournal initialProviderMode="live" initialPhotoUploadsEnabled={true} />);
-  await act(async () => { fixture.callback?.({ uid: "a", email: "a@example.com" }); });
+  render(
+    <MealJournal initialProviderMode="live" initialPhotoUploadsEnabled={true} />
+  );
+  await act(async () => {
+    fixture.callback?.({ uid: "a", email: "a@example.com" });
+  });
 
-  expect(await screen.findByRole("button", { name: "不附圖儲存餐點" })).toBeInTheDocument();
+  expect(
+    await screen.findByRole("button", { name: "不附圖儲存餐點" })
+  ).toBeInTheDocument();
   const retryBtn = screen.getByRole("button", { name: "重新上傳附圖" });
   fireEvent.click(retryBtn);
-  await waitFor(() => expect(fixture.requeueExpiredPhotoUpload).toHaveBeenCalledWith(
-    expiredStagedJob.record.id, expiredStagedJob.id, "a",
-  ));
+  await waitFor(() =>
+    expect(fixture.requeueExpiredPhotoUpload).toHaveBeenCalledWith(
+      expiredStagedJob.record.id,
+      expiredStagedJob.id,
+      "a"
+    )
+  );
 });
 
 it("renders saved meal photo picker as a native button and tracks --save-bar-height when editor is active", async () => {
@@ -241,7 +334,11 @@ it("renders saved meal photo picker as a native button and tracks --save-bar-hei
     updatedAt: new Date().toISOString(),
     items: createEditableFoodItems(demoFoodAnalysis.foods),
   };
-  fixture.state.mockResolvedValue({ remote: [savedRecord], jobs: [], syncedAt: new Date().toISOString() });
+  fixture.state.mockResolvedValue({
+    remote: [savedRecord],
+    jobs: [],
+    syncedAt: new Date().toISOString(),
+  });
 
   const observe = vi.fn();
   const disconnect = vi.fn();
@@ -255,18 +352,29 @@ it("renders saved meal photo picker as a native button and tracks --save-bar-hei
       observe = observe;
       disconnect = disconnect;
       unobserve = vi.fn();
-    },
+    }
   );
 
   try {
-    render(<MealJournal initialProviderMode="live" initialPhotoUploadsEnabled={true} />);
-    await act(async () => { fixture.callback?.({ uid: "a", email: "a@example.com" }); });
+    render(
+      <MealJournal
+        initialProviderMode="live"
+        initialPhotoUploadsEnabled={true}
+      />
+    );
+    await act(async () => {
+      fixture.callback?.({ uid: "a", email: "a@example.com" });
+    });
 
-    expect(document.documentElement.style.getPropertyValue("--save-bar-height")).toBe("0px");
+    expect(
+      document.documentElement.style.getPropertyValue("--save-bar-height")
+    ).toBe("0px");
 
     fireEvent.click(await screen.findByRole("button", { name: "查看／修正" }));
 
-    const pickerButton = await screen.findByRole("button", { name: "附設餐點縮圖" });
+    const pickerButton = await screen.findByRole("button", {
+      name: "附設餐點縮圖",
+    });
     expect(pickerButton.tagName).toBe("BUTTON");
     expect(pickerButton).toHaveAttribute("type", "button");
     expect(pickerButton.closest("label")).toBeNull();
@@ -274,15 +382,23 @@ it("renders saved meal photo picker as a native button and tracks --save-bar-hei
 
     act(() => {
       resizeCallback?.(
-        [{ borderBoxSize: [{ blockSize: 118, inlineSize: 360 }] } as unknown as ResizeObserverEntry],
-        {} as ResizeObserver,
+        [
+          {
+            borderBoxSize: [{ blockSize: 118, inlineSize: 360 }],
+          } as unknown as ResizeObserverEntry,
+        ],
+        {} as ResizeObserver
       );
     });
-    expect(document.documentElement.style.getPropertyValue("--save-bar-height")).toBe("118px");
+    expect(
+      document.documentElement.style.getPropertyValue("--save-bar-height")
+    ).toBe("118px");
 
     fireEvent.click(screen.getByRole("button", { name: "放棄修改" }));
     await waitFor(() =>
-      expect(document.documentElement.style.getPropertyValue("--save-bar-height")).toBe("0px"),
+      expect(
+        document.documentElement.style.getPropertyValue("--save-bar-height")
+      ).toBe("0px")
     );
     expect(disconnect).toHaveBeenCalled();
   } finally {

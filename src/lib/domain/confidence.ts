@@ -1,5 +1,8 @@
 import type { FoodAnalysis, ObservedFood } from "./food-analysis";
-import { createEditableFoodItems, type EditableFoodItem } from "./editable-meal";
+import {
+  createEditableFoodItems,
+  type EditableFoodItem,
+} from "./editable-meal";
 
 const DEFAULT_PHOTO_UNCERTAINTY = "相片無法提供食物的實際重量及完整烹調資料。";
 
@@ -13,7 +16,7 @@ export function confidenceLevel(score: number): ConfidenceLevel {
 
 export function foodConfidence(food: ObservedFood): ConfidenceLevel {
   return confidenceLevel(
-    Math.min(food.recognitionConfidence, food.portionConfidence),
+    Math.min(food.recognitionConfidence, food.portionConfidence)
   );
 }
 
@@ -21,23 +24,25 @@ export function mealConfidence(foods: ObservedFood[]): ConfidenceLevel {
   if (foods.length === 0) return "low";
   const conservativeScore = Math.min(
     ...foods.map((food) =>
-      Math.min(food.recognitionConfidence, food.portionConfidence),
-    ),
+      Math.min(food.recognitionConfidence, food.portionConfidence)
+    )
   );
   return confidenceLevel(conservativeScore);
 }
 
-export function recognitionConfidenceLevel(foods: ObservedFood[]): ConfidenceLevel {
+export function recognitionConfidenceLevel(
+  foods: ObservedFood[]
+): ConfidenceLevel {
   if (foods.length === 0) return "low";
   return confidenceLevel(
-    Math.min(...foods.map((food) => food.recognitionConfidence)),
+    Math.min(...foods.map((food) => food.recognitionConfidence))
   );
 }
 
 export function portionConfidenceLevel(foods: ObservedFood[]): ConfidenceLevel {
   if (foods.length === 0) return "low";
   return confidenceLevel(
-    Math.min(...foods.map((food) => food.portionConfidence)),
+    Math.min(...foods.map((food) => food.portionConfidence))
   );
 }
 
@@ -59,16 +64,16 @@ export function collectUncertaintyReasons(analysis: FoodAnalysis): string[] {
     ...analysis.foods.flatMap((food) => food.uncertaintyReasons),
   ]);
 
-  return unique.length > 0
-    ? unique
-    : [DEFAULT_PHOTO_UNCERTAINTY];
+  return unique.length > 0 ? unique : [DEFAULT_PHOTO_UNCERTAINTY];
 }
 
 export function collectActiveUncertaintyReasons(
   analysis: FoodAnalysis,
-  activeItems: readonly EditableFoodItem[],
+  activeItems: readonly EditableFoodItem[]
 ): string[] {
-  const originalIds = createEditableFoodItems(analysis.foods).map((food) => food.id);
+  const originalIds = createEditableFoodItems(analysis.foods).map(
+    (food) => food.id
+  );
   const activeIdSet = new Set(activeItems.map((item) => item.id));
   const hasDeletedOriginalFood = originalIds.some((id) => !activeIdSet.has(id));
 
@@ -80,13 +85,13 @@ export function collectActiveUncertaintyReasons(
   // analysis.uncertaintyReasons and analysis.unknownInformation arrays can still
   // reference the deleted food. Keep surviving items' structured per-food reasons
   // plus the truthful whole-meal baseline without relying on fragile substring matching.
-  const hasRemainingOriginalFood = originalIds.some((id) => activeIdSet.has(id));
+  const hasRemainingOriginalFood = originalIds.some((id) =>
+    activeIdSet.has(id)
+  );
   const unique = deduplicateReasons([
     ...activeItems.flatMap((food) => food.uncertaintyReasons),
     ...(hasRemainingOriginalFood ? [DEFAULT_PHOTO_UNCERTAINTY] : []),
   ]);
 
-  return unique.length > 0
-    ? unique
-    : [DEFAULT_PHOTO_UNCERTAINTY];
+  return unique.length > 0 ? unique : [DEFAULT_PHOTO_UNCERTAINTY];
 }

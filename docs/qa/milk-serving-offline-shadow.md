@@ -28,12 +28,12 @@ Domain test helpers remain in `src/lib/domain/milk-serving.fixture.ts`.
 
 ## Hosted vs offline
 
-| Concern | Offline gate (`eval:milk-shadow`) | Hosted / runtime Shadow |
-| --- | --- | --- |
-| Input | Synthetic `FoodAnalysis` rows in Vitest | Live analysis snapshots, flags, quotas |
-| Engine | Local reconciliation + comparator only | Separate adapter required; legacy response/nutrition remains authoritative |
-| Evidence | Deterministic; no network | Paid vision, telemetry, release guards |
-| Diagnostics | `toPublicShadowComparisonDiagnostic` allowlist only | Must not leak row IDs, notes, digests |
+| Concern     | Offline gate (`eval:milk-shadow`)                   | Hosted / runtime Shadow                                                    |
+| ----------- | --------------------------------------------------- | -------------------------------------------------------------------------- |
+| Input       | Synthetic `FoodAnalysis` rows in Vitest             | Live analysis snapshots, flags, quotas                                     |
+| Engine      | Local reconciliation + comparator only              | Separate adapter required; legacy response/nutrition remains authoritative |
+| Evidence    | Deterministic; no network                           | Paid vision, telemetry, release guards                                     |
+| Diagnostics | `toPublicShadowComparisonDiagnostic` allowlist only | Must not leak row IDs, notes, digests                                      |
 
 Use this document and `npm run eval:milk-shadow` before merging offline comparator work
 into Draft PR #128. Full repository CI still runs `npm test`, `npm run eval`, Firestore

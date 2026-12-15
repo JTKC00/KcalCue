@@ -25,10 +25,10 @@ describe("demo meal analysis pipeline", () => {
     expect(initialMeal.coverage).toBe("complete");
     expect(initialMeal.includedCount).toBe(4);
     expect(initialMeal.totals.calories.max).toBeGreaterThan(
-      initialMeal.totals.calories.min,
+      initialMeal.totals.calories.min
     );
     expect(initialMeal.foods.every((food) => food.match?.includedInTotal)).toBe(
-      true,
+      true
     );
 
     const correctedRice = applyPortionPreset(editableFoods[0], "large");
@@ -46,10 +46,10 @@ describe("demo meal analysis pipeline", () => {
     });
     expect(correctedMeal.coverage).toBe("complete");
     expect(correctedMeal.totals.calories.min).toBeGreaterThan(
-      initialMeal.totals.calories.min,
+      initialMeal.totals.calories.min
     );
     expect(correctedMeal.midpointCalories).toBeGreaterThan(
-      initialMeal.midpointCalories,
+      initialMeal.midpointCalories
     );
   });
 });

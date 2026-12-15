@@ -18,7 +18,7 @@ const DEFAULT_BODY_TIMEOUT_MS = 45_000;
 export async function readBoundedRequestBody(
   request: Request,
   maxBytes: number,
-  timeoutMs = DEFAULT_BODY_TIMEOUT_MS,
+  timeoutMs = DEFAULT_BODY_TIMEOUT_MS
 ): Promise<Uint8Array<ArrayBuffer>> {
   const contentLength = Number(request.headers.get("content-length"));
   if (Number.isFinite(contentLength) && contentLength > maxBytes) {
@@ -30,9 +30,14 @@ export async function readBoundedRequestBody(
   const reader = request.body.getReader();
   const deadline = AbortSignal.timeout(timeoutMs);
   let rejectInterrupted!: (reason: unknown) => void;
-  const interrupted = new Promise<never>((_, reject) => { rejectInterrupted = reject; });
+  const interrupted = new Promise<never>((_, reject) => {
+    rejectInterrupted = reject;
+  });
   const onTimeout = () => rejectInterrupted(new RequestBodyTimeoutError());
-  const onAbort = () => rejectInterrupted(request.signal.reason ?? new DOMException("Request aborted", "AbortError"));
+  const onAbort = () =>
+    rejectInterrupted(
+      request.signal.reason ?? new DOMException("Request aborted", "AbortError")
+    );
   deadline.addEventListener("abort", onTimeout, { once: true });
   request.signal.addEventListener("abort", onAbort, { once: true });
   let bytes = new Uint8Array(0);
@@ -49,7 +54,7 @@ export async function readBoundedRequestBody(
       if (requiredLength > bytes.byteLength) {
         const capacity = Math.min(
           maxBytes,
-          Math.max(requiredLength, bytes.byteLength * 2),
+          Math.max(requiredLength, bytes.byteLength * 2)
         );
         const expanded = new Uint8Array(capacity);
         expanded.set(bytes.subarray(0, byteLength));

@@ -42,10 +42,16 @@ describe("recipe templates", () => {
   it("selects the five families with the most benchmark dishes", () => {
     const counts = new Map<string, number>();
     for (const name of APPENDIX_A_DISHES) {
-      const resolved = resolveCuratedDishIdentity({ displayName: name, normalizedName: name });
+      const resolved = resolveCuratedDishIdentity({
+        displayName: name,
+        normalizedName: name,
+      });
       expect(resolved.status, name).toBe("matched");
       if (resolved.status !== "matched") continue;
-      counts.set(resolved.identity.familyId, (counts.get(resolved.identity.familyId) ?? 0) + 1);
+      counts.set(
+        resolved.identity.familyId,
+        (counts.get(resolved.identity.familyId) ?? 0) + 1
+      );
     }
     expect(counts.get("rice-plate")).toBe(16);
     expect(counts.get("cha-chaan-teng-noodles")).toBe(7);
@@ -65,17 +71,39 @@ describe("recipe templates", () => {
     expect(compiledDishTemplates.length).toBeGreaterThan(30);
     for (const template of compiledDishTemplates) {
       expect(template.calculation.feasible, template.dishId).toBe(true);
-      const minWeight = template.components.reduce((total, component) => total + component.gramsAtCalorieMin, 0);
-      const maxWeight = template.components.reduce((total, component) => total + component.gramsAtCalorieMax, 0);
-      expect(minWeight, template.dishId).toBeCloseTo(template.calculation.feasibleGrams.min, 2);
-      expect(maxWeight, template.dishId).toBeCloseTo(template.calculation.feasibleGrams.max, 2);
+      const minWeight = template.components.reduce(
+        (total, component) => total + component.gramsAtCalorieMin,
+        0
+      );
+      const maxWeight = template.components.reduce(
+        (total, component) => total + component.gramsAtCalorieMax,
+        0
+      );
+      expect(minWeight, template.dishId).toBeCloseTo(
+        template.calculation.feasibleGrams.min,
+        2
+      );
+      expect(maxWeight, template.dishId).toBeCloseTo(
+        template.calculation.feasibleGrams.max,
+        2
+      );
       for (const component of template.components) {
-        expect(component.gramsAtCalorieMin).toBeGreaterThanOrEqual(component.grams.min - 0.001);
-        expect(component.gramsAtCalorieMin).toBeLessThanOrEqual(component.grams.max + 0.001);
-        expect(component.gramsAtCalorieMax).toBeGreaterThanOrEqual(component.grams.min - 0.001);
-        expect(component.gramsAtCalorieMax).toBeLessThanOrEqual(component.grams.max + 0.001);
+        expect(component.gramsAtCalorieMin).toBeGreaterThanOrEqual(
+          component.grams.min - 0.001
+        );
+        expect(component.gramsAtCalorieMin).toBeLessThanOrEqual(
+          component.grams.max + 0.001
+        );
+        expect(component.gramsAtCalorieMax).toBeGreaterThanOrEqual(
+          component.grams.min - 0.001
+        );
+        expect(component.gramsAtCalorieMax).toBeLessThanOrEqual(
+          component.grams.max + 0.001
+        );
         expect(component.sourceIds.length).toBeGreaterThan(0);
-        expect(component.sourceIds.every((sourceId) => sourceId.startsWith("fdc:"))).toBe(true);
+        expect(
+          component.sourceIds.every((sourceId) => sourceId.startsWith("fdc:"))
+        ).toBe(true);
         expect(component.licence).toBe("CC0-1.0");
       }
       expect(template.rangeRatio).toBeGreaterThan(1);
@@ -84,10 +112,16 @@ describe("recipe templates", () => {
       if (template.complete) {
         expect(template.profile?.composite).toBe(true);
         expect(template.profile?.canonicalName).toBe(template.dishId);
-        expect(template.profile?.nutrientsPer100g.calories).toEqual(template.calculation.per100g.calories);
+        expect(template.profile?.nutrientsPer100g.calories).toEqual(
+          template.calculation.per100g.calories
+        );
       }
     }
-    expect(compiledDishTemplates.some((template) => template.needsFollowUp && template.complete)).toBe(true);
+    expect(
+      compiledDishTemplates.some(
+        (template) => template.needsFollowUp && template.complete
+      )
+    ).toBe(true);
   });
 
   it("does not mark a template complete when the calorie ratio exceeds 3", () => {
@@ -98,12 +132,17 @@ describe("recipe templates", () => {
           grams: { min: 20, max: 300 },
           nutrientsPer100g: densityRange(
             { calories: 40, protein: 1, carbs: 8, fat: 0.2 },
-            { calories: 500, protein: 20, carbs: 40, fat: 30 },
+            { calories: 500, protein: 20, carbs: 40, fat: 30 }
           ),
         },
         {
           grams: { min: 10, max: 80 },
-          nutrientsPer100g: densityRange({ calories: 20, protein: 1, carbs: 3, fat: 0.1 }),
+          nutrientsPer100g: densityRange({
+            calories: 20,
+            protein: 1,
+            carbs: 3,
+            fat: 0.1,
+          }),
         },
       ],
     });
@@ -116,13 +155,18 @@ describe("recipe templates", () => {
       components: [
         {
           grams: { min: 90, max: 130 },
-          nutrientsPer100g: densityRange({ calories: 110, protein: 3, carbs: 20, fat: 1 }),
+          nutrientsPer100g: densityRange({
+            calories: 110,
+            protein: 3,
+            carbs: 20,
+            fat: 1,
+          }),
         },
         {
           grams: { min: 40, max: 90 },
           nutrientsPer100g: densityRange(
             { calories: 70, protein: 8, carbs: 2, fat: 4 },
-            { calories: 350, protein: 14, carbs: 4, fat: 24 },
+            { calories: 350, protein: 14, carbs: 4, fat: 24 }
           ),
         },
       ],
@@ -137,33 +181,58 @@ describe("recipe templates", () => {
     const components = [
       {
         grams: { min: 100, max: 200 },
-        nutrientsPer100g: densityRange({ calories: 100, protein: 2, carbs: 22, fat: 0.3 }),
+        nutrientsPer100g: densityRange({
+          calories: 100,
+          protein: 2,
+          carbs: 22,
+          fat: 0.3,
+        }),
       },
       {
         grams: { min: 20, max: 80 },
-        nutrientsPer100g: densityRange({ calories: 400, protein: 20, carbs: 0, fat: 30 }),
+        nutrientsPer100g: densityRange({
+          calories: 400,
+          protein: 20,
+          carbs: 0,
+          fat: 30,
+        }),
       },
     ];
-    const loose = calculateRecipe({ servingGrams: { min: 120, max: 280 }, components });
-    const tight = calculateRecipe({ servingGrams: { min: 150, max: 200 }, components });
+    const loose = calculateRecipe({
+      servingGrams: { min: 120, max: 280 },
+      components,
+    });
+    const tight = calculateRecipe({
+      servingGrams: { min: 150, max: 200 },
+      components,
+    });
     expect(tight.servingCalories.max).toBeLessThan(loose.servingCalories.max);
     expect(tight.feasibleGrams.max).toBeLessThanOrEqual(200);
   });
 
   it("resolves pilot dishes only as composite template profiles", () => {
     const provider = new LocalNutritionProvider();
-    for (const template of compiledDishTemplates.filter((item) => item.complete)) {
+    for (const template of compiledDishTemplates.filter(
+      (item) => item.complete
+    )) {
       const match = provider.resolve(food(template.displayName));
       expect(match.includedInTotal, template.dishId).toBe(true);
-      expect(match.profile?.id, template.dishId).toBe(`template:${template.dishId}`);
+      expect(match.profile?.id, template.dishId).toBe(
+        `template:${template.dishId}`
+      );
       expect(match.profile?.composite, template.dishId).toBe(true);
       expect(match.profile?.id, template.dishId).not.toBe("white-rice-cooked");
       expect(match.profile?.id, template.dishId).not.toBe("pork-cooked");
-      expect(match.identity.canonicalName, template.dishId).toBe(template.dishId);
-      expect(nutritionMatchResponseSchema.safeParse(match).success, template.dishId).toBe(true);
+      expect(match.identity.canonicalName, template.dishId).toBe(
+        template.dishId
+      );
+      expect(
+        nutritionMatchResponseSchema.safeParse(match).success,
+        template.dishId
+      ).toBe(true);
     }
     expect(templateNutritionProfiles).toHaveLength(
-      compiledDishTemplates.filter((template) => template.complete).length,
+      compiledDishTemplates.filter((template) => template.complete).length
     );
   });
 
@@ -178,11 +247,16 @@ describe("recipe templates", () => {
     expect(wonton.profile?.composite).toBe(true);
     const genericSoup = new LocalNutritionProvider().resolve(food("湯麵"));
     expect(genericSoup.profile?.id).toBe("noodle-soup");
-    expect(genericSoup.profile?.nutrientsPer100g.calories).toEqual({ min: 70, max: 160 });
+    expect(genericSoup.profile?.nutrientsPer100g.calories).toEqual({
+      min: 70,
+      max: 160,
+    });
   });
 
   it("keeps cart noodles complete and flagged for follow-up", () => {
-    const template = compiledDishTemplates.find((item) => item.dishId === "cart-noodles");
+    const template = compiledDishTemplates.find(
+      (item) => item.dishId === "cart-noodles"
+    );
     expect(template?.rangeRatio).toBeGreaterThan(2.5);
     expect(template?.rangeRatio).toBeLessThanOrEqual(3);
     expect(template?.needsFollowUp).toBe(true);
@@ -198,7 +272,10 @@ describe("recipe templates", () => {
     expect(shown).toBeTruthy();
     if (!shown) return;
     expect(shown.max / shown.min).toBeGreaterThan(3);
-    const at100 = calculateFoodNutrition({ ...atDefault, portionMin: 100, portionMax: 100 }, match).ranges?.calories;
+    const at100 = calculateFoodNutrition(
+      { ...atDefault, portionMin: 100, portionMax: 100 },
+      match
+    ).ranges?.calories;
     expect(at100).toBeTruthy();
     if (!at100) return;
     expect(at100.max / at100.min).toBeGreaterThan(2.5);
@@ -206,32 +283,48 @@ describe("recipe templates", () => {
   });
 
   it("caps char siu rice below the old 320 kcal ceiling", () => {
-    const plate = compiledDishTemplates.find((item) => item.dishId === "char-siu-rice-plate");
-    const crispy = compiledDishTemplates.find((item) => item.dishId === "crispy-roast-pork-rice");
-    const profile = localNutritionProfiles.find((item) => item.id === "siu-mei-rice");
+    const plate = compiledDishTemplates.find(
+      (item) => item.dishId === "char-siu-rice-plate"
+    );
+    const crispy = compiledDishTemplates.find(
+      (item) => item.dishId === "crispy-roast-pork-rice"
+    );
+    const profile = localNutritionProfiles.find(
+      (item) => item.id === "siu-mei-rice"
+    );
     expect(plate?.calculation.per100g.calories.max).toBeLessThan(210);
     expect(crispy?.calculation.per100g.calories.max).toBeLessThan(210);
     expect(profile?.nutrientsPer100g.calories).toEqual({ min: 170, max: 210 });
     const provider = new LocalNutritionProvider();
     const portion = { ...food("叉燒飯"), portionMin: 100, portionMax: 150 };
-    const ranges = calculateFoodNutrition(portion, provider.resolve(portion)).ranges?.calories;
+    const ranges = calculateFoodNutrition(portion, provider.resolve(portion))
+      .ranges?.calories;
     expect(ranges?.min).toBe(170);
     expect(ranges?.max).toBe(315);
     expect(ranges?.max).toBeLessThan(480);
   });
 
   it("provides a complete USDA-backed gram recipe template for 滑蛋牛肉飯 without an unsupported bowl conversion", () => {
-    const compiled = compiledDishTemplates.find((item) => item.dishId === "scrambled-egg-beef-rice");
+    const compiled = compiledDishTemplates.find(
+      (item) => item.dishId === "scrambled-egg-beef-rice"
+    );
     expect(compiled).toBeTruthy();
     expect(compiled?.complete).toBe(true);
     expect(compiled?.needsFollowUp).toBe(false);
     expect(compiled?.profile?.gramsPerUnit).toEqual({ g: 1 });
     expect(compiled?.profile?.nutrientsPerUnit).toBeUndefined();
-    expect(compiled?.calculation.per100g.calories.min).toBeGreaterThanOrEqual(140);
+    expect(compiled?.calculation.per100g.calories.min).toBeGreaterThanOrEqual(
+      140
+    );
     expect(compiled?.calculation.per100g.calories.max).toBeLessThanOrEqual(220);
 
     const provider = new LocalNutritionProvider();
-    const plate = { ...food("滑蛋牛肉飯"), portionMin: 500, portionMax: 750, unit: "g" as const };
+    const plate = {
+      ...food("滑蛋牛肉飯"),
+      portionMin: 500,
+      portionMax: 750,
+      unit: "g" as const,
+    };
     const match = provider.resolve(plate);
     expect(match.profile?.id).toBe("template:scrambled-egg-beef-rice");
     expect(match.includedInTotal).toBe(true);
@@ -240,7 +333,12 @@ describe("recipe templates", () => {
     expect(gramsCalories?.max).toBeLessThan(1600);
 
     // Without verified bowl weight evidence, switching to bowl must fail closed instead of assuming 450 g.
-    const bowlPortion = { ...plate, portionMin: 1, portionMax: 1, unit: "bowl" as const };
+    const bowlPortion = {
+      ...plate,
+      portionMin: 1,
+      portionMax: 1,
+      unit: "bowl" as const,
+    };
     const bowlCalc = calculateFoodNutrition(bowlPortion, match);
     expect(bowlCalc.includedInTotal).toBe(false);
     expect(bowlCalc.ranges).toBeNull();

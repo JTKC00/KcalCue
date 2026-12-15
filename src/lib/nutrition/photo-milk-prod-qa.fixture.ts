@@ -11,7 +11,7 @@ import type { FoodAnalysis, ObservedFood } from "@/lib/domain/food-analysis";
 function drink(
   displayName: string,
   normalizedName: string,
-  extra: Partial<ObservedFood> = {},
+  extra: Partial<ObservedFood> = {}
 ): ObservedFood {
   return {
     displayName,
@@ -117,7 +117,9 @@ export const productionGlassMilkUnknownAnalysis = {
       portionMax: 350,
     },
   ],
-  uncertaintyReasons: ["飲品外觀可辨認為牛奶類白色飲品，但沒有標籤，成分及種類未能完全確認。"],
+  uncertaintyReasons: [
+    "飲品外觀可辨認為牛奶類白色飲品，但沒有標籤，成分及種類未能完全確認。",
+  ],
   visibleEvidence: ["透明玻璃杯", "白色、不透明飲品", "未見品牌或包裝標籤"],
   estimatedInformation: ["按一般水杯大小及可見液面，估計約250至350毫升。"],
   unknownInformation: [

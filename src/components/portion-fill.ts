@@ -8,9 +8,10 @@ export function portionValueAfterProgrammaticFill(
   previous: string,
   next: string,
   inserted: string | null,
-  inputType: string,
+  inputType: string
 ): string {
-  if (!previous || !next.startsWith(previous) || next.length <= previous.length) return next;
+  if (!previous || !next.startsWith(previous) || next.length <= previous.length)
+    return next;
   const suffix = next.slice(previous.length);
   if (
     (inputType === "insertText" || inputType === "insertReplacementText") &&
