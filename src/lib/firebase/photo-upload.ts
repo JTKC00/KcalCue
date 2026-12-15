@@ -18,10 +18,12 @@ export interface PhotoUploadResult {
 }
 
 function assertMatchesStored(asset: PhotoAsset, stored: StoredPhoto): PhotoRef {
-  if (asset.jpegSha256 !== stored.jpegSha256 ||
-      asset.byteSize !== stored.jpeg.byteLength ||
-      asset.width !== stored.width ||
-      asset.height !== stored.height)
+  if (
+    asset.jpegSha256 !== stored.jpegSha256 ||
+    asset.byteSize !== stored.jpeg.byteLength ||
+    asset.width !== stored.width ||
+    asset.height !== stored.height
+  )
     throw new HttpError(409, "photo_object_conflict");
   const parsed = photoRefSchema.safeParse({
     attachmentId: asset.uploadId,
@@ -45,7 +47,7 @@ export async function uploadPrivateMealPhoto(
   request: PhotoReservation,
   stored: StoredPhoto,
   policy: PhotoQuotaPolicy,
-  signal?: AbortSignal,
+  signal?: AbortSignal
 ): Promise<PhotoUploadResult> {
   if (stored.inputSha256 !== request.inputSha256)
     throw new HttpError(409, "photo_upload_conflict");
@@ -66,13 +68,26 @@ export async function uploadPrivateMealPhoto(
       stored.inputSha256,
       stored.width,
       stored.height,
-      signal,
+      signal
     );
   } catch (error) {
-    if (error instanceof HttpError && error.status === 409 && error.code === "photo_object_exists") {
-      const recovered = await recoverReservedPhotoUpload(db, objects, uid, request, stored);
+    if (
+      error instanceof HttpError &&
+      error.status === 409 &&
+      error.code === "photo_object_exists"
+    ) {
+      const recovered = await recoverReservedPhotoUpload(
+        db,
+        objects,
+        uid,
+        request,
+        stored
+      );
       if (recovered.state === "staged" || recovered.state === "attached") {
-        return { asset: recovered, photoRef: assertMatchesStored(recovered, stored) };
+        return {
+          asset: recovered,
+          photoRef: assertMatchesStored(recovered, stored),
+        };
       }
       throw new HttpError(409, "photo_upload_expired");
     }

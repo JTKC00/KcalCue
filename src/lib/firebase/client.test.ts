@@ -44,7 +44,7 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_FIREBASE_PROJECT_ID", "demo-kcalcue");
   vi.stubEnv(
     "NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN",
-    "demo-kcalcue.firebaseapp.com",
+    "demo-kcalcue.firebaseapp.com"
   );
   vi.stubEnv("NEXT_PUBLIC_FIREBASE_APP_ID", "test");
   vi.clearAllMocks();
@@ -56,7 +56,7 @@ beforeEach(() => {
   mocks.token.mockResolvedValue("verified-token");
   vi.stubGlobal(
     "fetch",
-    vi.fn().mockResolvedValue(Response.json({ ok: true })),
+    vi.fn().mockResolvedValue(Response.json({ ok: true }))
   );
 });
 afterEach(() => {
@@ -68,20 +68,38 @@ describe("Firebase login methods", () => {
     vi.stubEnv("NEXT_PUBLIC_FIREBASE_PROJECT_ID", "gen-lang-client-0116641325");
     vi.stubEnv("NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN", "kcalcue.snugzap.com");
     await sendEmailLink("tester@example.com");
-    expect(mocks.send).toHaveBeenLastCalledWith(mocks.auth, "tester@example.com", {
-      url: "https://kcalcue.snugzap.com/", handleCodeInApp: true,
-    });
+    expect(mocks.send).toHaveBeenLastCalledWith(
+      mocks.auth,
+      "tester@example.com",
+      {
+        url: "https://kcalcue.snugzap.com/",
+        handleCodeInApp: true,
+      }
+    );
     vi.stubEnv("NEXT_PUBLIC_FIREBASE_PROJECT_ID", "demo-kcalcue");
     await sendEmailLink("tester@example.com");
-    expect(mocks.send).toHaveBeenLastCalledWith(mocks.auth, "tester@example.com", {
-      url: `${location.origin}/`, handleCodeInApp: true,
-    });
+    expect(mocks.send).toHaveBeenLastCalledWith(
+      mocks.auth,
+      "tester@example.com",
+      {
+        url: `${location.origin}/`,
+        handleCodeInApp: true,
+      }
+    );
     vi.stubEnv("NEXT_PUBLIC_FIREBASE_PROJECT_ID", "gen-lang-client-0116641325");
-    vi.stubEnv("NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN", "gen-lang-client-0116641325.firebaseapp.com");
+    vi.stubEnv(
+      "NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN",
+      "gen-lang-client-0116641325.firebaseapp.com"
+    );
     await sendEmailLink("tester@example.com");
-    expect(mocks.send).toHaveBeenLastCalledWith(mocks.auth, "tester@example.com", {
-      url: `${location.origin}/`, handleCodeInApp: true,
-    });
+    expect(mocks.send).toHaveBeenLastCalledWith(
+      mocks.auth,
+      "tester@example.com",
+      {
+        url: `${location.origin}/`,
+        handleCodeInApp: true,
+      }
+    );
   });
   it("sends a same-origin Email link without placing the email in the callback URL", async () => {
     await sendEmailLink("tester@example.com");
@@ -90,7 +108,7 @@ describe("Firebase login methods", () => {
       handleCodeInApp: true,
     });
     expect(localStorage.getItem("kcalcue-login-email")).toBe(
-      "tester@example.com",
+      "tester@example.com"
     );
   });
   it("requires a sign-in link, confirms the supplied email and removes callback data after success", async () => {
@@ -100,21 +118,21 @@ describe("Firebase login methods", () => {
     expect(mocks.complete).toHaveBeenCalledWith(
       mocks.auth,
       "tester@example.com",
-      expect.any(String),
+      expect.any(String)
     );
     expect(localStorage.getItem("kcalcue-login-email")).toBeNull();
     expect(localStorage.getItem("kcalcue-logout")).toBeNull();
     expect(location.search).toBe("");
     mocks.link.mockReturnValue(false);
     await expect(completeEmailLink("tester@example.com")).rejects.toThrow(
-      "invalid_link",
+      "invalid_link"
     );
   });
   it("offers Google account selection via the Firebase OAuth popup", async () => {
     await googleLogin();
     expect(mocks.popup).toHaveBeenCalledWith(
       mocks.auth,
-      expect.objectContaining({ parameters: { prompt: "select_account" } }),
+      expect.objectContaining({ parameters: { prompt: "select_account" } })
     );
   });
   it("does not send a pending account's request after an account switch during token refresh", async () => {
@@ -123,7 +141,7 @@ describe("Firebase login methods", () => {
       return "a-token";
     });
     await expect(authorizedFetch("/api/meals", {}, "a")).rejects.toThrow(
-      "account_changed",
+      "account_changed"
     );
     expect(fetch).not.toHaveBeenCalled();
   });

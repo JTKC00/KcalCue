@@ -88,17 +88,17 @@ Live 分析需要先登入 Firebase 試用帳戶。請先完成 [SETUP.md](./SET
 
 ### 環境變數
 
-| 變數 | 必須 | 預設 | 用途 |
-|---|---:|---|---|
-| `OPENAI_API_KEY` | Live Mode 必須 | 空白 | 只由 server route 讀取；空白時使用 Demo Mode |
-| `OPENAI_MODEL` | 否 | `gpt-5.6-luna` | 集中設定 OpenAI multimodal model |
-| `NUTRITION_API_KEY` | 否 | 空白 | 可選 USDA FoodData Central key；空白時只用本地 reference |
-| `NEXT_PUBLIC_FIREBASE_API_KEY` | 帳戶／同步必須 | 空白 | Firebase Web API key |
-| `NEXT_PUBLIC_FIREBASE_PROJECT_ID` | 帳戶／同步必須 | 空白 | Firebase project ID |
-| `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` | 帳戶／同步必須 | 空白 | Firebase Auth domain |
-| `NEXT_PUBLIC_FIREBASE_APP_ID` | 帳戶／同步必須 | 空白 | Firebase Web App ID |
-| `KCALCUE_ALLOWED_EMAILS` | API 必須 | 空白（拒絕存取） | 逗號分隔的試用 Email |
-| `FIREBASE_ADMIN_CLIENT_EMAIL` / `FIREBASE_ADMIN_PRIVATE_KEY` | 無 ADC 的 hosting 必須 | 空白 | 只放在 server secret environment |
+| 變數                                                         |                   必須 | 預設             | 用途                                                     |
+| ------------------------------------------------------------ | ---------------------: | ---------------- | -------------------------------------------------------- |
+| `OPENAI_API_KEY`                                             |         Live Mode 必須 | 空白             | 只由 server route 讀取；空白時使用 Demo Mode             |
+| `OPENAI_MODEL`                                               |                     否 | `gpt-5.6-luna`   | 集中設定 OpenAI multimodal model                         |
+| `NUTRITION_API_KEY`                                          |                     否 | 空白             | 可選 USDA FoodData Central key；空白時只用本地 reference |
+| `NEXT_PUBLIC_FIREBASE_API_KEY`                               |         帳戶／同步必須 | 空白             | Firebase Web API key                                     |
+| `NEXT_PUBLIC_FIREBASE_PROJECT_ID`                            |         帳戶／同步必須 | 空白             | Firebase project ID                                      |
+| `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`                           |         帳戶／同步必須 | 空白             | Firebase Auth domain                                     |
+| `NEXT_PUBLIC_FIREBASE_APP_ID`                                |         帳戶／同步必須 | 空白             | Firebase Web App ID                                      |
+| `KCALCUE_ALLOWED_EMAILS`                                     |               API 必須 | 空白（拒絕存取） | 逗號分隔的試用 Email                                     |
+| `FIREBASE_ADMIN_CLIENT_EMAIL` / `FIREBASE_ADMIN_PRIVATE_KEY` | 無 ADC 的 hosting 必須 | 空白             | 只放在 server secret environment                         |
 
 預設模型選擇原因記錄在 [DECISIONS.md](./DECISIONS.md)。OpenAI 官方資料：[GPT-5.6 Luna model page](https://developers.openai.com/api/docs/models/gpt-5.6-luna)、[structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs)、[images and vision](https://developers.openai.com/api/docs/guides/images-vision)。
 

@@ -122,7 +122,7 @@ export class UsdaNutritionError extends Error {
   constructor(
     public readonly code: UsdaFailureCode,
     message: string,
-    options?: ErrorOptions,
+    options?: ErrorOptions
   ) {
     super(message, options);
     this.name = "UsdaNutritionError";
@@ -174,7 +174,7 @@ function nutrientValue(food: UsdaFood, kind: NutrientKind): number | null {
     (nutrient) =>
       numbers.includes(nutrientNumber(nutrient)) &&
       hasExpectedUnit(nutrient, kind) &&
-      hasFiniteValue(nutrient),
+      hasFiniteValue(nutrient)
   );
   if (preferred && typeof preferred.value === "number") return preferred.value;
 
@@ -182,13 +182,14 @@ function nutrientValue(food: UsdaFood, kind: NutrientKind): number | null {
     (nutrient) =>
       hasExpectedName(nutrient, kind) &&
       hasExpectedUnit(nutrient, kind) &&
-      hasFiniteValue(nutrient),
+      hasFiniteValue(nutrient)
   );
   return named && typeof named.value === "number" ? named.value : null;
 }
 
 function stemDescriptionToken(token: string): string {
-  if (token.endsWith("ies") && token.length > 4) return `${token.slice(0, -3)}y`;
+  if (token.endsWith("ies") && token.length > 4)
+    return `${token.slice(0, -3)}y`;
   if (token.endsWith("s") && token.length > 3) return token.slice(0, -1);
   return token;
 }
@@ -201,18 +202,23 @@ function descriptionCoreTokens(value: string): Set<string> {
       .filter((token) => /^[a-z0-9]+$/.test(token))
       .filter((token) => token.length > 1)
       .filter((token) => !/\d/.test(token))
-      .filter((token) => !USDA_DESCRIPTION_FILLER_WORDS.has(token)),
+      .filter((token) => !USDA_DESCRIPTION_FILLER_WORDS.has(token))
   );
 }
 
-function descriptionSimilarity(food: FoodEstimate, description: string): number {
+function descriptionSimilarity(
+  food: FoodEstimate,
+  description: string
+): number {
   const queryTokens = descriptionCoreTokens(
-    [food.normalizedName, food.displayName].filter(Boolean).join(" "),
+    [food.normalizedName, food.displayName].filter(Boolean).join(" ")
   );
   const descriptionTokens = descriptionCoreTokens(description);
   if (queryTokens.size === 0 || descriptionTokens.size === 0) return 0;
 
-  const overlap = [...queryTokens].filter((token) => descriptionTokens.has(token)).length;
+  const overlap = [...queryTokens].filter((token) =>
+    descriptionTokens.has(token)
+  ).length;
   if (overlap === 0) return 0;
 
   const recall = overlap / queryTokens.size;
@@ -252,9 +258,11 @@ function toPointProfile(food: UsdaFood): NutritionProfile | null {
       sourceId: String(food.fdcId),
       sourceName: food.description,
       retrievedAt: new Date().toISOString(),
-      attribution: "U.S. Department of Agriculture, FoodData Central（公有領域／CC0）。",
+      attribution:
+        "U.S. Department of Agriculture, FoodData Central（公有領域／CC0）。",
     },
-    dataNotice: "USDA FoodData Central 即時查詢結果；單一公開值，烹調差異未必已包含。",
+    dataNotice:
+      "USDA FoodData Central 即時查詢結果；單一公開值，烹調差異未必已包含。",
     densityBasis:
       "FDC 回傳的單一 per-100g 值，因此 min = max；只有 g 直接按 1 g 納入，未有可靠的 ml／piece／bowl／cup 換算不會納入。",
   };
@@ -267,7 +275,7 @@ type UsdaResolvableFood = FoodEstimate & {
 function nutritionCacheKey(
   food: UsdaResolvableFood,
   identity: ReturnType<typeof canonicalizeFood>,
-  query: string,
+  query: string
 ): string {
   return [
     query,
@@ -282,7 +290,10 @@ function nutritionCacheKey(
 
 const USDA_CACHE_TTL_MS = 60 * 60 * 1_000;
 const USDA_CACHE_MAX_ENTRIES = 256;
-const queryCache = new Map<string, { match: NutritionMatch; expiresAt: number }>();
+const queryCache = new Map<
+  string,
+  { match: NutritionMatch; expiresAt: number }
+>();
 interface PendingQuery {
   promise: Promise<NutritionMatch>;
   controller: AbortController;
@@ -327,16 +338,21 @@ export class UsdaNutritionClient {
   constructor(
     private readonly apiKey: string,
     private readonly reserveLookup?: () => Promise<boolean>,
-    accountScope?: string,
+    accountScope?: string
   ) {
     // A reservation belongs to one account. Never let another account join
     // its in-flight promise, including a failed quota reservation.
     this.pendingScope = accountScope
       ? `account:${accountScope}`
-      : reserveLookup ? `client:${crypto.randomUUID()}` : "public";
+      : reserveLookup
+        ? `client:${crypto.randomUUID()}`
+        : "public";
   }
 
-  async resolve(food: UsdaResolvableFood, signal?: AbortSignal): Promise<NutritionMatch> {
+  async resolve(
+    food: UsdaResolvableFood,
+    signal?: AbortSignal
+  ): Promise<NutritionMatch> {
     if (signal?.aborted) throw canceledLookup();
     const identity = canonicalizeFood(food);
     if (isCompositeIdentity(identity)) {
@@ -350,7 +366,10 @@ export class UsdaNutritionClient {
       };
     }
     if (!this.apiKey.trim()) {
-      throw new UsdaNutritionError("missing_key", "USDA API key is not configured.");
+      throw new UsdaNutritionError(
+        "missing_key",
+        "USDA API key is not configured."
+      );
     }
     const effectiveUnit = effectiveFoodEstimate(food).unit;
     if (!supportsUsdaPortionUnit(effectiveUnit)) {
@@ -358,20 +377,25 @@ export class UsdaNutritionClient {
         profile: null,
         confidence: "low",
         matchType: "unresolved",
-        reasons: [`USDA 未有 ${effectiveUnit} 的可靠克重換算，因此不納入總數。`],
+        reasons: [
+          `USDA 未有 ${effectiveUnit} 的可靠克重換算，因此不納入總數。`,
+        ],
         identity,
         includedInTotal: false,
       };
     }
 
-    const query = [...new Set(
-      [food.normalizedName, food.displayName]
-        .map(normalizeFoodName)
-        .filter(Boolean),
-    )].join(" ");
+    const query = [
+      ...new Set(
+        [food.normalizedName, food.displayName]
+          .map(normalizeFoodName)
+          .filter(Boolean)
+      ),
+    ].join(" ");
     const cacheKey = nutritionCacheKey(food, identity, query);
     const cached = queryCache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) return { ...cached.match, identity };
+    if (cached && cached.expiresAt > Date.now())
+      return { ...cached.match, identity };
     if (cached) queryCache.delete(cacheKey);
 
     const pendingKey = JSON.stringify([this.pendingScope, cacheKey]);
@@ -383,14 +407,24 @@ export class UsdaNutritionClient {
         controller: new AbortController(),
         subscribers: 0,
       };
-      entry.promise = this.lookup(food, identity, query, entry.controller.signal)
+      entry.promise = this.lookup(
+        food,
+        identity,
+        query,
+        entry.controller.signal
+      )
         .then((match) => {
-          if (generation === cacheGeneration && !entry.controller.signal.aborted && entry.subscribers > 0)
+          if (
+            generation === cacheGeneration &&
+            !entry.controller.signal.aborted &&
+            entry.subscribers > 0
+          )
             rememberMatch(cacheKey, match);
           return match;
         })
         .finally(() => {
-          if (pendingQueries.get(pendingKey) === entry) pendingQueries.delete(pendingKey);
+          if (pendingQueries.get(pendingKey) === entry)
+            pendingQueries.delete(pendingKey);
         });
       // A reservation callback may synchronously abort before the first
       // subscriber attaches. Keep that cancellation from becoming unhandled.
@@ -404,7 +438,7 @@ export class UsdaNutritionClient {
   private subscribe(
     key: string,
     pending: PendingQuery,
-    signal?: AbortSignal,
+    signal?: AbortSignal
   ): Promise<NutritionMatch> {
     return new Promise((resolve, reject) => {
       if (signal?.aborted) {
@@ -433,7 +467,7 @@ export class UsdaNutritionClient {
       signal?.addEventListener("abort", onAbort, { once: true });
       pending.promise.then(
         (match) => finish(() => resolve(match)),
-        (error: unknown) => finish(() => reject(error)),
+        (error: unknown) => finish(() => reject(error))
       );
     });
   }
@@ -442,7 +476,7 @@ export class UsdaNutritionClient {
     food: UsdaResolvableFood,
     identity: ReturnType<typeof canonicalizeFood>,
     query: string,
-    signal: AbortSignal,
+    signal: AbortSignal
   ): Promise<NutritionMatch> {
     try {
       // Cache hits and coalesced in-flight lookups never reserve another call.
@@ -452,10 +486,16 @@ export class UsdaNutritionClient {
         try {
           allowed = await this.reserveLookup();
         } catch {
-          throw new UsdaNutritionError("unavailable", "USDA lookup budget is unavailable.");
+          throw new UsdaNutritionError(
+            "unavailable",
+            "USDA lookup budget is unavailable."
+          );
         }
         if (!allowed)
-          throw new UsdaNutritionError("rate_limited", "USDA lookup budget is exhausted.");
+          throw new UsdaNutritionError(
+            "rate_limited",
+            "USDA lookup budget is exhausted."
+          );
       }
       assertActive(signal);
       const url = new URL(USDA_SEARCH_URL);
@@ -471,7 +511,10 @@ export class UsdaNutritionClient {
       assertActive(signal);
 
       if (response.status === 429) {
-        throw new UsdaNutritionError("rate_limited", "USDA rate limit reached.");
+        throw new UsdaNutritionError(
+          "rate_limited",
+          "USDA rate limit reached."
+        );
       }
       if (!response.ok) {
         throw new UsdaNutritionError("unavailable", "USDA request failed.");
@@ -484,7 +527,10 @@ export class UsdaNutritionClient {
           candidate,
           similarity: descriptionSimilarity(food, candidate.description ?? ""),
         }))
-        .filter(({ similarity }) => similarity >= USDA_DESCRIPTION_SIMILARITY_THRESHOLD)
+        .filter(
+          ({ similarity }) =>
+            similarity >= USDA_DESCRIPTION_SIMILARITY_THRESHOLD
+        )
         .sort((left, right) => right.similarity - left.similarity)
         .map(({ candidate }) => toPointProfile(candidate))
         .find((item): item is NutritionProfile => item !== null);
@@ -502,7 +548,8 @@ export class UsdaNutritionClient {
       }
 
       const effectiveUnit = effectiveFoodEstimate(food).unit;
-      const includedInTotal = typeof profile.gramsPerUnit[effectiveUnit] === "number";
+      const includedInTotal =
+        typeof profile.gramsPerUnit[effectiveUnit] === "number";
       const match: NutritionMatch = {
         profile,
         confidence: "medium",
@@ -528,9 +575,13 @@ export class UsdaNutritionClient {
           cause: error,
         });
       }
-      throw new UsdaNutritionError("invalid_response", "USDA returned unusable data.", {
-        cause: error instanceof Error ? error : undefined,
-      });
+      throw new UsdaNutritionError(
+        "invalid_response",
+        "USDA returned unusable data.",
+        {
+          cause: error instanceof Error ? error : undefined,
+        }
+      );
     }
   }
 }

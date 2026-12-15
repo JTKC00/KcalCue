@@ -41,14 +41,14 @@
 
 ## Verification evidence
 
-| Check | Result | Evidence |
-|---|---|---|
-| `npm run lint` | PASS | ESLint exit 0，無 errors / warnings |
-| `npm run typecheck` | PASS | TypeScript `tsc --noEmit` exit 0；清理並重建 `.next` 後單獨重跑，無 generated-type collision |
-| `npm test -- --reporter=verbose` | PASS | 12 test files，83 tests passed，0 failed |
-| `npm run eval` | PASS | 21 cases；PASS 21、FAIL 0；canonical / nutrition / coverage / calculation 均 21/21 |
-| `npm run build` | PASS | Next.js 16.3.0 production build；`/`、`/api/analyze`、`/api/nutrition/resolve`、`/manifest.webmanifest` 產出 |
-| `git diff --check` | PASS | 無 whitespace errors |
+| Check                            | Result | Evidence                                                                                                     |
+| -------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------ |
+| `npm run lint`                   | PASS   | ESLint exit 0，無 errors / warnings                                                                          |
+| `npm run typecheck`              | PASS   | TypeScript `tsc --noEmit` exit 0；清理並重建 `.next` 後單獨重跑，無 generated-type collision                 |
+| `npm test -- --reporter=verbose` | PASS   | 12 test files，83 tests passed，0 failed                                                                     |
+| `npm run eval`                   | PASS   | 21 cases；PASS 21、FAIL 0；canonical / nutrition / coverage / calculation 均 21/21                           |
+| `npm run build`                  | PASS   | Next.js 16.3.0 production build；`/`、`/api/analyze`、`/api/nutrition/resolve`、`/manifest.webmanifest` 產出 |
+| `git diff --check`               | PASS   | 無 whitespace errors                                                                                         |
 
 Build 曾因本機同時產生 `.next/types` duplicate files 而出現一次 typecheck 噪音；停止 server、移除可重建的 `.next` 目錄後，依序執行 build 及 typecheck 均通過。`.next` 是 ignored build output，沒有納入 commit。
 

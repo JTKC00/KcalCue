@@ -6,7 +6,11 @@ import sharp from "sharp";
 import { readFile } from "node:fs/promises";
 
 const master = await readFile("docs/design/app-icon/icon-full-bleed.svg");
-for (const [file, size] of [["icon-512.png", 512], ["icon-192.png", 192], ["apple-touch-icon.png", 180]]) {
+for (const [file, size] of [
+  ["icon-512.png", 512],
+  ["icon-192.png", 192],
+  ["apple-touch-icon.png", 180],
+]) {
   await sharp(master, { density: Math.ceil((72 * size) / 512) * 4 })
     .resize(size, size)
     .flatten({ background: "#c62a1f" })

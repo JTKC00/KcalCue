@@ -21,7 +21,10 @@ function sha256Digest(value: string) {
   return createHash("sha256").update(value, "utf8").digest();
 }
 
-function authorizedSecret(headerValue: string | null, expectedSecret: string): boolean {
+function authorizedSecret(
+  headerValue: string | null,
+  expectedSecret: string
+): boolean {
   if (!headerValue || !headerValue.startsWith("Bearer ")) return false;
   const provided = headerValue.slice(7).trim();
   if (!provided) return false;
@@ -34,7 +37,9 @@ function authorizedSecret(headerValue: string | null, expectedSecret: string): b
 export async function POST(request: Request) {
   try {
     const config = readPhotoMaintenanceConfig();
-    if (!authorizedSecret(request.headers.get("authorization"), config.secret)) {
+    if (
+      !authorizedSecret(request.headers.get("authorization"), config.secret)
+    ) {
       throw new HttpError(401, "unauthorized");
     }
 
@@ -42,7 +47,9 @@ export async function POST(request: Request) {
     try {
       const raw = await readBoundedRequestBody(request, 256);
       if (raw.byteLength > 0) {
-        const text = new TextDecoder("utf-8", { fatal: true }).decode(raw).trim();
+        const text = new TextDecoder("utf-8", { fatal: true })
+          .decode(raw)
+          .trim();
         if (text.length > 0) {
           const parsed = bodySchema.safeParse(JSON.parse(text));
           if (!parsed.success) throw new HttpError(400, "invalid_request");
@@ -65,7 +72,7 @@ export async function POST(request: Request) {
     const summary = await runPhotoMaintenanceCycle(
       db,
       new ExactPhotoObjectStore(credential),
-      { maxItems, absenceProof: config.absenceProof },
+      { maxItems, absenceProof: config.absenceProof }
     );
     return Response.json(summary, {
       headers: {

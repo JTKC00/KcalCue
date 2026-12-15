@@ -1,5 +1,8 @@
 import type { ObservedFood } from "@/lib/domain/food-analysis";
-import { effectivePortion, type PortionAnchor } from "@/lib/domain/editable-meal";
+import {
+  effectivePortion,
+  type PortionAnchor,
+} from "@/lib/domain/editable-meal";
 import { SUSPECTED_DUPLICATE_MILK_NOTICE } from "@/lib/domain/milk-dedupe";
 import type {
   MealCoverage,
@@ -46,7 +49,7 @@ const emptyRanges = (): NutritionRanges => ({
 });
 
 export function isValidNutrientRange(
-  range: NutrientRange | null | undefined,
+  range: NutrientRange | null | undefined
 ): range is NutrientRange {
   return Boolean(
     range &&
@@ -55,13 +58,13 @@ export function isValidNutrientRange(
     Number.isFinite(range.min) &&
     Number.isFinite(range.max) &&
     range.min >= 0 &&
-    range.max >= range.min,
+    range.max >= range.min
   );
 }
 
 export function portionRangeToGrams(
   food: Pick<ObservedFood, "portionMin" | "portionMax" | "unit">,
-  profile: NutritionProfile,
+  profile: NutritionProfile
 ): NutrientRange | null {
   const gramsPerUnit = profile.gramsPerUnit[food.unit];
   if (food.portionMin === null || food.portionMax === null) return null;
@@ -73,7 +76,8 @@ export function portionRangeToGrams(
   ) {
     return null;
   }
-  if (!gramsPerUnit || !Number.isFinite(gramsPerUnit) || gramsPerUnit <= 0) return null;
+  if (!gramsPerUnit || !Number.isFinite(gramsPerUnit) || gramsPerUnit <= 0)
+    return null;
 
   return {
     min: food.portionMin * gramsPerUnit,
@@ -84,10 +88,11 @@ export function portionRangeToGrams(
 function scaleNutrientRanges(
   nutrients: Partial<NutrientRangeSet> | null | undefined,
   factor: NutrientRange,
-  divisor = 1,
+  divisor = 1
 ): NutritionRanges {
   const invalid: NutrientRange = { min: Number.NaN, max: Number.NaN };
-  const validScale = isValidNutrientRange(factor) && Number.isFinite(divisor) && divisor > 0;
+  const validScale =
+    isValidNutrientRange(factor) && Number.isFinite(divisor) && divisor > 0;
   const scale = (range: NutrientRange | null | undefined): NutrientRange => {
     if (!validScale || !isValidNutrientRange(range)) {
       return { ...invalid };
@@ -107,25 +112,26 @@ function scaleNutrientRanges(
 
 export function calculateNutritionRanges(
   nutrients: NutrientRangePer100g,
-  grams: NutrientRange,
+  grams: NutrientRange
 ): NutritionRanges {
   return scaleNutrientRanges(nutrients, grams, 100);
 }
 
 export function calculateServingRanges(
   nutrients: NutrientRangeSet,
-  portion: NutrientRange,
+  portion: NutrientRange
 ): NutritionRanges {
   return scaleNutrientRanges(nutrients, portion);
 }
 
 export function classifyMealCoverage(
   includedCount: number,
-  totalCount: number,
+  totalCount: number
 ): MealCoverage {
   if (totalCount === 0 || includedCount === 0) return "none";
   if (includedCount === totalCount) return "complete";
-  if (includedCount / totalCount >= MEAL_TOTAL_COVERAGE_THRESHOLD) return "partial";
+  if (includedCount / totalCount >= MEAL_TOTAL_COVERAGE_THRESHOLD)
+    return "partial";
   return "insufficient";
 }
 
@@ -134,17 +140,22 @@ export function mealShowsTotal(coverage: MealCoverage): boolean {
 }
 
 export function hasUnknownConfirmedPortion(
-  items: readonly Pick<ObservedFood, "portionMin" | "portionMax" | "suspectedDuplicateMilk">[],
+  items: readonly Pick<
+    ObservedFood,
+    "portionMin" | "portionMax" | "suspectedDuplicateMilk"
+  >[]
 ): boolean {
   return items.some(
     (item) =>
       item.suspectedDuplicateMilk !== true &&
-      (item.portionMin === null || item.portionMax === null),
+      (item.portionMin === null || item.portionMax === null)
   );
 }
 
 /** Shared reference-nutrition eligibility used by meal totals, day totals, and ResultView. */
-export function mealReferenceEligibility(calculated: CalculatedMeal): MealCoverage {
+export function mealReferenceEligibility(
+  calculated: CalculatedMeal
+): MealCoverage {
   if (hasUnknownConfirmedPortion(calculated.foods.map((entry) => entry.food))) {
     return "insufficient";
   }
@@ -155,7 +166,9 @@ export function mealReferenceEligibility(calculated: CalculatedMeal): MealCovera
     return "none";
   }
   if (!mealShowsTotal(calculated.coverage)) return "insufficient";
-  return calculated.includedCount === calculated.totalCount ? "complete" : "partial";
+  return calculated.includedCount === calculated.totalCount
+    ? "complete"
+    : "partial";
 }
 
 export type CalculableFood = ObservedFood & {
@@ -164,7 +177,7 @@ export type CalculableFood = ObservedFood & {
 
 export function calculateFoodNutrition(
   food: CalculableFood,
-  match: NutritionMatch | null,
+  match: NutritionMatch | null
 ): CalculatedFood {
   if (food.suspectedDuplicateMilk === true) {
     return {
@@ -178,8 +191,13 @@ export function calculateFoodNutrition(
   }
   if (food.portionMin === null || food.portionMax === null) {
     return {
-      food, profile: null, match: null, ranges: null, includedInTotal: false,
-      unavailableReason: "這項食物的個人食用份量未知；填入份量後才可估算 kcal。",
+      food,
+      profile: null,
+      match: null,
+      ranges: null,
+      includedInTotal: false,
+      unavailableReason:
+        "這項食物的個人食用份量未知；填入份量後才可估算 kcal。",
     };
   }
   const profile = match?.profile ?? null;
@@ -198,7 +216,8 @@ export function calculateFoodNutrition(
   const anchor = effectivePortion(food);
   const useAnchor = Boolean(
     anchor &&
-    (profile.nutrientsPerUnit?.[anchor.unit] || profile.gramsPerUnit[anchor.unit]),
+    (profile.nutrientsPerUnit?.[anchor.unit] ||
+      profile.gramsPerUnit[anchor.unit])
   );
   const calcUnit = useAnchor && anchor ? anchor.unit : food.unit;
   const calcMin = useAnchor && anchor ? anchor.portionMin : food.portionMin;
@@ -230,7 +249,7 @@ export function calculateFoodNutrition(
 
   const grams = portionRangeToGrams(
     { unit: calcUnit, portionMin: calcMin, portionMax: calcMax },
-    profile,
+    profile
   );
   if (!grams) {
     return {
@@ -267,7 +286,9 @@ function addRange(target: NutrientRange, next: NutrientRange): void {
   target.max += next.max;
 }
 
-export function calculateMealNutrition(foods: CalculatedFood[]): CalculatedMeal {
+export function calculateMealNutrition(
+  foods: CalculatedFood[]
+): CalculatedMeal {
   const totals = emptyRanges();
   let includedCount = 0;
 
@@ -302,7 +323,10 @@ export function calculateMealNutrition(foods: CalculatedFood[]): CalculatedMeal 
     midpointCalories: (totals.calories.min + totals.calories.max) / 2,
     // Keep the reliable confirmed subtotal visible, but never call it a
     // complete meal when an unresolved extra serving could change that total.
-    coverage: hasPendingDuplicate && confirmedCoverage === "complete" ? "partial" : confirmedCoverage,
+    coverage:
+      hasPendingDuplicate && confirmedCoverage === "complete"
+        ? "partial"
+        : confirmedCoverage,
     includedCount,
     totalCount: foods.length,
   };
@@ -310,13 +334,11 @@ export function calculateMealNutrition(foods: CalculatedFood[]): CalculatedMeal 
 
 export const DISPLAY_CALORIE_INCREMENT = 5;
 
-export function roundRange(
-  range: NutrientRange,
-  increment = 1,
-): NutrientRange {
+export function roundRange(range: NutrientRange, increment = 1): NutrientRange {
   const eps = 1e-9;
   const min = Math.floor(range.min / increment + eps) * increment;
-  const max = range.max <= 0 ? 0 : Math.ceil(range.max / increment - eps) * increment;
+  const max =
+    range.max <= 0 ? 0 : Math.ceil(range.max / increment - eps) * increment;
   return {
     min: Object.is(min, -0) ? 0 : min,
     max: Object.is(max, -0) ? 0 : max,
@@ -326,7 +348,7 @@ export function roundRange(
 /** Display-rounded 5 kcal range for a single calculated food item. Validates raw bounds before rounding. */
 export function displayFoodCalories(
   food: Pick<CalculatedFood, "includedInTotal" | "ranges">,
-  increment = DISPLAY_CALORIE_INCREMENT,
+  increment = DISPLAY_CALORIE_INCREMENT
 ): NutrientRange | null {
   if (!food.includedInTotal || !food.ranges) return null;
   if (!isValidNutrientRange(food.ranges.calories)) return null;
@@ -340,7 +362,7 @@ export function displayFoodCalories(
  */
 export function displayMealCalories(
   meal: Pick<CalculatedMeal, "foods">,
-  increment = DISPLAY_CALORIE_INCREMENT,
+  increment = DISPLAY_CALORIE_INCREMENT
 ): NutrientRange {
   const total: NutrientRange = { min: 0, max: 0 };
   for (const food of meal.foods) {

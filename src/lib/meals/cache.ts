@@ -9,7 +9,11 @@ type StoredMeals = LocalMeals & {
   draftRevision?: string | null;
   draftUpdatedAt?: number;
 };
-type ScopedDraft = { draft: MealDraft | null; revision: string | null; updatedAt: number };
+type ScopedDraft = {
+  draft: MealDraft | null;
+  revision: string | null;
+  updatedAt: number;
+};
 export interface SavedDraftSummary {
   tabId: string;
   revision: string;
@@ -18,8 +22,11 @@ export interface SavedDraftSummary {
   date: string;
   updatedAt: number;
 }
-const draftKey = (userId: string, tabId: string): IDBValidKey =>
-  ["draft", userId, tabId];
+const draftKey = (userId: string, tabId: string): IDBValidKey => [
+  "draft",
+  userId,
+  tabId,
+];
 const empty = (): LocalMeals => ({ records: [], draft: null, syncedAt: null });
 let memoryTabId: string | null = null;
 let tabReady: Promise<string> | null = null;
@@ -29,7 +36,11 @@ export function prepareDraftTabId(): Promise<string> {
   if (tabReady) return tabReady;
   tabReady = (async () => {
     let stored: string | null = null;
-    try { stored = sessionStorage.getItem("kcalcue-draft-tab"); } catch { /* private mode */ }
+    try {
+      stored = sessionStorage.getItem("kcalcue-draft-tab");
+    } catch {
+      /* private mode */
+    }
     let candidate = stored && uuid.test(stored) ? stored : crypto.randomUUID();
     if (navigator.locks?.request) {
       // sessionStorage can be cloned into a new window with an opener. Hold a
@@ -38,11 +49,19 @@ export function prepareDraftTabId(): Promise<string> {
       for (let attempt = 0; attempt < 4 && !claimed; attempt++) {
         const key = candidate;
         claimed = await new Promise<boolean>((resolve) => {
-          void navigator.locks.request(`kcalcue-draft-tab-${key}`, { ifAvailable: true },
-            async (lock) => {
-              resolve(!!lock);
-              if (lock) await new Promise<void>(() => { /* held until page unload */ });
-            }).catch(() => resolve(false));
+          void navigator.locks
+            .request(
+              `kcalcue-draft-tab-${key}`,
+              { ifAvailable: true },
+              async (lock) => {
+                resolve(!!lock);
+                if (lock)
+                  await new Promise<void>(() => {
+                    /* held until page unload */
+                  });
+              }
+            )
+            .catch(() => resolve(false));
         });
         if (!claimed) candidate = crypto.randomUUID();
       }
@@ -53,7 +72,11 @@ export function prepareDraftTabId(): Promise<string> {
       candidate = crypto.randomUUID();
     }
     memoryTabId = candidate;
-    try { sessionStorage.setItem("kcalcue-draft-tab", candidate); } catch { /* private mode */ }
+    try {
+      sessionStorage.setItem("kcalcue-draft-tab", candidate);
+    } catch {
+      /* private mode */
+    }
     return candidate;
   })();
   return tabReady;
@@ -78,7 +101,7 @@ function open(): Promise<IDBDatabase> {
 async function transact<T>(
   store: string,
   mode: IDBTransactionMode,
-  operation: (store: IDBObjectStore) => IDBRequest<T>,
+  operation: (store: IDBObjectStore) => IDBRequest<T>
 ): Promise<T> {
   const db = await open();
   try {
@@ -97,7 +120,7 @@ export const localMeals = {
     if (tabId) return this.readScoped(userId, tabId);
     return (
       (await transact<LocalMeals | undefined>("accounts", "readonly", (s) =>
-        s.get(userId),
+        s.get(userId)
       )) ?? empty()
     );
   },
@@ -105,22 +128,31 @@ export const localMeals = {
     if (tabId) return this.writeScoped(userId, tabId, state);
     await transact("accounts", "readwrite", (s) => s.put(state, userId));
   },
-  async writeSnapshot(userId: string, state: Pick<LocalMeals, "records" | "syncedAt">) {
+  async writeSnapshot(
+    userId: string,
+    state: Pick<LocalMeals, "records" | "syncedAt">
+  ) {
     const db = await open();
     try {
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction("accounts", "readwrite");
         const store = tx.objectStore("accounts");
         const account = store.get(userId);
-        account.onsuccess = () => store.put({
-          ...((account.result as StoredMeals | undefined) ?? empty()),
-          records: state.records,
-          syncedAt: state.syncedAt,
-        } satisfies StoredMeals, userId);
+        account.onsuccess = () =>
+          store.put(
+            {
+              ...((account.result as StoredMeals | undefined) ?? empty()),
+              records: state.records,
+              syncedAt: state.syncedAt,
+            } satisfies StoredMeals,
+            userId
+          );
         tx.oncomplete = () => resolve();
         tx.onerror = tx.onabort = () => reject(tx.error);
       });
-    } finally { db.close(); }
+    } finally {
+      db.close();
+    }
   },
   // A tab's unsaved work has its own key. A different tab may refresh its
   // account snapshot without changing this draft, even if it loaded earlier.
@@ -133,7 +165,8 @@ export const localMeals = {
         let result = empty();
         const account = store.get(userId);
         account.onsuccess = () => {
-          const stored: StoredMeals = (account.result as StoredMeals | undefined) ?? empty();
+          const stored: StoredMeals =
+            (account.result as StoredMeals | undefined) ?? empty();
           const scoped = store.get(draftKey(userId, tabId));
           scoped.onsuccess = () => {
             let owned = scoped.result as ScopedDraft | undefined;
@@ -141,7 +174,8 @@ export const localMeals = {
               // A fresh tab resumes the latest draft after its original tab
               // closes. A distinct active tab keeps its own scoped copy.
               const revision = stored.draft
-                ? stored.draftRevision ?? crypto.randomUUID() : null;
+                ? (stored.draftRevision ?? crypto.randomUUID())
+                : null;
               owned = {
                 draft: stored.draft ?? null,
                 revision,
@@ -161,9 +195,15 @@ export const localMeals = {
         tx.oncomplete = () => resolve(result);
         tx.onerror = tx.onabort = () => reject(tx.error);
       });
-    } finally { db.close(); }
+    } finally {
+      db.close();
+    }
   },
-  async writeScoped(userId: string, tabId: string, state: LocalMeals): Promise<void> {
+  async writeScoped(
+    userId: string,
+    tabId: string,
+    state: LocalMeals
+  ): Promise<void> {
     const db = await open();
     try {
       await new Promise<void>((resolve, reject) => {
@@ -171,38 +211,60 @@ export const localMeals = {
         const store = tx.objectStore("accounts");
         const account = store.get(userId);
         account.onsuccess = () => {
-          const stored: StoredMeals = (account.result as StoredMeals | undefined) ?? empty();
+          const stored: StoredMeals =
+            (account.result as StoredMeals | undefined) ?? empty();
           const scoped = store.get(draftKey(userId, tabId));
           scoped.onsuccess = () => {
             const prior = scoped.result as ScopedDraft | undefined;
             const revision = state.draft ? crypto.randomUUID() : null;
             const updatedAt = Date.now();
-            const staleSameDraft = !!state.draft && !!prior?.draft &&
+            const staleSameDraft =
+              !!state.draft &&
+              !!prior?.draft &&
               prior.draft.id === state.draft.id &&
               (!stored.draft || stored.draft.id === state.draft.id) &&
               prior.revision !== stored.draftRevision;
             // Clear the rollback copy only if this tab still owns its exact
             // revision. A stale sibling cannot erase a newer edited draft.
-            const clearLegacy = !state.draft && prior?.revision != null &&
+            const clearLegacy =
+              !state.draft &&
+              prior?.revision != null &&
               prior.revision === stored.draftRevision;
-            store.put({
-              records: state.records,
-              syncedAt: state.syncedAt,
-              draft: state.draft && !staleSameDraft
-                ? state.draft : (clearLegacy ? null : stored.draft),
-              draftRevision: state.draft && !staleSameDraft ? revision
-                : clearLegacy ? null : stored.draftRevision,
-              draftUpdatedAt: state.draft && !staleSameDraft ? updatedAt
-                : stored.draftUpdatedAt,
-            } satisfies StoredMeals, userId);
-            store.put({ draft: state.draft, revision, updatedAt } satisfies ScopedDraft,
-              draftKey(userId, tabId));
+            store.put(
+              {
+                records: state.records,
+                syncedAt: state.syncedAt,
+                draft:
+                  state.draft && !staleSameDraft
+                    ? state.draft
+                    : clearLegacy
+                      ? null
+                      : stored.draft,
+                draftRevision:
+                  state.draft && !staleSameDraft
+                    ? revision
+                    : clearLegacy
+                      ? null
+                      : stored.draftRevision,
+                draftUpdatedAt:
+                  state.draft && !staleSameDraft
+                    ? updatedAt
+                    : stored.draftUpdatedAt,
+              } satisfies StoredMeals,
+              userId
+            );
+            store.put(
+              { draft: state.draft, revision, updatedAt } satisfies ScopedDraft,
+              draftKey(userId, tabId)
+            );
           };
         };
         tx.oncomplete = () => resolve();
         tx.onerror = tx.onabort = () => reject(tx.error);
       });
-    } finally { db.close(); }
+    } finally {
+      db.close();
+    }
   },
   async listDrafts(userId: string): Promise<SavedDraftSummary[]> {
     const db = await open();
@@ -215,15 +277,24 @@ export const localMeals = {
           const row = cursor.result;
           if (!row) return;
           const key = row.key;
-          if (Array.isArray(key) && key[0] === "draft" &&
-            key[1] === userId && typeof key[2] === "string") {
+          if (
+            Array.isArray(key) &&
+            key[0] === "draft" &&
+            key[1] === userId &&
+            typeof key[2] === "string"
+          ) {
             const owned = row.value as ScopedDraft;
             if (owned?.draft && typeof owned.revision === "string") {
               const draft = owned.draft;
               drafts.push({
-                tabId: key[2], revision: owned.revision,
+                tabId: key[2],
+                revision: owned.revision,
                 mealId: draft.id,
-                label: draft.items.map((item) => item.displayName).filter(Boolean).join("、") || "未命名草稿",
+                label:
+                  draft.items
+                    .map((item) => item.displayName)
+                    .filter(Boolean)
+                    .join("、") || "未命名草稿",
                 date: draft.date,
                 updatedAt: owned.updatedAt ?? 0,
               });
@@ -231,12 +302,19 @@ export const localMeals = {
           }
           row.continue();
         };
-        tx.oncomplete = () => resolve(drafts.sort((a, b) => b.updatedAt - a.updatedAt));
+        tx.oncomplete = () =>
+          resolve(drafts.sort((a, b) => b.updatedAt - a.updatedAt));
         tx.onerror = tx.onabort = () => reject(tx.error);
       });
-    } finally { db.close(); }
+    } finally {
+      db.close();
+    }
   },
-  async restoreDraft(userId: string, tabId: string, sourceTabId: string): Promise<MealDraft> {
+  async restoreDraft(
+    userId: string,
+    tabId: string,
+    sourceTabId: string
+  ): Promise<MealDraft> {
     const db = await open();
     try {
       return await new Promise<MealDraft>((resolve, reject) => {
@@ -257,25 +335,38 @@ export const localMeals = {
               store.put(prior, draftKey(userId, crypto.randomUUID()));
             // The source tab retains its old revision. The recovered copy
             // needs a new owner so the source cannot later clear its latest.
-            const promoted: ScopedDraft = { ...candidate,
-              revision: crypto.randomUUID(), updatedAt: Date.now() };
+            const promoted: ScopedDraft = {
+              ...candidate,
+              revision: crypto.randomUUID(),
+              updatedAt: Date.now(),
+            };
             store.put(promoted, draftKey(userId, tabId));
             const account = store.get(userId);
             account.onsuccess = () => {
-              const stored = (account.result as StoredMeals | undefined) ?? empty();
+              const stored =
+                (account.result as StoredMeals | undefined) ?? empty();
               // A deliberate recovery becomes the default for a later fresh
               // tab, while the previous draft remains in its scoped row.
-              store.put({ ...stored, draft: promoted.draft,
-                draftRevision: promoted.revision,
-                draftUpdatedAt: promoted.updatedAt } satisfies StoredMeals, userId);
+              store.put(
+                {
+                  ...stored,
+                  draft: promoted.draft,
+                  draftRevision: promoted.revision,
+                  draftUpdatedAt: promoted.updatedAt,
+                } satisfies StoredMeals,
+                userId
+              );
               draft = candidate.draft;
             };
           };
         };
         tx.oncomplete = () => resolve(draft!);
-        tx.onerror = tx.onabort = () => reject(tx.error ?? new Error("Draft unavailable"));
+        tx.onerror = tx.onabort = () =>
+          reject(tx.error ?? new Error("Draft unavailable"));
       });
-    } finally { db.close(); }
+    } finally {
+      db.close();
+    }
   },
   async clearScoped(userId: string, tabId: string): Promise<void> {
     const db = await open();
@@ -289,16 +380,24 @@ export const localMeals = {
           const account = store.get(userId);
           account.onsuccess = () => {
             const stored = account.result as StoredMeals | undefined;
-            if (stored && prior?.revision != null &&
-              prior.revision === stored.draftRevision)
-              store.put({ ...stored, draft: null, draftRevision: null }, userId);
+            if (
+              stored &&
+              prior?.revision != null &&
+              prior.revision === stored.draftRevision
+            )
+              store.put(
+                { ...stored, draft: null, draftRevision: null },
+                userId
+              );
             store.delete(draftKey(userId, tabId));
           };
         };
         tx.oncomplete = () => resolve();
         tx.onerror = tx.onabort = () => reject(tx.error);
       });
-    } finally { db.close(); }
+    } finally {
+      db.close();
+    }
   },
   async clear(userId: string, tabId?: string) {
     if (tabId) return this.clearScoped(userId, tabId);
@@ -320,6 +419,8 @@ export const localMeals = {
         tx.oncomplete = () => resolve();
         tx.onerror = tx.onabort = () => reject(tx.error);
       });
-    } finally { db.close(); }
+    } finally {
+      db.close();
+    }
   },
 };

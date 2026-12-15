@@ -125,24 +125,43 @@ async function fetchOffPage(country, page, paceState) {
       });
       if (response.ok) {
         const payload = await response.json();
-        if (!payload || typeof payload !== "object" || !Array.isArray(payload.products)) {
-          throw new Error(`Malformed OFF response for ${country} page ${page}: missing products array`);
+        if (
+          !payload ||
+          typeof payload !== "object" ||
+          !Array.isArray(payload.products)
+        ) {
+          throw new Error(
+            `Malformed OFF response for ${country} page ${page}: missing products array`
+          );
         }
         return payload;
       }
-      if (RETRYABLE_HTTP_STATUSES.has(response.status) && attempt < MAX_RETRIES) {
-        const retryAfterMs = parseRetryAfterMs(response.headers.get("retry-after"));
+      if (
+        RETRYABLE_HTTP_STATUSES.has(response.status) &&
+        attempt < MAX_RETRIES
+      ) {
+        const retryAfterMs = parseRetryAfterMs(
+          response.headers.get("retry-after")
+        );
         const backoffMs = retryAfterMs ?? Math.min(30_000, 2000 * 2 ** attempt);
-        paceState.nextAllowedAt = Math.max(paceState.nextAllowedAt, Date.now() + backoffMs);
+        paceState.nextAllowedAt = Math.max(
+          paceState.nextAllowedAt,
+          Date.now() + backoffMs
+        );
         continue;
       }
-      throw new NonRetryableHttpError(`HTTP ${response.status} for OFF ${country} page ${page}`);
+      throw new NonRetryableHttpError(
+        `HTTP ${response.status} for OFF ${country} page ${page}`
+      );
     } catch (error) {
       if (error instanceof NonRetryableHttpError) throw error;
       lastError = error;
       if (attempt < MAX_RETRIES) {
         const backoffMs = Math.min(30_000, 2000 * 2 ** attempt);
-        paceState.nextAllowedAt = Math.max(paceState.nextAllowedAt, Date.now() + backoffMs);
+        paceState.nextAllowedAt = Math.max(
+          paceState.nextAllowedAt,
+          Date.now() + backoffMs
+        );
         continue;
       }
     }
@@ -151,7 +170,8 @@ async function fetchOffPage(country, page, paceState) {
 }
 
 function finiteNonNeg(value) {
-  if (typeof value === "number") return Number.isFinite(value) && value >= 0 ? value : null;
+  if (typeof value === "number")
+    return Number.isFinite(value) && value >= 0 ? value : null;
   if (typeof value === "string" && value.trim()) {
     const parsed = Number(value.trim());
     return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
@@ -164,7 +184,12 @@ export function passesAtwaterSanity(kcal, protein, carbs, fat, fiber, alcohol) {
   if (protein + carbs + fat > 105) return false;
   const f = fiber ?? 0;
   const alc = alcohol ?? 0;
-  const low = 4 * protein + 4 * Math.max(0, carbs - f) + 2 * Math.min(carbs, f) + 9 * fat + 7 * alc;
+  const low =
+    4 * protein +
+    4 * Math.max(0, carbs - f) +
+    2 * Math.min(carbs, f) +
+    9 * fat +
+    7 * alc;
   const high = 4 * protein + 4 * carbs + 9 * fat + 7 * alc;
   // Reject 0–5 kcal claims when reported macros imply > 12 kcal (e.g., 0 kcal + 7 g carbs = 28 kcal).
   if (kcal <= 5 && low > 12) return false;
@@ -198,15 +223,21 @@ export function parsePackSize(product) {
   if (MULTIPACK_RE.test(text)) return null;
 
   const numQty = finiteNonNeg(product.product_quantity);
-  const unitRaw = String(product.product_quantity_unit ?? "").trim().toLowerCase();
+  const unitRaw = String(product.product_quantity_unit ?? "")
+    .trim()
+    .toLowerCase();
   if (numQty !== null && numQty > 0) {
     if (unitRaw === "l" || unitRaw === "kg") {
       const scaled = Math.round(numQty * 1000);
-      return scaled >= 5 && scaled <= 1500 ? { amount: scaled, isLiquid: unitRaw === "l" } : null;
+      return scaled >= 5 && scaled <= 1500
+        ? { amount: scaled, isLiquid: unitRaw === "l" }
+        : null;
     }
     if (unitRaw === "ml" || unitRaw === "g") {
       const rounded = Math.round(numQty);
-      return rounded >= 5 && rounded <= 1500 ? { amount: rounded, isLiquid: unitRaw === "ml" } : null;
+      return rounded >= 5 && rounded <= 1500
+        ? { amount: rounded, isLiquid: unitRaw === "ml" }
+        : null;
     }
   }
 
@@ -221,12 +252,17 @@ export function parsePackSize(product) {
 }
 
 export function isLiquidProduct(product, pack, kcal) {
-  const cats = Array.isArray(product.categories_tags) ? product.categories_tags.join(" ").toLowerCase() : "";
+  const cats = Array.isArray(product.categories_tags)
+    ? product.categories_tags.join(" ").toLowerCase()
+    : "";
   const names = `${product.product_name ?? ""} ${product.product_name_zh ?? ""} ${product.product_name_en ?? ""}`;
   // Solid snacks, chips, powders, oils, and high-calorie dry mixes (> 160 kcal/100g) must never get ml=1.
   if (typeof kcal === "number" && kcal > 160) return false;
   if (SOLID_OR_POWDER_NAME_RE.test(names)) return false;
-  if (SOLID_OR_POWDER_CATEGORY_RE.test(cats) && !EXPLICIT_LIQUID_NAME_RE.test(names)) {
+  if (
+    SOLID_OR_POWDER_CATEGORY_RE.test(cats) &&
+    !EXPLICIT_LIQUID_NAME_RE.test(names)
+  ) {
     return false;
   }
 
@@ -235,21 +271,44 @@ export function isLiquidProduct(product, pack, kcal) {
   if (!hasBeverageCat && !hasLiquidName) return false;
 
   if (pack?.isLiquid) return true;
-  if (String(product.nutrition_data_per ?? "").toLowerCase().includes("ml")) return true;
+  if (
+    String(product.nutrition_data_per ?? "")
+      .toLowerCase()
+      .includes("ml")
+  )
+    return true;
   const qty = String(product.quantity ?? "").toLowerCase();
   if (/\b\d+(?:\.\d+)?\s*(?:ml|l)\b/.test(qty)) return true;
   return hasBeverageCat;
 }
 
 function inferOffCategory(product) {
-  const cats = Array.isArray(product.categories_tags) ? product.categories_tags.join(" ").toLowerCase() : "";
-  if (cats.includes("dairies") || cats.includes("milks") || cats.includes("yogurt") || cats.includes("cheese")) {
+  const cats = Array.isArray(product.categories_tags)
+    ? product.categories_tags.join(" ").toLowerCase()
+    : "";
+  if (
+    cats.includes("dairies") ||
+    cats.includes("milks") ||
+    cats.includes("yogurt") ||
+    cats.includes("cheese")
+  ) {
     return "dairy";
   }
-  if (cats.includes("plant-based-beverages") || cats.includes("soy")) return "dairy";
+  if (cats.includes("plant-based-beverages") || cats.includes("soy"))
+    return "dairy";
   if (cats.includes("noodles") || cats.includes("pasta")) return "noodles";
-  if (cats.includes("bread") || cats.includes("biscuit") || cats.includes("cereal")) return "bread";
-  if (cats.includes("sauce") || cats.includes("condiment") || cats.includes("oil")) return "sauce";
+  if (
+    cats.includes("bread") ||
+    cats.includes("biscuit") ||
+    cats.includes("cereal")
+  )
+    return "bread";
+  if (
+    cats.includes("sauce") ||
+    cats.includes("condiment") ||
+    cats.includes("oil")
+  )
+    return "sauce";
   if (cats.includes("chips") || cats.includes("crisps")) return "fried";
   if (cats.includes("seafood") || cats.includes("fish")) return "seafood";
   if (cats.includes("fruit")) return "fruit";
@@ -262,7 +321,10 @@ function escapeRegExp(text) {
 }
 
 function hasLatinBrandToken(text, brandEn) {
-  return new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(brandEn)}(?:[^a-z0-9]|$)`, "i").test(text);
+  return new RegExp(
+    `(?:^|[^a-z0-9])${escapeRegExp(brandEn)}(?:[^a-z0-9]|$)`,
+    "i"
+  ).test(text);
 }
 
 function buildBrandAliases(rawBrands) {
@@ -274,7 +336,10 @@ function buildBrandAliases(rawBrands) {
   const expanded = [...parts];
   const lowerJoined = parts.join(" ").toLowerCase();
   for (const [en, zh] of BRAND_EQUIVALENTS) {
-    if (hasLatinBrandToken(lowerJoined, en) || parts.some((p) => p.includes(zh))) {
+    if (
+      hasLatinBrandToken(lowerJoined, en) ||
+      parts.some((p) => p.includes(zh))
+    ) {
       expanded.push(en, zh);
     }
   }
@@ -302,11 +367,11 @@ function envPositiveInt(name, fallback) {
 export async function fetchOpenFoodFactsHkTwSource(retrievedAt) {
   const hkMaxPages = Math.min(
     envPositiveInt("OFF_HK_MAX_PAGES", DEFAULT_HK_MAX_PAGES),
-    OFF_MAX_ANONYMOUS_PAGES,
+    OFF_MAX_ANONYMOUS_PAGES
   );
   const twMaxPages = Math.min(
     envPositiveInt("OFF_TW_MAX_PAGES", DEFAULT_TW_MAX_PAGES),
-    OFF_MAX_ANONYMOUS_PAGES,
+    OFF_MAX_ANONYMOUS_PAGES
   );
 
   const seenBarcodes = new Set();
@@ -323,7 +388,10 @@ export async function fetchOpenFoodFactsHkTwSource(retrievedAt) {
     skippedFailedAtwater: 0,
   };
 
-  const minIntervalMs = Math.max(250, envPositiveInt("OFF_MIN_INTERVAL_MS", DEFAULT_MIN_INTERVAL_MS));
+  const minIntervalMs = Math.max(
+    250,
+    envPositiveInt("OFF_MIN_INTERVAL_MS", DEFAULT_MIN_INTERVAL_MS)
+  );
   const paceState = { nextAllowedAt: 0, minIntervalMs };
 
   const countryPlan = [
@@ -345,8 +413,14 @@ export async function fetchOpenFoodFactsHkTwSource(retrievedAt) {
 
       for (const product of products) {
         const code = String(product.code ?? "").trim();
-        if (!BARCODE_RE.test(code)) { stats.skippedInvalidBarcode += 1; continue; }
-        if (seenBarcodes.has(code)) { stats.skippedDuplicate += 1; continue; }
+        if (!BARCODE_RE.test(code)) {
+          stats.skippedInvalidBarcode += 1;
+          continue;
+        }
+        if (seenBarcodes.has(code)) {
+          stats.skippedDuplicate += 1;
+          continue;
+        }
 
         const { primary, aliases, searchText } = chooseNames(product);
         const itemBrandAliases = buildBrandAliases(product.brands);
@@ -360,7 +434,12 @@ export async function fetchOpenFoodFactsHkTwSource(retrievedAt) {
         const protein = finiteNonNeg(nutriments.proteins_100g);
         const carbs = finiteNonNeg(nutriments.carbohydrates_100g);
         const fat = finiteNonNeg(nutriments.fat_100g);
-        if (kcal === null || protein === null || carbs === null || fat === null) {
+        if (
+          kcal === null ||
+          protein === null ||
+          carbs === null ||
+          fat === null
+        ) {
           stats.skippedMissingMacros += 1;
           continue;
         }
@@ -380,11 +459,15 @@ export async function fetchOpenFoodFactsHkTwSource(retrievedAt) {
 
         const id = `${SOURCE_KEY}-${code}`;
         const brandDisplay = itemBrandAliases[0];
-        const displayName = primary.toLowerCase().includes(brandDisplay.toLowerCase())
+        const displayName = primary
+          .toLowerCase()
+          .includes(brandDisplay.toLowerCase())
           ? primary
           : `${brandDisplay} ${primary}`.slice(0, 180);
         const unitLabel = liquid ? "100 ml" : "100 g";
-        const packNote = pack ? `；單件包裝約 ${pack.amount} ${liquid ? "ml" : "g"}` : "";
+        const packNote = pack
+          ? `；單件包裝約 ${pack.amount} ${liquid ? "ml" : "g"}`
+          : "";
 
         entries.push({
           id,
@@ -407,9 +490,10 @@ export async function fetchOpenFoodFactsHkTwSource(retrievedAt) {
         });
       }
 
-      const totalPages = typeof payload.count === "number"
-        ? Math.ceil(payload.count / PAGE_SIZE)
-        : maxPages;
+      const totalPages =
+        typeof payload.count === "number"
+          ? Math.ceil(payload.count / PAGE_SIZE)
+          : maxPages;
       if (products.length === 0 || page >= totalPages) break;
     }
   }

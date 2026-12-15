@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { foodAnalysisSchema, type FoodAnalysis } from "@/lib/domain/food-analysis";
+import {
+  foodAnalysisSchema,
+  type FoodAnalysis,
+} from "@/lib/domain/food-analysis";
 import { MERGED_DUPLICATE_MILK_NOTICE } from "@/lib/domain/milk-dedupe";
 import { preparePhotoMilkAnalysis } from "@/lib/domain/photo-milk-analysis";
 import {
@@ -41,9 +44,9 @@ import {
   m6CartonAndGlassAnalysis,
 } from "@/lib/nutrition/m7-milk-dedupe.fixture";
 
-function extractLoggedDiagnostics(
-  spy: { mock: { calls: unknown[][] } },
-): PublicShadowComparisonDiagnostic[] {
+function extractLoggedDiagnostics(spy: {
+  mock: { calls: unknown[][] };
+}): PublicShadowComparisonDiagnostic[] {
   return spy.mock.calls
     .filter((call: unknown[]) => call[0] === RUNTIME_SHADOW_LOG_TAG)
     .map((call: unknown[]) => call[1] as PublicShadowComparisonDiagnostic);
@@ -76,7 +79,7 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
       "1 ",
       " 1",
       "2",
-    ])("remains disabled when KCALCUE_QA_SERVING_SHADOW is %j", value => {
+    ])("remains disabled when KCALCUE_QA_SERVING_SHADOW is %j", (value) => {
       const env: NodeJS.ProcessEnv = { NODE_ENV: "test" };
       if (value !== undefined) {
         env[QA_SERVING_SHADOW_ENV] = value;
@@ -86,8 +89,8 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
       expect(
         evaluateRuntimeShadowEligibility(
           { mode: "live", userId: "qa-user-1", userEmail: "qa@example.com" },
-          env,
-        ),
+          env
+        )
       ).toEqual({ eligible: false, reason: "disabled" });
 
       const result = runMilkServingRuntimeShadow({
@@ -118,7 +121,9 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
         "qa@example.com, invalid-email",
         "qa@example.com,",
         ",qa@example.com",
-        Array.from({ length: 11 }, (_, idx) => `qa-${idx}@example.com`).join(","),
+        Array.from({ length: 11 }, (_, idx) => `qa-${idx}@example.com`).join(
+          ","
+        ),
       ]) {
         const env: NodeJS.ProcessEnv = {
           NODE_ENV: "test",
@@ -132,14 +137,14 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
         expect(
           isQaShadowPrincipalEligible(
             { userId: "qa-user-1", userEmail: "qa@example.com" },
-            env,
-          ),
+            env
+          )
         ).toBe(false);
         expect(
           evaluateRuntimeShadowEligibility(
             { mode: "live", userId: "qa-user-1", userEmail: "qa@example.com" },
-            env,
-          ),
+            env
+          )
         ).toEqual({ eligible: false, reason: "ineligible" });
 
         const result = runMilkServingRuntimeShadow({
@@ -162,14 +167,19 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
         NODE_ENV: "test",
         [QA_SERVING_SHADOW_ENV]: "1",
         [TRIAL_ALLOWED_EMAILS_ENV]: "trial-1@example.com,trial-2@example.com",
-        [QA_SHADOW_ALLOWED_EMAILS_ENV]: "trial-1@example.com,outside-trial@example.com",
+        [QA_SHADOW_ALLOWED_EMAILS_ENV]:
+          "trial-1@example.com,outside-trial@example.com",
       };
       expect(parseAllowedQaEmails(subsetViolationEnv)).toBeNull();
       expect(
         evaluateRuntimeShadowEligibility(
-          { mode: "live", userId: "qa-user-1", userEmail: "trial-1@example.com" },
-          subsetViolationEnv,
-        ),
+          {
+            mode: "live",
+            userId: "qa-user-1",
+            userEmail: "trial-1@example.com",
+          },
+          subsetViolationEnv
+        )
       ).toEqual({ eligible: false, reason: "ineligible" });
     });
 
@@ -177,51 +187,65 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
       const env: NodeJS.ProcessEnv = {
         NODE_ENV: "test",
         [QA_SERVING_SHADOW_ENV]: "1",
-        [TRIAL_ALLOWED_EMAILS_ENV]: "qa-lead@example.com,qa-engineer@example.com,ordinary-trial@example.com",
-        [QA_SHADOW_ALLOWED_EMAILS_ENV]: "qa-lead@example.com, QA-Engineer@example.com",
+        [TRIAL_ALLOWED_EMAILS_ENV]:
+          "qa-lead@example.com,qa-engineer@example.com,ordinary-trial@example.com",
+        [QA_SHADOW_ALLOWED_EMAILS_ENV]:
+          "qa-lead@example.com, QA-Engineer@example.com",
       };
 
       expect(qaServingShadowEnabled(env)).toBe(true);
       expect(
         evaluateRuntimeShadowEligibility(
-          { mode: "live", userId: "qa-user-1", userEmail: "  QA-ENGINEER@EXAMPLE.COM " },
-          env,
-        ),
+          {
+            mode: "live",
+            userId: "qa-user-1",
+            userEmail: "  QA-ENGINEER@EXAMPLE.COM ",
+          },
+          env
+        )
       ).toEqual({ eligible: true });
 
       expect(
         evaluateRuntimeShadowEligibility(
-          { mode: "demo", userId: "qa-user-1", userEmail: "qa-engineer@example.com" },
-          env,
-        ),
+          {
+            mode: "demo",
+            userId: "qa-user-1",
+            userEmail: "qa-engineer@example.com",
+          },
+          env
+        )
       ).toEqual({ eligible: false, reason: "ineligible" });
 
       expect(
         evaluateRuntimeShadowEligibility(
           { mode: "live", userId: "", userEmail: "qa-engineer@example.com" },
-          env,
-        ),
+          env
+        )
       ).toEqual({ eligible: false, reason: "ineligible" });
 
       expect(
         evaluateRuntimeShadowEligibility(
-          { mode: "live", userId: undefined, userEmail: "qa-engineer@example.com" },
-          env,
-        ),
+          {
+            mode: "live",
+            userId: undefined,
+            userEmail: "qa-engineer@example.com",
+          },
+          env
+        )
       ).toEqual({ eligible: false, reason: "ineligible" });
 
       expect(
         evaluateRuntimeShadowEligibility(
           { mode: "live", userId: "qa-user-1", userEmail: "" },
-          env,
-        ),
+          env
+        )
       ).toEqual({ eligible: false, reason: "ineligible" });
 
       expect(
         evaluateRuntimeShadowEligibility(
           { mode: "live", userId: "qa-user-1", userEmail: "not-an-email" },
-          env,
-        ),
+          env
+        )
       ).toEqual({ eligible: false, reason: "ineligible" });
     });
 
@@ -229,8 +253,10 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
       const env: NodeJS.ProcessEnv = {
         NODE_ENV: "test",
         [QA_SERVING_SHADOW_ENV]: "1",
-        [TRIAL_ALLOWED_EMAILS_ENV]: "qa-lead@example.com,qa-engineer@example.com,ordinary-trial@example.com",
-        [QA_SHADOW_ALLOWED_EMAILS_ENV]: "qa-lead@example.com, QA-Engineer@example.com",
+        [TRIAL_ALLOWED_EMAILS_ENV]:
+          "qa-lead@example.com,qa-engineer@example.com,ordinary-trial@example.com",
+        [QA_SHADOW_ALLOWED_EMAILS_ENV]:
+          "qa-lead@example.com, QA-Engineer@example.com",
       };
 
       const nonQaUser = runMilkServingRuntimeShadow({
@@ -289,7 +315,9 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
         env: enabledEnv,
       });
       expect(c3Result.executed).toBe(true);
-      expect(c3Result.diagnostic?.outcomeKind).toBe("uncomparable_without_user_decision");
+      expect(c3Result.diagnostic?.outcomeKind).toBe(
+        "uncomparable_without_user_decision"
+      );
       expect(c3Result.diagnostic?.outcomeReason).toBe("unknown_portion");
       expect(c3Result.diagnostic?.counters).toEqual({
         observedMilkRows: 2,
@@ -314,9 +342,14 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
         env: enabledEnv,
       });
       expect(oatResult.executed).toBe(true);
-      expect(oatResult.diagnostic?.outcomeKind).toBe("uncomparable_without_user_decision");
+      expect(oatResult.diagnostic?.outcomeKind).toBe(
+        "uncomparable_without_user_decision"
+      );
       expect(oatResult.diagnostic?.outcomeReason).toBe("unknown_profile");
-      expect(oatResult.diagnostic?.uncomparableReasons).toEqual(["pending_state", "unknown_profile"]);
+      expect(oatResult.diagnostic?.uncomparableReasons).toEqual([
+        "pending_state",
+        "unknown_profile",
+      ]);
 
       // 1c: Two 250 ml whole-milk rows of the same carton (SH01 before dismiss_group)
       const twoWholeCartonRows = analysis([
@@ -331,7 +364,9 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
         env: enabledEnv,
       });
       expect(wholeResult.executed).toBe(true);
-      expect(wholeResult.diagnostic?.outcomeKind).not.toBe("semantically_equivalent");
+      expect(wholeResult.diagnostic?.outcomeKind).not.toBe(
+        "semantically_equivalent"
+      );
       expect(wholeResult.diagnostic?.counters?.observedMilkRows).toBe(2);
       expect(wholeResult.diagnostic?.counters?.legacyConfirmedUnits).toBe(1);
       expect(wholeResult.diagnostic?.counters?.shadowConfirmedUnits).toBe(1);
@@ -348,14 +383,20 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
         env: enabledEnv,
       });
       expect(m6Result.executed).toBe(true);
-      expect(m6Result.diagnostic?.outcomeKind).toBe("uncomparable_without_user_decision");
-      expect(m6Result.diagnostic?.uncomparableReasons).toContain("unknown_profile");
+      expect(m6Result.diagnostic?.outcomeKind).toBe(
+        "uncomparable_without_user_decision"
+      );
+      expect(m6Result.diagnostic?.uncomparableReasons).toContain(
+        "unknown_profile"
+      );
       expect(m6Result.diagnostic?.counters?.observedMilkRows).toBe(2);
 
       // 2b: Clean carton + separate glass with resolved whole-milk profile -> semantically_equivalent
       const cleanCartonAndGlass = analysis([
         wholeRow("左邊全脂牛奶紙盒", 250, { preparationMethod: "紙盒" }),
-        wholeRow("右邊獨立玻璃杯裝全脂牛奶", 250, { preparationMethod: "玻璃杯" }),
+        wholeRow("右邊獨立玻璃杯裝全脂牛奶", 250, {
+          preparationMethod: "玻璃杯",
+        }),
       ]);
       const eqResult = runMilkServingRuntimeShadow({
         rawAnalysis: cleanCartonAndGlass,
@@ -385,7 +426,7 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
           oatRow("左邊燕麥奶紙盒", 250, { preparationMethod: "紙盒" }),
           oatRow("右邊燕麥奶紙盒", 250, { preparationMethod: "紙盒" }),
         ],
-        ["兩盒燕麥奶"],
+        ["兩盒燕麥奶"]
       );
       const oatResult = runMilkServingRuntimeShadow({
         rawAnalysis: twoOatCartons,
@@ -395,7 +436,9 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
         env: enabledEnv,
       });
       expect(oatResult.executed).toBe(true);
-      expect(oatResult.diagnostic?.outcomeKind).toBe("uncomparable_without_user_decision");
+      expect(oatResult.diagnostic?.outcomeKind).toBe(
+        "uncomparable_without_user_decision"
+      );
       expect(oatResult.diagnostic?.outcomeReason).toBe("unknown_profile");
       expect(oatResult.diagnostic?.counters?.observedMilkRows).toBe(2);
       expect(oatResult.diagnostic?.counters?.legacyPendingSlots).toBe(2);
@@ -414,7 +457,9 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
         env: enabledEnv,
       });
       expect(wholeResult.executed).toBe(true);
-      expect(wholeResult.diagnostic?.outcomeKind).toBe("semantically_equivalent");
+      expect(wholeResult.diagnostic?.outcomeKind).toBe(
+        "semantically_equivalent"
+      );
       expect(wholeResult.diagnostic?.counters).toEqual({
         observedMilkRows: 2,
         legacyConfirmedUnits: 2,
@@ -443,7 +488,9 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
       });
 
       expect(sameResult.executed).toBe(true);
-      expect(sameResult.diagnostic?.outcomeKind).not.toBe("semantically_equivalent");
+      expect(sameResult.diagnostic?.outcomeKind).not.toBe(
+        "semantically_equivalent"
+      );
       expect(sameResult.diagnostic?.counters?.observedMilkRows).toBe(3);
       expect(sameResult.diagnostic?.counters?.legacyConfirmedUnits).toBe(1);
       expect(sameResult.diagnostic?.counters?.shadowConfirmedUnits).toBe(1);
@@ -456,7 +503,7 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
           wholeRow("紙盒全脂牛奶 250ml", 250, { preparationMethod: "紙盒" }),
           wholeRow("包裝全脂牛奶 250ml", 250, { preparationMethod: "紙盒" }),
         ],
-        ["相片只見一盒全脂牛奶 250ml"],
+        ["相片只見一盒全脂牛奶 250ml"]
       );
 
       const ambiguousResult = runMilkServingRuntimeShadow({
@@ -468,10 +515,16 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
       });
 
       expect(ambiguousResult.executed).toBe(true);
-      expect(ambiguousResult.diagnostic?.outcomeKind).not.toBe("semantically_equivalent");
+      expect(ambiguousResult.diagnostic?.outcomeKind).not.toBe(
+        "semantically_equivalent"
+      );
       expect(ambiguousResult.diagnostic?.counters?.observedMilkRows).toBe(3);
-      expect(ambiguousResult.diagnostic?.counters?.legacyConfirmedUnits).toBe(1);
-      expect(ambiguousResult.diagnostic?.counters?.shadowConfirmedUnits).toBe(0);
+      expect(ambiguousResult.diagnostic?.counters?.legacyConfirmedUnits).toBe(
+        1
+      );
+      expect(ambiguousResult.diagnostic?.counters?.shadowConfirmedUnits).toBe(
+        0
+      );
     });
 
     it("5. different milk families (whole + soy + oat P1-A, supported low-fat, and unsupported skim)", () => {
@@ -510,7 +563,9 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
         env: enabledEnv,
       });
       expect(lowFatResult.executed).toBe(true);
-      expect(lowFatResult.diagnostic?.outcomeKind).toBe("semantically_equivalent");
+      expect(lowFatResult.diagnostic?.outcomeKind).toBe(
+        "semantically_equivalent"
+      );
       expect(lowFatResult.diagnostic?.outcomeReason).toBe("equivalent");
 
       const unsupportedSkim = analysis([
@@ -528,20 +583,28 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
         env: enabledEnv,
       });
       expect(unsupportedResult.executed).toBe(true);
-      expect(unsupportedResult.diagnostic?.outcomeKind).toBe("uncomparable_without_user_decision");
-      expect(unsupportedResult.diagnostic?.outcomeReason).toBe("unsupported_reference");
+      expect(unsupportedResult.diagnostic?.outcomeKind).toBe(
+        "uncomparable_without_user_decision"
+      );
+      expect(unsupportedResult.diagnostic?.outcomeReason).toBe(
+        "unsupported_reference"
+      );
     });
 
     it("6. evidence negation, questions, and uncertain descriptions", () => {
       const negatedAndQuestionedCount = analysis(
         [
-          wholeRow("唔係兩盒全脂牛奶，只係一盒 250ml", 250, { preparationMethod: "紙盒" }),
-          wholeRow("係咪兩盒全脂牛奶？未證實，can't see two cartons", 250, { preparationMethod: "紙盒" }),
+          wholeRow("唔係兩盒全脂牛奶，只係一盒 250ml", 250, {
+            preparationMethod: "紙盒",
+          }),
+          wholeRow("係咪兩盒全脂牛奶？未證實，can't see two cartons", 250, {
+            preparationMethod: "紙盒",
+          }),
         ],
         ["唔係兩盒全脂牛奶，只係一盒"],
         {
           uncertaintyReasons: ["係咪兩盒全脂牛奶？未證實"],
-        },
+        }
       );
 
       const result = runMilkServingRuntimeShadow({
@@ -555,7 +618,9 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
       expect(result.executed).toBe(true);
       // Negation and questions must never authorize a second confirmed serving
       expect(result.diagnostic?.counters?.shadowConfirmedUnits).toBe(1);
-      expect(result.diagnostic?.outcomeKind).not.toBe("semantically_equivalent");
+      expect(result.diagnostic?.outcomeKind).not.toBe(
+        "semantically_equivalent"
+      );
     });
 
     it("7. unknown portion and unknown profile", () => {
@@ -569,12 +634,12 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
         userEmail: "qa@example.com",
         env: enabledEnv,
       });
-      expect(portionResult.diagnostic?.outcomeKind).toBe("uncomparable_without_user_decision");
+      expect(portionResult.diagnostic?.outcomeKind).toBe(
+        "uncomparable_without_user_decision"
+      );
       expect(portionResult.diagnostic?.outcomeReason).toBe("unknown_portion");
 
-      const unknownProfileScene = analysis([
-        milkRow("玻璃杯裝牛奶", 250),
-      ]);
+      const unknownProfileScene = analysis([milkRow("玻璃杯裝牛奶", 250)]);
       const profileResult = runMilkServingRuntimeShadow({
         rawAnalysis: unknownProfileScene,
         mode: "live",
@@ -582,7 +647,9 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
         userEmail: "qa@example.com",
         env: enabledEnv,
       });
-      expect(profileResult.diagnostic?.outcomeKind).toBe("uncomparable_without_user_decision");
+      expect(profileResult.diagnostic?.outcomeKind).toBe(
+        "uncomparable_without_user_decision"
+      );
       expect(profileResult.diagnostic?.outcomeReason).toBe("unknown_profile");
     });
 
@@ -598,9 +665,13 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
         userEmail: "qa@example.com",
         env: enabledEnv,
       });
-      expect(pendingResult.diagnostic?.outcomeKind).toBe("uncomparable_without_user_decision");
+      expect(pendingResult.diagnostic?.outcomeKind).toBe(
+        "uncomparable_without_user_decision"
+      );
       expect(pendingResult.diagnostic?.outcomeReason).toBe("pending_state");
-      expect(pendingResult.diagnostic?.uncomparableReasons).toContain("pending_state");
+      expect(pendingResult.diagnostic?.uncomparableReasons).toContain(
+        "pending_state"
+      );
 
       // SH08 semantic difference: structured 1000ml vs consumed 250ml (1L package capacity)
       const sh08Scene = analysis([
@@ -624,7 +695,7 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
           "protein_mismatch",
           "carbs_mismatch",
           "fat_mismatch",
-        ]),
+        ])
       );
     });
 
@@ -655,7 +726,9 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
         uncomparableReasons: [],
         counters: null,
       });
-      expect(JSON.stringify(thrownResult.diagnostic)).not.toContain("SECRET_CANARY_ENGINE_CRASH_NOTE_999");
+      expect(JSON.stringify(thrownResult.diagnostic)).not.toContain(
+        "SECRET_CANARY_ENGINE_CRASH_NOTE_999"
+      );
 
       // 9b: Comparator throws ServingContractError
       const contractErrorResult = runMilkServingRuntimeShadow({
@@ -668,8 +741,12 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
           throw new ServingContractError("forged slot ownership");
         },
       });
-      expect(contractErrorResult.diagnostic?.outcomeKind).toBe("investigation_required");
-      expect(contractErrorResult.diagnostic?.outcomeReason).toBe("invalid_contract");
+      expect(contractErrorResult.diagnostic?.outcomeKind).toBe(
+        "investigation_required"
+      );
+      expect(contractErrorResult.diagnostic?.outcomeReason).toBe(
+        "invalid_contract"
+      );
       expect(contractErrorResult.diagnostic?.failureStage).toBe("engine");
       expect(contractErrorResult.diagnostic?.counters).toBeNull();
 
@@ -680,7 +757,10 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
         { analysisStatus: "success", foods: [] },
         {
           ...c3Run1SingleOatCartonAnalysis,
-          foods: Array.from({ length: 13 }, () => c3Run1SingleOatCartonAnalysis.foods[0]),
+          foods: Array.from(
+            { length: 13 },
+            () => c3Run1SingleOatCartonAnalysis.foods[0]
+          ),
         },
         {
           ...c3Run1SingleOatCartonAnalysis,
@@ -695,15 +775,21 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
           env: enabledEnv,
         });
         expect(badResult.executed).toBe(true);
-        expect(badResult.diagnostic?.outcomeKind).toBe("investigation_required");
+        expect(badResult.diagnostic?.outcomeKind).toBe(
+          "investigation_required"
+        );
         expect(badResult.diagnostic?.outcomeReason).toBe("invalid_contract");
         expect(badResult.diagnostic?.failureStage).toBe("input");
         expect(badResult.diagnostic?.counters).toBeNull();
       }
 
       // 9d: Anti-double-deduplication guard: rejects FoodAnalysis that already went through preparePhotoMilkAnalysis
-      const alreadyPrepared = preparePhotoMilkAnalysis(c3Run1SingleOatCartonAnalysis);
-      expect(alreadyPrepared.foods[0].duplicateMilkNotice).toBe(MERGED_DUPLICATE_MILK_NOTICE);
+      const alreadyPrepared = preparePhotoMilkAnalysis(
+        c3Run1SingleOatCartonAnalysis
+      );
+      expect(alreadyPrepared.foods[0].duplicateMilkNotice).toBe(
+        MERGED_DUPLICATE_MILK_NOTICE
+      );
 
       const doubleDedupeAttempt = runMilkServingRuntimeShadow({
         rawAnalysis: alreadyPrepared,
@@ -713,14 +799,20 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
         env: enabledEnv,
       });
       expect(doubleDedupeAttempt.executed).toBe(true);
-      expect(doubleDedupeAttempt.diagnostic?.outcomeKind).toBe("investigation_required");
-      expect(doubleDedupeAttempt.diagnostic?.outcomeReason).toBe("invalid_contract");
+      expect(doubleDedupeAttempt.diagnostic?.outcomeKind).toBe(
+        "investigation_required"
+      );
+      expect(doubleDedupeAttempt.diagnostic?.outcomeReason).toBe(
+        "invalid_contract"
+      );
       expect(doubleDedupeAttempt.diagnostic?.failureStage).toBe("input");
       expect(doubleDedupeAttempt.diagnostic?.counters).toBeNull();
     });
 
     it("10. never mutates or freezes the caller's rawAnalysis object", () => {
-      const callerRawAnalysis: FoodAnalysis = structuredClone(c3Run1SingleOatCartonAnalysis);
+      const callerRawAnalysis: FoodAnalysis = structuredClone(
+        c3Run1SingleOatCartonAnalysis
+      );
       const beforeSnapshot = structuredClone(callerRawAnalysis);
 
       const result = runMilkServingRuntimeShadow({
@@ -752,7 +844,8 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
       };
 
       const canaries = {
-        base64Photo: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        base64Photo:
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
         foodName: "CANARY_DISPLAY_NAME_OATLY_BARISTA",
         normalizedName: "canary oat milk private label",
         noteText: "CANARY_NOTE_PRIVATE_JOURNAL_ENTRY_DRANK_250ML_AT_HOME",
@@ -764,8 +857,10 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
         unknownText: "CANARY_UNKNOWN_INFO_TEXT",
         userId: "CANARY_UID_firebase_9988776655",
         userEmail: "canary-qa-user@secret-domain.example",
-        bearerToken: "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.CANARY_TOKEN_PAYLOAD",
-        fingerprint: "f0e1d2c3b4a5968778695a4b3c2d1e0ff0e1d2c3b4a5968778695a4b3c2d1e0f",
+        bearerToken:
+          "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.CANARY_TOKEN_PAYLOAD",
+        fingerprint:
+          "f0e1d2c3b4a5968778695a4b3c2d1e0ff0e1d2c3b4a5968778695a4b3c2d1e0f",
       };
 
       const canaryAnalysis: FoodAnalysis = {
@@ -787,7 +882,11 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
           },
         ],
         uncertaintyReasons: [canaries.uncertaintyText],
-        visibleEvidence: [canaries.evidenceText, canaries.base64Photo, canaries.fingerprint],
+        visibleEvidence: [
+          canaries.evidenceText,
+          canaries.base64Photo,
+          canaries.fingerprint,
+        ],
         estimatedInformation: [canaries.estimatedText, canaries.bearerToken],
         unknownInformation: [canaries.unknownText],
       };
@@ -802,7 +901,9 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
 
       expect(result.executed).toBe(true);
       expect(result.diagnostic).not.toBeNull();
-      expect(() => publicShadowComparisonDiagnosticSchema.parse(result.diagnostic)).not.toThrow();
+      expect(() =>
+        publicShadowComparisonDiagnosticSchema.parse(result.diagnostic)
+      ).not.toThrow();
 
       const loggedDiagnostics = extractLoggedDiagnostics(consoleErrorSpy);
       expect(loggedDiagnostics).toHaveLength(1);
@@ -868,7 +969,8 @@ describe("milk-serving-runtime-shadow adapter (Gate C)", () => {
         });
         expect(res.durationMs).toBe(0);
       }
-      const avgShadowOnlyDisabledMs = (performance.now() - shadowOnlyDisabledStart) / iterations;
+      const avgShadowOnlyDisabledMs =
+        (performance.now() - shadowOnlyDisabledStart) / iterations;
 
       const disabledStart = performance.now();
       for (let i = 0; i < iterations; i += 1) {

@@ -15,8 +15,14 @@ import {
   type PortionUnit,
 } from "./food-analysis";
 import type { NutritionMatch, NutritionProfile } from "@/lib/nutrition/types";
-import { normalizeFoodName, type MealPlantMilkContext } from "@/lib/nutrition/canonical";
-import { CATALOG_PROFILE_ID_PREFIX, mergeCompatibleGramsPerUnit } from "@/lib/nutrition/catalog-entry";
+import {
+  normalizeFoodName,
+  type MealPlantMilkContext,
+} from "@/lib/nutrition/canonical";
+import {
+  CATALOG_PROFILE_ID_PREFIX,
+  mergeCompatibleGramsPerUnit,
+} from "@/lib/nutrition/catalog-entry";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
 import {
   photoMilkChoiceByLabel,
@@ -98,7 +104,9 @@ export interface EditableFoodItem extends ObservedFood {
   userMilkTypeChoice?: UserMilkTypeChoice;
 }
 
-export function hasKnownPortion<T extends ObservedFood>(food: T): food is T & FoodEstimate {
+export function hasKnownPortion<T extends ObservedFood>(
+  food: T
+): food is T & FoodEstimate {
   return food.portionMin !== null && food.portionMax !== null;
 }
 
@@ -112,7 +120,7 @@ function stripPortionAnchor<T extends EditableFoodItem>(food: T): T {
 export function renameFoodItem(
   food: EditableFoodItem,
   name: string,
-  originalFood: ObservedFood = food,
+  originalFood: ObservedFood = food
 ): EditableFoodItem {
   const milkChoice = photoMilkChoiceByLabel(name);
   if (
@@ -134,7 +142,7 @@ export function renameFoodItem(
       userMilkTypeChoice: milkChoice.id,
       uncertaintyReasons: stripMilkTypeUncertaintyReasons(
         food.uncertaintyReasons,
-        PHOTO_MILK_OTHER_REASON,
+        PHOTO_MILK_OTHER_REASON
       ),
     };
   }
@@ -153,7 +161,9 @@ export function renameFoodItem(
     displayName: name,
     normalizedName: name,
     identityLevel: namedProfile
-      ? namedProfile.composite ? "dish" : "ingredient"
+      ? namedProfile.composite
+        ? "dish"
+        : "ingredient"
       : originalFood.identityLevel,
     preparationMethod: undefined,
     visibleIngredients: undefined,
@@ -169,10 +179,14 @@ function roundPortion(value: number, unit: PortionUnit): number {
 function anchorMatchesDisplayAtScale(
   item: Pick<
     EditableFoodItem,
-    "unit" | "portionMin" | "portionMax" | "originalPortionMin" | "originalPortionMax"
+    | "unit"
+    | "portionMin"
+    | "portionMax"
+    | "originalPortionMin"
+    | "originalPortionMax"
   >,
   anchor: PortionAnchor,
-  scale: number,
+  scale: number
 ): boolean {
   if (
     item.portionMin === null ||
@@ -183,19 +197,29 @@ function anchorMatchesDisplayAtScale(
     return false;
   }
   return (
-    displayMatchesScaledPortion(anchor.portionMin, item.portionMin, scale, item.unit) &&
-    displayMatchesScaledPortion(anchor.portionMax, item.portionMax, scale, item.unit) &&
+    displayMatchesScaledPortion(
+      anchor.portionMin,
+      item.portionMin,
+      scale,
+      item.unit
+    ) &&
+    displayMatchesScaledPortion(
+      anchor.portionMax,
+      item.portionMax,
+      scale,
+      item.unit
+    ) &&
     displayMatchesScaledPortion(
       anchor.originalPortionMin,
       item.originalPortionMin,
       scale,
-      item.unit,
+      item.unit
     ) &&
     displayMatchesScaledPortion(
       anchor.originalPortionMax,
       item.originalPortionMax,
       scale,
-      item.unit,
+      item.unit
     )
   );
 }
@@ -203,7 +227,7 @@ function anchorMatchesDisplayAtScale(
 function profileConversionScale(
   profile: NutritionProfile | null | undefined,
   fromUnit: PortionUnit,
-  toUnit: PortionUnit,
+  toUnit: PortionUnit
 ): number | null {
   if (!profile) return null;
   const fromFactor = profile.gramsPerUnit[fromUnit];
@@ -223,7 +247,7 @@ function profileConversionScale(
 
 function profileSupportsAnchorUnit(
   profile: NutritionProfile | null | undefined,
-  unit: PortionUnit,
+  unit: PortionUnit
 ): boolean {
   if (!profile) return false;
   if (profile.nutrientsPerUnit?.[unit]) return true;
@@ -233,7 +257,7 @@ function profileSupportsAnchorUnit(
 
 function projectItemToAnchorUnit<T extends EditableFoodItem>(
   item: T,
-  anchor: PortionAnchor,
+  anchor: PortionAnchor
 ): T {
   const nextMin = roundPortion(anchor.portionMin, anchor.unit);
   const nextMax = roundPortion(anchor.portionMax, anchor.unit);
@@ -280,7 +304,7 @@ export interface AnchorReconcileOptions {
 export function reconcilePortionAnchorWithProfile<T extends EditableFoodItem>(
   item: T,
   profile: NutritionProfile | null | undefined,
-  options?: AnchorReconcileOptions,
+  options?: AnchorReconcileOptions
 ): { item: T; anchorDropped: boolean } {
   if (item.portionAnchor === undefined) {
     return { item, anchorDropped: false };
@@ -316,12 +340,17 @@ export function reconcilePortionAnchorWithProfile<T extends EditableFoodItem>(
   const fallbackScale = profileConversionScale(
     options?.allowReprojectFromProfile,
     anchor.unit,
-    item.unit,
+    item.unit
   );
   const fallbackVerified =
-    fallbackScale !== null && anchorMatchesDisplayAtScale(item, anchor, fallbackScale);
+    fallbackScale !== null &&
+    anchorMatchesDisplayAtScale(item, anchor, fallbackScale);
 
-  const authoritativeScale = profileConversionScale(profile, anchor.unit, item.unit);
+  const authoritativeScale = profileConversionScale(
+    profile,
+    anchor.unit,
+    item.unit
+  );
   if (authoritativeScale === null) {
     if (!profile) {
       if (options?.preserveOnUnresolved) {
@@ -352,7 +381,10 @@ export function reconcilePortionAnchorWithProfile<T extends EditableFoodItem>(
       (options?.reprojectOnProfileChange || fallbackVerified) &&
       profileSupportsAnchorUnit(profile, anchor.unit)
     ) {
-      return { item: projectItemToAnchorUnit(item, anchor), anchorDropped: false };
+      return {
+        item: projectItemToAnchorUnit(item, anchor),
+        anchorDropped: false,
+      };
     }
     return { item: stripPortionAnchor(item), anchorDropped: true };
   }
@@ -374,18 +406,34 @@ export function reconcilePortionAnchorWithProfile<T extends EditableFoodItem>(
     };
   }
 
-  const canReproject = Boolean(options?.reprojectOnProfileChange) || fallbackVerified;
+  const canReproject =
+    Boolean(options?.reprojectOnProfileChange) || fallbackVerified;
   if (!canReproject) {
     return { item: stripPortionAnchor(item), anchorDropped: true };
   }
 
-  const nextMin = roundPortion(anchor.portionMin * authoritativeScale, item.unit);
-  const nextMax = roundPortion(anchor.portionMax * authoritativeScale, item.unit);
-  const nextOrigMin = roundPortion(anchor.originalPortionMin * authoritativeScale, item.unit);
-  const nextOrigMax = roundPortion(anchor.originalPortionMax * authoritativeScale, item.unit);
+  const nextMin = roundPortion(
+    anchor.portionMin * authoritativeScale,
+    item.unit
+  );
+  const nextMax = roundPortion(
+    anchor.portionMax * authoritativeScale,
+    item.unit
+  );
+  const nextOrigMin = roundPortion(
+    anchor.originalPortionMin * authoritativeScale,
+    item.unit
+  );
+  const nextOrigMax = roundPortion(
+    anchor.originalPortionMax * authoritativeScale,
+    item.unit
+  );
   if (nextMax > 5000 || nextOrigMax > 5000) {
     if (profileSupportsAnchorUnit(profile, anchor.unit)) {
-      return { item: projectItemToAnchorUnit(item, anchor), anchorDropped: false };
+      return {
+        item: projectItemToAnchorUnit(item, anchor),
+        anchorDropped: false,
+      };
     }
     return { item: stripPortionAnchor(item), anchorDropped: true };
   }
@@ -418,9 +466,13 @@ export function reconcilePortionAnchorWithProfile<T extends EditableFoodItem>(
  */
 export function preservePreviousPortionAnchor<T extends EditableFoodItem>(
   item: T,
-  previous: EditableFoodItem | null | undefined,
+  previous: EditableFoodItem | null | undefined
 ): T {
-  if (item.portionAnchor !== undefined || !previous || !isValidPortionAnchor(previous.portionAnchor)) {
+  if (
+    item.portionAnchor !== undefined ||
+    !previous ||
+    !isValidPortionAnchor(previous.portionAnchor)
+  ) {
     return item;
   }
   if (
@@ -454,9 +506,13 @@ export function preservePreviousPortionAnchor<T extends EditableFoodItem>(
 function isRedundantAnchor(
   food: Pick<
     EditableFoodItem,
-    "unit" | "portionMin" | "portionMax" | "originalPortionMin" | "originalPortionMax"
+    | "unit"
+    | "portionMin"
+    | "portionMax"
+    | "originalPortionMin"
+    | "originalPortionMax"
   >,
-  anchor: PortionAnchor,
+  anchor: PortionAnchor
 ): boolean {
   return (
     anchor.unit === food.unit &&
@@ -482,7 +538,9 @@ function normalizePortionAnchor(anchor: PortionAnchor): PortionAnchor {
   };
 }
 
-export function normalizeEditableFoodPortions<T extends EditableFoodItem>(food: T): T {
+export function normalizeEditableFoodPortions<T extends EditableFoodItem>(
+  food: T
+): T {
   const portionMin = normalizeNullablePortion(food.portionMin);
   const portionMax = normalizeNullablePortion(food.portionMax);
   const originalPortionMin = normalizeNullablePortion(food.originalPortionMin);
@@ -496,7 +554,7 @@ export function normalizeEditableFoodPortions<T extends EditableFoodItem>(food: 
     (anchor.portionMin !== food.portionAnchor.portionMin ||
       anchor.portionMax !== food.portionAnchor.portionMax ||
       anchor.originalPortionMin !== food.portionAnchor.originalPortionMin ||
-      anchor.originalPortionMax !== food.portionAnchor.originalPortionMax),
+      anchor.originalPortionMax !== food.portionAnchor.originalPortionMax)
   );
   if (
     portionMin === food.portionMin &&
@@ -522,7 +580,8 @@ function resolveAnchor(food: EditableFoodItem): PortionAnchor | null {
   if (isValidPortionAnchor(food.portionAnchor)) {
     return normalizePortionAnchor(food.portionAnchor);
   }
-  if (food.originalPortionMin === null || food.originalPortionMax === null) return null;
+  if (food.originalPortionMin === null || food.originalPortionMax === null)
+    return null;
   return {
     unit: food.unit,
     portionMin: normalizePortionNumber(food.portionMin),
@@ -535,14 +594,19 @@ function resolveAnchor(food: EditableFoodItem): PortionAnchor | null {
 
 export function assignEntrySource(
   items: EditableFoodItem[],
-  analysis: FoodAnalysis | null,
+  analysis: FoodAnalysis | null
 ): EditableFoodItem[] {
-  const photoIds = new Set(createEditableFoodItems(analysis?.foods ?? []).map((item) => item.id));
+  const photoIds = new Set(
+    createEditableFoodItems(analysis?.foods ?? []).map((item) => item.id)
+  );
   let changed = false;
   const next = items.map((item) => {
     if (item.entrySource) return item;
     changed = true;
-    const entrySource = item.id.startsWith("manual-") || !photoIds.has(item.id) ? "manual" as const : "photo" as const;
+    const entrySource =
+      item.id.startsWith("manual-") || !photoIds.has(item.id)
+        ? ("manual" as const)
+        : ("photo" as const);
     return { ...item, entrySource };
   });
   return changed ? next : items;
@@ -550,7 +614,7 @@ export function assignEntrySource(
 
 export function createEditableFoodItems(
   foods: ObservedFood[],
-  matches: Array<NutritionMatch | null | undefined> = [],
+  matches: Array<NutritionMatch | null | undefined> = []
 ): EditableFoodItem[] {
   return foods.map((food, index) => {
     const portionMin = normalizeNullablePortion(food.portionMin);
@@ -570,7 +634,7 @@ export function createEditableFoodItems(
 export function applyPortionPreset(
   food: EditableFoodItem,
   preset: PortionPreset,
-  profile?: NutritionProfile | null,
+  profile?: NutritionProfile | null
 ): EditableFoodItem {
   const factors: Record<PortionPreset, readonly [number, number]> = {
     small: [0.75, 0.75],
@@ -581,7 +645,8 @@ export function applyPortionPreset(
 
   // An unknown personal serving has no baseline from which a preset can be
   // calculated. Keep it unknown until the user supplies an amount.
-  if (food.originalPortionMin === null || food.originalPortionMax === null) return food;
+  if (food.originalPortionMin === null || food.originalPortionMax === null)
+    return food;
 
   const anchor = resolveAnchor(food) ?? {
     unit: food.unit,
@@ -591,8 +656,12 @@ export function applyPortionPreset(
     originalPortionMax: food.originalPortionMax,
     unitScale: 1,
   };
-  const nextAnchorMin = normalizePortionNumber(anchor.originalPortionMin * minFactor);
-  const nextAnchorMax = normalizePortionNumber(anchor.originalPortionMax * maxFactor);
+  const nextAnchorMin = normalizePortionNumber(
+    anchor.originalPortionMin * minFactor
+  );
+  const nextAnchorMax = normalizePortionNumber(
+    anchor.originalPortionMax * maxFactor
+  );
 
   const effectiveProfile = profile ?? food.nutritionMatch?.profile ?? null;
   let scale = 1;
@@ -634,10 +703,11 @@ export function applyPortionPreset(
 
 function isValidUnitPortionSnapshot(
   snapshot: UnitPortionSnapshot | null | undefined,
-  expectedUnit?: PortionUnit,
+  expectedUnit?: PortionUnit
 ): snapshot is UnitPortionSnapshot {
   if (!snapshot) return false;
-  if (expectedUnit !== undefined && snapshot.unit !== expectedUnit) return false;
+  if (expectedUnit !== undefined && snapshot.unit !== expectedUnit)
+    return false;
   if (
     !Number.isFinite(snapshot.portionMin) ||
     !Number.isFinite(snapshot.portionMax) ||
@@ -662,17 +732,22 @@ function isValidUnitPortionSnapshot(
 }
 
 function compactItemUnitMemory(
-  memory: ItemUnitPortionMemory | undefined,
+  memory: ItemUnitPortionMemory | undefined
 ): ItemUnitPortionMemory | undefined {
   if (!memory) return undefined;
   const entries = Object.entries(memory.byUnit).filter(([, snap]) =>
-    isValidUnitPortionSnapshot(snap),
+    isValidUnitPortionSnapshot(snap)
   );
-  const byUnit = Object.fromEntries(entries) as Partial<Record<PortionUnit, UnitPortionSnapshot>>;
+  const byUnit = Object.fromEntries(entries) as Partial<
+    Record<PortionUnit, UnitPortionSnapshot>
+  >;
   const lastKnownUnit =
     memory.unknownReason === "unconvertible_switch" &&
     memory.lastKnownUnit &&
-    isValidUnitPortionSnapshot(byUnit[memory.lastKnownUnit], memory.lastKnownUnit)
+    isValidUnitPortionSnapshot(
+      byUnit[memory.lastKnownUnit],
+      memory.lastKnownUnit
+    )
       ? memory.lastKnownUnit
       : undefined;
   if (
@@ -684,9 +759,13 @@ function compactItemUnitMemory(
   }
   return {
     byUnit,
-    ...(memory.unknownReason !== undefined ? { unknownReason: memory.unknownReason } : {}),
+    ...(memory.unknownReason !== undefined
+      ? { unknownReason: memory.unknownReason }
+      : {}),
     ...(lastKnownUnit !== undefined ? { lastKnownUnit } : {}),
-    ...(memory.suppressOriginalFallback ? { suppressOriginalFallback: true } : {}),
+    ...(memory.suppressOriginalFallback
+      ? { suppressOriginalFallback: true }
+      : {}),
   };
 }
 
@@ -694,8 +773,14 @@ function snapshotFromAnchor(anchor: PortionAnchor): UnitPortionSnapshot {
   const normalized = normalizePortionAnchor(anchor);
   const portionMin = roundPortion(normalized.portionMin, normalized.unit);
   const portionMax = roundPortion(normalized.portionMax, normalized.unit);
-  const originalPortionMin = roundPortion(normalized.originalPortionMin, normalized.unit);
-  const originalPortionMax = roundPortion(normalized.originalPortionMax, normalized.unit);
+  const originalPortionMin = roundPortion(
+    normalized.originalPortionMin,
+    normalized.unit
+  );
+  const originalPortionMax = roundPortion(
+    normalized.originalPortionMax,
+    normalized.unit
+  );
   const sameUnitAnchor: PortionAnchor = {
     unit: normalized.unit,
     portionMin: normalized.portionMin,
@@ -718,7 +803,7 @@ function snapshotFromAnchor(anchor: PortionAnchor): UnitPortionSnapshot {
 
 export function recordItemUnitSnapshots(
   memory: ItemUnitPortionMemory | undefined,
-  food: EditableFoodItem,
+  food: EditableFoodItem
 ): ItemUnitPortionMemory {
   const nextByUnit: Partial<Record<PortionUnit, UnitPortionSnapshot>> = {
     ...(memory?.byUnit ?? {}),
@@ -726,8 +811,12 @@ export function recordItemUnitSnapshots(
   if (hasKnownPortion(food)) {
     const portionMin = normalizePortionNumber(food.portionMin);
     const portionMax = normalizePortionNumber(food.portionMax);
-    const originalPortionMin = normalizePortionNumber(food.originalPortionMin ?? food.portionMin);
-    const originalPortionMax = normalizePortionNumber(food.originalPortionMax ?? food.portionMax);
+    const originalPortionMin = normalizePortionNumber(
+      food.originalPortionMin ?? food.portionMin
+    );
+    const originalPortionMax = normalizePortionNumber(
+      food.originalPortionMax ?? food.portionMax
+    );
     const currentSnap: UnitPortionSnapshot = {
       unit: food.unit,
       portionMin,
@@ -744,14 +833,17 @@ export function recordItemUnitSnapshots(
         currentSnap.portionAnchor = normalizedAnchor;
       }
       if (normalizedAnchor.unit !== food.unit) {
-        nextByUnit[normalizedAnchor.unit] = snapshotFromAnchor(normalizedAnchor);
+        nextByUnit[normalizedAnchor.unit] =
+          snapshotFromAnchor(normalizedAnchor);
       }
     }
     nextByUnit[food.unit] = currentSnap;
   }
   return {
     byUnit: nextByUnit,
-    ...(memory?.suppressOriginalFallback ? { suppressOriginalFallback: true } : {}),
+    ...(memory?.suppressOriginalFallback
+      ? { suppressOriginalFallback: true }
+      : {}),
   };
 }
 
@@ -767,7 +859,7 @@ export function pruneConvertibleUnitMemory(
   memory: ItemUnitPortionMemory | undefined,
   activeUnit: PortionUnit,
   profile: NutritionProfile | null | undefined,
-  options?: { preserveUnknownReason?: boolean },
+  options?: { preserveUnknownReason?: boolean }
 ): ItemUnitPortionMemory | undefined {
   if (!memory) return undefined;
   const nextByUnit: Partial<Record<PortionUnit, UnitPortionSnapshot>> = {};
@@ -784,7 +876,9 @@ export function pruneConvertibleUnitMemory(
     ...(options?.preserveUnknownReason && memory.unknownReason !== undefined
       ? { unknownReason: memory.unknownReason }
       : {}),
-    ...(memory.suppressOriginalFallback ? { suppressOriginalFallback: true } : {}),
+    ...(memory.suppressOriginalFallback
+      ? { suppressOriginalFallback: true }
+      : {}),
   });
 }
 
@@ -792,7 +886,7 @@ export function reconcileUnitMemoryWithProfile(
   memory: ItemUnitPortionMemory | undefined,
   activeUnit: PortionUnit,
   hasPortion: boolean,
-  profile: NutritionProfile | null | undefined,
+  profile: NutritionProfile | null | undefined
 ): ItemUnitPortionMemory | undefined {
   if (!memory) return undefined;
   const nextByUnit: Partial<Record<PortionUnit, UnitPortionSnapshot>> = {};
@@ -800,14 +894,27 @@ export function reconcileUnitMemoryWithProfile(
     [PortionUnit, UnitPortionSnapshot | undefined]
   >) {
     if (!isValidUnitPortionSnapshot(snap, unitKey)) continue;
-    if (hasPortion && (unitKey === activeUnit || profileConversionScale(profile, activeUnit, unitKey) !== null)) {
+    if (
+      hasPortion &&
+      (unitKey === activeUnit ||
+        profileConversionScale(profile, activeUnit, unitKey) !== null)
+    ) {
       continue;
     }
     if (snap.portionAnchor && snap.portionAnchor.unit !== snap.unit) {
-      const scale = profileConversionScale(profile, snap.portionAnchor.unit, snap.unit);
-      if (scale === null || !anchorMatchesDisplayAtScale(snap, snap.portionAnchor, scale)) {
+      const scale = profileConversionScale(
+        profile,
+        snap.portionAnchor.unit,
+        snap.unit
+      );
+      if (
+        scale === null ||
+        !anchorMatchesDisplayAtScale(snap, snap.portionAnchor, scale)
+      ) {
         if (!nextByUnit[snap.portionAnchor.unit]) {
-          nextByUnit[snap.portionAnchor.unit] = snapshotFromAnchor(snap.portionAnchor);
+          nextByUnit[snap.portionAnchor.unit] = snapshotFromAnchor(
+            snap.portionAnchor
+          );
         }
         continue;
       }
@@ -816,16 +923,22 @@ export function reconcileUnitMemoryWithProfile(
   }
   return compactItemUnitMemory({
     byUnit: nextByUnit,
-    ...(memory.unknownReason !== undefined ? { unknownReason: memory.unknownReason } : {}),
-    ...(memory.lastKnownUnit !== undefined ? { lastKnownUnit: memory.lastKnownUnit } : {}),
-    ...(memory.suppressOriginalFallback ? { suppressOriginalFallback: true } : {}),
+    ...(memory.unknownReason !== undefined
+      ? { unknownReason: memory.unknownReason }
+      : {}),
+    ...(memory.lastKnownUnit !== undefined
+      ? { lastKnownUnit: memory.lastKnownUnit }
+      : {}),
+    ...(memory.suppressOriginalFallback
+      ? { suppressOriginalFallback: true }
+      : {}),
   });
 }
 
 function restoreItemFromSnapshot(
   food: EditableFoodItem,
   snapshot: UnitPortionSnapshot,
-  profile: NutritionProfile | null,
+  profile: NutritionProfile | null
 ): EditableFoodItem {
   const base: EditableFoodItem = {
     ...stripPortionAnchor(food),
@@ -842,7 +955,9 @@ function restoreItemFromSnapshot(
     }
   }
   if (base.portionAnchor && base.portionAnchor.unit !== base.unit && profile) {
-    return reconcilePortionAnchorWithProfile(base, profile, { preserveOnUnresolved: true }).item;
+    return reconcilePortionAnchorWithProfile(base, profile, {
+      preserveOnUnresolved: true,
+    }).item;
   }
   return base;
 }
@@ -850,19 +965,27 @@ function restoreItemFromSnapshot(
 function originalItemFallbackSnapshot(
   food: EditableFoodItem,
   nextUnit: PortionUnit,
-  originalItem: ConvertPortionUnitOptions["originalItem"],
+  originalItem: ConvertPortionUnitOptions["originalItem"]
 ): UnitPortionSnapshot | null {
   if (!originalItem) return null;
   if (originalItem.id !== food.id) return null;
-  if (normalizeFoodName(originalItem.displayName) !== normalizeFoodName(food.displayName)) {
+  if (
+    normalizeFoodName(originalItem.displayName) !==
+    normalizeFoodName(food.displayName)
+  ) {
     return null;
   }
   if (originalItem.unit !== nextUnit) return null;
-  if (originalItem.portionMin === null || originalItem.portionMax === null) return null;
+  if (originalItem.portionMin === null || originalItem.portionMax === null)
+    return null;
   const portionMin = normalizePortionNumber(originalItem.portionMin);
   const portionMax = normalizePortionNumber(originalItem.portionMax);
-  const originalPortionMin = normalizePortionNumber(originalItem.originalPortionMin ?? portionMin);
-  const originalPortionMax = normalizePortionNumber(originalItem.originalPortionMax ?? portionMax);
+  const originalPortionMin = normalizePortionNumber(
+    originalItem.originalPortionMin ?? portionMin
+  );
+  const originalPortionMax = normalizePortionNumber(
+    originalItem.originalPortionMax ?? portionMax
+  );
   const snap: UnitPortionSnapshot = {
     unit: nextUnit,
     portionMin,
@@ -880,7 +1003,7 @@ function originalItemFallbackSnapshot(
 function findConvertibleRememberedSnapshot(
   byUnit: Partial<Record<PortionUnit, UnitPortionSnapshot>>,
   nextUnit: PortionUnit,
-  profile: NutritionProfile | null,
+  profile: NutritionProfile | null
 ): UnitPortionSnapshot | null {
   if (!profile || !profile.gramsPerUnit[nextUnit]) return null;
   const priority: PortionUnit[] = ["g", "ml", "bowl", "cup", "piece"];
@@ -898,12 +1021,18 @@ function convertKnownItemUsingScale(
   food: EditableFoodItem,
   anchor: PortionAnchor,
   nextUnit: PortionUnit,
-  scale: number,
+  scale: number
 ): EditableFoodItem {
   const portionMin = roundPortion(anchor.portionMin * scale, nextUnit);
   const portionMax = roundPortion(anchor.portionMax * scale, nextUnit);
-  const originalPortionMin = roundPortion(anchor.originalPortionMin * scale, nextUnit);
-  const originalPortionMax = roundPortion(anchor.originalPortionMax * scale, nextUnit);
+  const originalPortionMin = roundPortion(
+    anchor.originalPortionMin * scale,
+    nextUnit
+  );
+  const originalPortionMax = roundPortion(
+    anchor.originalPortionMax * scale,
+    nextUnit
+  );
 
   const nextAnchor: PortionAnchor = {
     unit: anchor.unit,
@@ -932,7 +1061,7 @@ export function convertPortionUnitWithMemory(
   food: EditableFoodItem,
   nextUnit: PortionUnit,
   profile: NutritionProfile | null,
-  options?: ConvertPortionUnitOptions,
+  options?: ConvertPortionUnitOptions
 ): ConvertPortionUnitResult {
   const memory = options?.memory;
   if (food.unit === nextUnit) {
@@ -946,26 +1075,47 @@ export function convertPortionUnitWithMemory(
         const restored = restoreItemFromSnapshot(food, remembered, profile);
         const nextMemory = compactItemUnitMemory({
           byUnit: memory.byUnit,
-          ...(memory.suppressOriginalFallback ? { suppressOriginalFallback: true } : {}),
+          ...(memory.suppressOriginalFallback
+            ? { suppressOriginalFallback: true }
+            : {}),
         });
         return { item: restored, memory: nextMemory };
       }
 
-      const convertibleSnap = findConvertibleRememberedSnapshot(memory.byUnit, nextUnit, profile);
+      const convertibleSnap = findConvertibleRememberedSnapshot(
+        memory.byUnit,
+        nextUnit,
+        profile
+      );
       if (convertibleSnap) {
-        const restoredBase = restoreItemFromSnapshot(food, convertibleSnap, profile);
-        const converted = convertPortionUnitWithMemory(restoredBase, nextUnit, profile, {
-          memory: compactItemUnitMemory({
-            byUnit: memory.byUnit,
-            ...(memory.suppressOriginalFallback ? { suppressOriginalFallback: true } : {}),
-          }),
-          originalItem: options?.originalItem,
-        });
+        const restoredBase = restoreItemFromSnapshot(
+          food,
+          convertibleSnap,
+          profile
+        );
+        const converted = convertPortionUnitWithMemory(
+          restoredBase,
+          nextUnit,
+          profile,
+          {
+            memory: compactItemUnitMemory({
+              byUnit: memory.byUnit,
+              ...(memory.suppressOriginalFallback
+                ? { suppressOriginalFallback: true }
+                : {}),
+            }),
+            originalItem: options?.originalItem,
+          }
+        );
         return converted;
       }
 
       if (!memory.suppressOriginalFallback) {
-        const originalSnap = originalItemFallbackSnapshot(food, nextUnit, options?.originalItem);
+        const originalSnap = originalItemFallbackSnapshot(
+          food,
+          nextUnit,
+          options?.originalItem
+        );
         if (originalSnap) {
           const restored = restoreItemFromSnapshot(food, originalSnap, profile);
           const nextMemory = compactItemUnitMemory({
@@ -998,8 +1148,12 @@ export function convertPortionUnitWithMemory(
     unit: food.unit,
     portionMin: normalizePortionNumber(food.portionMin),
     portionMax: normalizePortionNumber(food.portionMax),
-    originalPortionMin: normalizePortionNumber(food.originalPortionMin ?? food.portionMin),
-    originalPortionMax: normalizePortionNumber(food.originalPortionMax ?? food.portionMax),
+    originalPortionMin: normalizePortionNumber(
+      food.originalPortionMin ?? food.portionMin
+    ),
+    originalPortionMax: normalizePortionNumber(
+      food.originalPortionMax ?? food.portionMax
+    ),
     unitScale: 1,
   };
 
@@ -1008,7 +1162,10 @@ export function convertPortionUnitWithMemory(
   const returningToAnchor =
     nextUnit === anchor.unit &&
     isValidPortionAnchor(food.portionAnchor) &&
-    (!profile || Boolean(profile.gramsPerUnit[nextUnit] || profile.nutrientsPerUnit?.[nextUnit]));
+    (!profile ||
+      Boolean(
+        profile.gramsPerUnit[nextUnit] || profile.nutrientsPerUnit?.[nextUnit]
+      ));
   if (!returningToAnchor && (!anchorFactor || !nextFactor)) {
     const recorded = recordItemUnitSnapshots(memory, food);
     const remembered = recorded.byUnit[nextUnit];
@@ -1019,9 +1176,17 @@ export function convertPortionUnitWithMemory(
       };
     }
 
-    const convertibleSnap = findConvertibleRememberedSnapshot(recorded.byUnit, nextUnit, profile);
+    const convertibleSnap = findConvertibleRememberedSnapshot(
+      recorded.byUnit,
+      nextUnit,
+      profile
+    );
     if (convertibleSnap) {
-      const restoredBase = restoreItemFromSnapshot(food, convertibleSnap, profile);
+      const restoredBase = restoreItemFromSnapshot(
+        food,
+        convertibleSnap,
+        profile
+      );
       return convertPortionUnitWithMemory(restoredBase, nextUnit, profile, {
         memory: compactItemUnitMemory(recorded),
         originalItem: options?.originalItem,
@@ -1029,7 +1194,11 @@ export function convertPortionUnitWithMemory(
     }
 
     if (!recorded.suppressOriginalFallback) {
-      const originalSnap = originalItemFallbackSnapshot(food, nextUnit, options?.originalItem);
+      const originalSnap = originalItemFallbackSnapshot(
+        food,
+        nextUnit,
+        options?.originalItem
+      );
       if (originalSnap) {
         return {
           item: restoreItemFromSnapshot(food, originalSnap, profile),
@@ -1067,7 +1236,7 @@ export function convertPortionUnit(
   food: EditableFoodItem,
   nextUnit: PortionUnit,
   profile: NutritionProfile | null,
-  options?: ConvertPortionUnitOptions,
+  options?: ConvertPortionUnitOptions
 ): EditableFoodItem {
   return convertPortionUnitWithMemory(food, nextUnit, profile, options).item;
 }
@@ -1082,7 +1251,7 @@ export interface PortionUnitClassification {
 export function classifyPortionUnits(
   food: EditableFoodItem,
   profile: NutritionProfile | null,
-  options?: ConvertPortionUnitOptions,
+  options?: ConvertPortionUnitOptions
 ): PortionUnitClassification {
   const memory = options?.memory;
   const isUnconvertibleSwitch =
@@ -1092,7 +1261,10 @@ export function classifyPortionUnits(
     if (!isUnconvertibleSwitch) return null;
     if (
       memory?.lastKnownUnit &&
-      isValidUnitPortionSnapshot(memory.byUnit[memory.lastKnownUnit], memory.lastKnownUnit)
+      isValidUnitPortionSnapshot(
+        memory.byUnit[memory.lastKnownUnit],
+        memory.lastKnownUnit
+      )
     ) {
       return memory.lastKnownUnit;
     }
@@ -1132,10 +1304,13 @@ export function classifyPortionUnits(
         profileConversionScale(profile, anchorUnit, unit) !== null;
       const hasRemembered =
         isValidUnitPortionSnapshot(memory?.byUnit[unit], unit) ||
-        (memory ? findConvertibleRememberedSnapshot(memory.byUnit, unit, profile) !== null : false) ||
+        (memory
+          ? findConvertibleRememberedSnapshot(memory.byUnit, unit, profile) !==
+            null
+          : false) ||
         Boolean(
           !memory?.suppressOriginalFallback &&
-          originalItemFallbackSnapshot(food, unit, options?.originalItem),
+          originalItemFallbackSnapshot(food, unit, options?.originalItem)
         );
       if (canScale || hasRemembered) {
         autoConvertible.push(unit);
@@ -1145,10 +1320,11 @@ export function classifyPortionUnits(
     } else if (isUnconvertibleSwitch && memory) {
       const canRestore =
         isValidUnitPortionSnapshot(memory.byUnit[unit], unit) ||
-        findConvertibleRememberedSnapshot(memory.byUnit, unit, profile) !== null ||
+        findConvertibleRememberedSnapshot(memory.byUnit, unit, profile) !==
+          null ||
         Boolean(
           !memory.suppressOriginalFallback &&
-          originalItemFallbackSnapshot(food, unit, options?.originalItem),
+          originalItemFallbackSnapshot(food, unit, options?.originalItem)
         );
       if (canRestore) {
         autoConvertible.push(unit);
@@ -1181,9 +1357,12 @@ export function resolveTrustedUnitProfile(
     mealContext?: MealPlantMilkContext;
     memory?: ItemUnitPortionMemory;
     existingMatch?: NutritionMatch | null;
-  },
+  }
 ): { profile: NutritionProfile | null; match: NutritionMatch | null } {
-  let match = options.existingMatch !== undefined ? options.existingMatch : (item.nutritionMatch ?? null);
+  let match =
+    options.existingMatch !== undefined
+      ? options.existingMatch
+      : (item.nutritionMatch ?? null);
   let profile = match?.includedInTotal ? (match.profile ?? null) : null;
   if (
     match?.includedInTotal &&
@@ -1194,7 +1373,10 @@ export function resolveTrustedUnitProfile(
   ) {
     const localFallback = options.provider.resolve(item, options.mealContext);
     if (localFallback.includedInTotal && localFallback.profile) {
-      const merged = mergeCompatibleGramsPerUnit(profile, localFallback.profile);
+      const merged = mergeCompatibleGramsPerUnit(
+        profile,
+        localFallback.profile
+      );
       if (merged !== profile) {
         profile = merged;
         match = { ...match, profile: merged };
@@ -1216,8 +1398,9 @@ export function resolveTrustedUnitProfile(
   }
   if (options.memory?.unknownReason === "unconvertible_switch") {
     const rememberedSnap =
-      (options.memory.lastKnownUnit ? options.memory.byUnit[options.memory.lastKnownUnit] : undefined) ??
-      Object.values(options.memory.byUnit)[0];
+      (options.memory.lastKnownUnit
+        ? options.memory.byUnit[options.memory.lastKnownUnit]
+        : undefined) ?? Object.values(options.memory.byUnit)[0];
     if (rememberedSnap) {
       const resolved = options.provider.resolve(
         {
@@ -1226,7 +1409,7 @@ export function resolveTrustedUnitProfile(
           portionMin: rememberedSnap.portionMin,
           portionMax: rememberedSnap.portionMax,
         },
-        options.mealContext,
+        options.mealContext
       );
       return {
         profile: resolved.includedInTotal ? (resolved.profile ?? null) : null,

@@ -15,10 +15,7 @@ import type {
 } from "./types";
 
 export type IdentityKind =
-  | "named_dish"
-  | "dish_class"
-  | "specific_food"
-  | "generic_ingredient";
+  "named_dish" | "dish_class" | "specific_food" | "generic_ingredient";
 
 export const IDENTITY_KIND_RANK: Record<IdentityKind, number> = {
   named_dish: 4,
@@ -47,9 +44,18 @@ interface IdentityHit extends TermRule {
 type IdentityFamily = "starch" | "protein" | "sauce" | "dish" | "other";
 
 const PREPARATION_RULES: PreparationRule[] = [
-  { keys: ["pan-seared", "pan seared", "pan-fried", "pan fried", "香煎", "煎"], preparation: "pan_fried" },
-  { keys: ["stir-fried", "stir fried", "stirfried", "炒"], preparation: "stir_fried" },
-  { keys: ["deep-fried", "deep fried", "油炸", "炸"], preparation: "deep_fried" },
+  {
+    keys: ["pan-seared", "pan seared", "pan-fried", "pan fried", "香煎", "煎"],
+    preparation: "pan_fried",
+  },
+  {
+    keys: ["stir-fried", "stir fried", "stirfried", "炒"],
+    preparation: "stir_fried",
+  },
+  {
+    keys: ["deep-fried", "deep fried", "油炸", "炸"],
+    preparation: "deep_fried",
+  },
   { keys: ["grilled", "roasted", "roast", "烤"], preparation: "grilled" },
   { keys: ["steamed", "蒸"], preparation: "steamed" },
   { keys: ["boiled", "烚", "水煮"], preparation: "boiled" },
@@ -58,9 +64,27 @@ const PREPARATION_RULES: PreparationRule[] = [
 ];
 
 const IDENTITY_RULES: TermRule[] = [
-  { keys: ["risotto", "意大利飯", "italian rice"], canonicalName: "risotto", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
-  { keys: ["baked rice", "焗飯"], canonicalName: "baked-rice", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
-  { keys: ["braised rice", "燴飯"], canonicalName: "braised-rice", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
+  {
+    keys: ["risotto", "意大利飯", "italian rice"],
+    canonicalName: "risotto",
+    category: "mixed",
+    kind: "named_dish",
+    qualifiers: ["composite"],
+  },
+  {
+    keys: ["baked rice", "焗飯"],
+    canonicalName: "baked-rice",
+    category: "mixed",
+    kind: "named_dish",
+    qualifiers: ["composite"],
+  },
+  {
+    keys: ["braised rice", "燴飯"],
+    canonicalName: "braised-rice",
+    category: "mixed",
+    kind: "named_dish",
+    qualifiers: ["composite"],
+  },
   {
     keys: [
       "fried rice",
@@ -106,25 +130,175 @@ const IDENTITY_RULES: TermRule[] = [
     kind: "named_dish",
     qualifiers: ["composite"],
   },
-  { keys: ["claypot rice", "clay pot rice", "煲仔飯"], canonicalName: "claypot-rice", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
-  { keys: ["donburi", "丼飯", "丼"], canonicalName: "donburi", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
-  { keys: ["bibimbap", "石鍋拌飯", "拌飯"], canonicalName: "bibimbap", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
-  { keys: ["chow mein", "lo mein", "fried noodles", "stir-fried noodles", "stir fried noodles", "fried udon", "stir-fried udon", "stir fried udon", "yaki udon", "yakiudon", "炒麵", "撈麵", "炒烏冬", "乾炒烏冬", "干炒烏冬"], canonicalName: "fried-noodles", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
-  { keys: ["wonton noodles", "wonton noodle soup", "wonton mein", "雲吞麵", "餛飩麵"], canonicalName: "wonton-noodle-soup", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
-  { keys: ["noodle soup", "soup noodles", "noodles in soup", "noodles in broth", "湯麵", "清湯麵"], canonicalName: "noodle-soup", category: "mixed", kind: "dish_class", qualifiers: ["composite"] },
-  { keys: ["rice noodle roll", "rice rolls", "cheung fun", "腸粉"], canonicalName: "rice-noodle-roll", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
-  { keys: ["century egg pork congee", "pork congee", "皮蛋瘦肉粥"], canonicalName: "congee", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
-  { keys: ["congee", "rice porridge", "白粥", "粥"], canonicalName: "congee", category: "mixed", kind: "dish_class", qualifiers: ["composite"] },
-  { keys: ["hong kong milk tea", "milk tea", "港式奶茶", "奶茶"], canonicalName: "milk-tea", category: "dairy", kind: "named_dish", qualifiers: ["composite"] },
-  { keys: ["carbonara", "spaghetti carbonara"], canonicalName: "carbonara", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
-  { keys: ["bolognese", "spaghetti bolognese", "肉醬意粉", "肉醬意大利粉", "肉醬麵", "肉醬"], canonicalName: "bolognese", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
-  { keys: ["ramen", "拉麵"], canonicalName: "ramen", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
-  { keys: ["laksa", "喇沙", "叻沙"], canonicalName: "laksa", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
-  { keys: ["pasta with sauce", "spaghetti", "pasta", "意粉", "意大利粉"], canonicalName: "pasta", category: "mixed", kind: "dish_class", qualifiers: ["composite"] },
-  { keys: ["beef curry", "咖喱牛腩", "咖哩牛腩", "咖喱", "咖哩", "curry"], canonicalName: "curry", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
-  { keys: ["stew", "stewed", "燉"], canonicalName: "stew", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
-  { keys: ["casserole"], canonicalName: "casserole", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
-  { keys: ["hotpot", "hot pot", "火鍋"], canonicalName: "hotpot", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
+  {
+    keys: ["claypot rice", "clay pot rice", "煲仔飯"],
+    canonicalName: "claypot-rice",
+    category: "mixed",
+    kind: "named_dish",
+    qualifiers: ["composite"],
+  },
+  {
+    keys: ["donburi", "丼飯", "丼"],
+    canonicalName: "donburi",
+    category: "mixed",
+    kind: "named_dish",
+    qualifiers: ["composite"],
+  },
+  {
+    keys: ["bibimbap", "石鍋拌飯", "拌飯"],
+    canonicalName: "bibimbap",
+    category: "mixed",
+    kind: "named_dish",
+    qualifiers: ["composite"],
+  },
+  {
+    keys: [
+      "chow mein",
+      "lo mein",
+      "fried noodles",
+      "stir-fried noodles",
+      "stir fried noodles",
+      "fried udon",
+      "stir-fried udon",
+      "stir fried udon",
+      "yaki udon",
+      "yakiudon",
+      "炒麵",
+      "撈麵",
+      "炒烏冬",
+      "乾炒烏冬",
+      "干炒烏冬",
+    ],
+    canonicalName: "fried-noodles",
+    category: "mixed",
+    kind: "named_dish",
+    qualifiers: ["composite"],
+  },
+  {
+    keys: [
+      "wonton noodles",
+      "wonton noodle soup",
+      "wonton mein",
+      "雲吞麵",
+      "餛飩麵",
+    ],
+    canonicalName: "wonton-noodle-soup",
+    category: "mixed",
+    kind: "named_dish",
+    qualifiers: ["composite"],
+  },
+  {
+    keys: [
+      "noodle soup",
+      "soup noodles",
+      "noodles in soup",
+      "noodles in broth",
+      "湯麵",
+      "清湯麵",
+    ],
+    canonicalName: "noodle-soup",
+    category: "mixed",
+    kind: "dish_class",
+    qualifiers: ["composite"],
+  },
+  {
+    keys: ["rice noodle roll", "rice rolls", "cheung fun", "腸粉"],
+    canonicalName: "rice-noodle-roll",
+    category: "mixed",
+    kind: "named_dish",
+    qualifiers: ["composite"],
+  },
+  {
+    keys: ["century egg pork congee", "pork congee", "皮蛋瘦肉粥"],
+    canonicalName: "congee",
+    category: "mixed",
+    kind: "named_dish",
+    qualifiers: ["composite"],
+  },
+  {
+    keys: ["congee", "rice porridge", "白粥", "粥"],
+    canonicalName: "congee",
+    category: "mixed",
+    kind: "dish_class",
+    qualifiers: ["composite"],
+  },
+  {
+    keys: ["hong kong milk tea", "milk tea", "港式奶茶", "奶茶"],
+    canonicalName: "milk-tea",
+    category: "dairy",
+    kind: "named_dish",
+    qualifiers: ["composite"],
+  },
+  {
+    keys: ["carbonara", "spaghetti carbonara"],
+    canonicalName: "carbonara",
+    category: "mixed",
+    kind: "named_dish",
+    qualifiers: ["composite"],
+  },
+  {
+    keys: [
+      "bolognese",
+      "spaghetti bolognese",
+      "肉醬意粉",
+      "肉醬意大利粉",
+      "肉醬麵",
+      "肉醬",
+    ],
+    canonicalName: "bolognese",
+    category: "mixed",
+    kind: "named_dish",
+    qualifiers: ["composite"],
+  },
+  {
+    keys: ["ramen", "拉麵"],
+    canonicalName: "ramen",
+    category: "mixed",
+    kind: "named_dish",
+    qualifiers: ["composite"],
+  },
+  {
+    keys: ["laksa", "喇沙", "叻沙"],
+    canonicalName: "laksa",
+    category: "mixed",
+    kind: "named_dish",
+    qualifiers: ["composite"],
+  },
+  {
+    keys: ["pasta with sauce", "spaghetti", "pasta", "意粉", "意大利粉"],
+    canonicalName: "pasta",
+    category: "mixed",
+    kind: "dish_class",
+    qualifiers: ["composite"],
+  },
+  {
+    keys: ["beef curry", "咖喱牛腩", "咖哩牛腩", "咖喱", "咖哩", "curry"],
+    canonicalName: "curry",
+    category: "mixed",
+    kind: "named_dish",
+    qualifiers: ["composite"],
+  },
+  {
+    keys: ["stew", "stewed", "燉"],
+    canonicalName: "stew",
+    category: "mixed",
+    kind: "named_dish",
+    qualifiers: ["composite"],
+  },
+  {
+    keys: ["casserole"],
+    canonicalName: "casserole",
+    category: "mixed",
+    kind: "named_dish",
+    qualifiers: ["composite"],
+  },
+  {
+    keys: ["hotpot", "hot pot", "火鍋"],
+    canonicalName: "hotpot",
+    category: "mixed",
+    kind: "named_dish",
+    qualifiers: ["composite"],
+  },
   {
     keys: [
       "cream soup",
@@ -146,22 +320,140 @@ const IDENTITY_RULES: TermRule[] = [
     kind: "named_dish",
     qualifiers: ["composite"],
   },
-  { keys: ["pizza"], canonicalName: "pizza", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
-  { keys: ["burrito"], canonicalName: "burrito", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
-  { keys: ["wrap"], canonicalName: "wrap", category: "mixed", kind: "dish_class", qualifiers: ["composite"] },
-  { keys: ["sandwich", "sandwiches", "三文治", "三明治"], canonicalName: "sandwich", category: "mixed", kind: "dish_class", qualifiers: ["composite"] },
-  { keys: ["dumpling", "gyoza", "水餃", "鍋貼", "餃子"], canonicalName: "dumpling", category: "mixed", kind: "named_dish", qualifiers: ["composite"] },
-  { keys: ["chicken wings", "chicken wing", "roasted chicken wings", "雞翼", "鸡翼", "雞翅", "鸡翅"], canonicalName: "chicken-wings", category: "poultry", kind: "specific_food" },
-  { keys: ["chicken breast", "chicken-breast", "雞胸肉", "雞胸扒", "雞胸"], canonicalName: "chicken-breast", category: "poultry", kind: "specific_food" },
-  { keys: ["chicken thigh", "chicken steak", "chicken cutlet", "雞扒", "雞腿", "雞脾"], canonicalName: "chicken-thigh", category: "poultry", kind: "specific_food" },
-  { keys: ["chicken", "雞肉"], canonicalName: "chicken", category: "poultry", kind: "generic_ingredient" },
-  { keys: ["beef steak", "beef", "牛扒", "牛肉"], canonicalName: "beef", category: "beef", kind: "generic_ingredient" },
-  { keys: ["luncheon meat", "spam", "午餐肉"], canonicalName: "luncheon-meat", category: "pork", kind: "specific_food" },
-  { keys: ["sliced ham", "ham", "火腿片", "火腿"], canonicalName: "ham", category: "pork", kind: "specific_food" },
-  { keys: ["pork sausage", "frankfurter", "sausage", "香腸", "香肠", "腸仔", "肠仔"], canonicalName: "sausage", category: "pork", kind: "specific_food" },
-  { keys: ["pork chop", "pork", "豬扒", "豬肉"], canonicalName: "pork", category: "pork", kind: "generic_ingredient" },
-  { keys: ["salmon", "三文魚"], canonicalName: "salmon", category: "seafood", kind: "specific_food" },
-  { keys: ["cooked shrimp", "shrimp", "prawns", "prawn", "蝦仁", "虾仁", "鮮蝦", "大蝦", "蝦"], canonicalName: "shrimp", category: "seafood", kind: "specific_food" },
+  {
+    keys: ["pizza"],
+    canonicalName: "pizza",
+    category: "mixed",
+    kind: "named_dish",
+    qualifiers: ["composite"],
+  },
+  {
+    keys: ["burrito"],
+    canonicalName: "burrito",
+    category: "mixed",
+    kind: "named_dish",
+    qualifiers: ["composite"],
+  },
+  {
+    keys: ["wrap"],
+    canonicalName: "wrap",
+    category: "mixed",
+    kind: "dish_class",
+    qualifiers: ["composite"],
+  },
+  {
+    keys: ["sandwich", "sandwiches", "三文治", "三明治"],
+    canonicalName: "sandwich",
+    category: "mixed",
+    kind: "dish_class",
+    qualifiers: ["composite"],
+  },
+  {
+    keys: ["dumpling", "gyoza", "水餃", "鍋貼", "餃子"],
+    canonicalName: "dumpling",
+    category: "mixed",
+    kind: "named_dish",
+    qualifiers: ["composite"],
+  },
+  {
+    keys: [
+      "chicken wings",
+      "chicken wing",
+      "roasted chicken wings",
+      "雞翼",
+      "鸡翼",
+      "雞翅",
+      "鸡翅",
+    ],
+    canonicalName: "chicken-wings",
+    category: "poultry",
+    kind: "specific_food",
+  },
+  {
+    keys: ["chicken breast", "chicken-breast", "雞胸肉", "雞胸扒", "雞胸"],
+    canonicalName: "chicken-breast",
+    category: "poultry",
+    kind: "specific_food",
+  },
+  {
+    keys: [
+      "chicken thigh",
+      "chicken steak",
+      "chicken cutlet",
+      "雞扒",
+      "雞腿",
+      "雞脾",
+    ],
+    canonicalName: "chicken-thigh",
+    category: "poultry",
+    kind: "specific_food",
+  },
+  {
+    keys: ["chicken", "雞肉"],
+    canonicalName: "chicken",
+    category: "poultry",
+    kind: "generic_ingredient",
+  },
+  {
+    keys: ["beef steak", "beef", "牛扒", "牛肉"],
+    canonicalName: "beef",
+    category: "beef",
+    kind: "generic_ingredient",
+  },
+  {
+    keys: ["luncheon meat", "spam", "午餐肉"],
+    canonicalName: "luncheon-meat",
+    category: "pork",
+    kind: "specific_food",
+  },
+  {
+    keys: ["sliced ham", "ham", "火腿片", "火腿"],
+    canonicalName: "ham",
+    category: "pork",
+    kind: "specific_food",
+  },
+  {
+    keys: [
+      "pork sausage",
+      "frankfurter",
+      "sausage",
+      "香腸",
+      "香肠",
+      "腸仔",
+      "肠仔",
+    ],
+    canonicalName: "sausage",
+    category: "pork",
+    kind: "specific_food",
+  },
+  {
+    keys: ["pork chop", "pork", "豬扒", "豬肉"],
+    canonicalName: "pork",
+    category: "pork",
+    kind: "generic_ingredient",
+  },
+  {
+    keys: ["salmon", "三文魚"],
+    canonicalName: "salmon",
+    category: "seafood",
+    kind: "specific_food",
+  },
+  {
+    keys: [
+      "cooked shrimp",
+      "shrimp",
+      "prawns",
+      "prawn",
+      "蝦仁",
+      "虾仁",
+      "鮮蝦",
+      "大蝦",
+      "蝦",
+    ],
+    canonicalName: "shrimp",
+    category: "seafood",
+    kind: "specific_food",
+  },
   {
     keys: [
       "deep-fried fish",
@@ -186,13 +478,66 @@ const IDENTITY_RULES: TermRule[] = [
     category: "seafood",
     kind: "specific_food",
   },
-  { keys: ["steamed fish", "white fish", "sea bass", "fish fillet", "蒸魚", "蒸鱼", "清蒸魚", "魚柳", "白肉魚"], canonicalName: "white-fish", category: "seafood", kind: "specific_food" },
-  { keys: ["brown rice", "red rice", "紅米飯", "紅米", "糙米", "紫米"], canonicalName: "rice", category: "rice", kind: "specific_food", qualifiers: ["wholegrain"] },
-  { keys: ["white rice", "cooked white rice", "白米飯", "白飯", "米飯"], canonicalName: "rice", category: "rice", kind: "specific_food" },
-  { keys: ["rice", "飯"], canonicalName: "rice", category: "rice", kind: "generic_ingredient" },
-  { keys: ["noodles", "egg noodles", "麵條", "麵"], canonicalName: "noodles", category: "noodles", kind: "generic_ingredient" },
-  { keys: ["white bread", "toast", "方包", "多士", "白麵包", "麵包"], canonicalName: "bread", category: "bread", kind: "specific_food" },
-  { keys: ["cooked broccoli", "steamed broccoli", "broccoli", "西蘭花", "西兰花", "花椰菜"], canonicalName: "broccoli", category: "vegetable", kind: "specific_food" },
+  {
+    keys: [
+      "steamed fish",
+      "white fish",
+      "sea bass",
+      "fish fillet",
+      "蒸魚",
+      "蒸鱼",
+      "清蒸魚",
+      "魚柳",
+      "白肉魚",
+    ],
+    canonicalName: "white-fish",
+    category: "seafood",
+    kind: "specific_food",
+  },
+  {
+    keys: ["brown rice", "red rice", "紅米飯", "紅米", "糙米", "紫米"],
+    canonicalName: "rice",
+    category: "rice",
+    kind: "specific_food",
+    qualifiers: ["wholegrain"],
+  },
+  {
+    keys: ["white rice", "cooked white rice", "白米飯", "白飯", "米飯"],
+    canonicalName: "rice",
+    category: "rice",
+    kind: "specific_food",
+  },
+  {
+    keys: ["rice", "飯"],
+    canonicalName: "rice",
+    category: "rice",
+    kind: "generic_ingredient",
+  },
+  {
+    keys: ["noodles", "egg noodles", "麵條", "麵"],
+    canonicalName: "noodles",
+    category: "noodles",
+    kind: "generic_ingredient",
+  },
+  {
+    keys: ["white bread", "toast", "方包", "多士", "白麵包", "麵包"],
+    canonicalName: "bread",
+    category: "bread",
+    kind: "specific_food",
+  },
+  {
+    keys: [
+      "cooked broccoli",
+      "steamed broccoli",
+      "broccoli",
+      "西蘭花",
+      "西兰花",
+      "花椰菜",
+    ],
+    canonicalName: "broccoli",
+    category: "vegetable",
+    kind: "specific_food",
+  },
   {
     keys: [
       "clear mushroom soup",
@@ -218,22 +563,132 @@ const IDENTITY_RULES: TermRule[] = [
     kind: "dish_class",
     qualifiers: ["composite"],
   },
-  { keys: ["cooked mushrooms", "mushrooms", "mushroom", "shiitake", "菇類", "蘑菇", "冬菇", "鮮菇", "雜菇", "金針菇"], canonicalName: "mushrooms", category: "vegetable", kind: "specific_food" },
-  { keys: ["cooked cabbage", "cabbage", "椰菜", "包菜", "高麗菜", "捲心菜"], canonicalName: "cabbage", category: "vegetable", kind: "specific_food" },
-  { keys: ["eggplant", "aubergine", "茄子", "矮瓜"], canonicalName: "eggplant", category: "vegetable", kind: "specific_food" },
-  { keys: ["sweet potatoes", "sweet potato", "蕃薯", "番薯", "地瓜", "紅薯"], canonicalName: "sweet-potato", category: "vegetable", kind: "specific_food" },
-  { keys: ["boiled potato", "baked potato", "potatoes", "potato", "薯仔", "馬鈴薯", "马铃薯", "土豆"], canonicalName: "potato", category: "vegetable", kind: "specific_food" },
-  { keys: ["sweet corn", "corn kernels", "corn", "甜粟米", "粟米", "玉米"], canonicalName: "corn", category: "vegetable", kind: "specific_food" },
-  { keys: ["carrots", "carrot", "紅蘿蔔", "红萝卜", "甘筍", "胡蘿蔔"], canonicalName: "carrot", category: "vegetable", kind: "specific_food" },
-  { keys: ["cucumbers", "cucumber", "青瓜", "黃瓜", "黄瓜"], canonicalName: "cucumber", category: "vegetable", kind: "specific_food" },
-  { keys: ["iceberg lettuce", "romaine lettuce", "lettuce", "西生菜", "羅馬生菜", "生菜"], canonicalName: "lettuce", category: "vegetable", kind: "specific_food" },
-  { keys: ["mixed vegetables", "assorted vegetables", "什錦蔬菜", "雜菜"], canonicalName: "mixed-vegetables", category: "vegetable", kind: "specific_food", qualifiers: ["mixed"] },
-  { keys: ["leafy greens", "bok choy", "choy sum", "菜心", "白菜", "青菜"], canonicalName: "leafy-greens", category: "vegetable", kind: "specific_food" },
-  { keys: ["vegetables", "vegetable", "蔬菜"], canonicalName: "vegetables", category: "vegetable", kind: "generic_ingredient" },
-  { keys: ["tomato sauce", "marinara", "番茄醬", "茄汁"], canonicalName: "tomato-sauce", category: "sauce", kind: "specific_food", qualifiers: ["tomato"] },
-  { keys: ["savory sauce", "豉油汁", "醬汁"], canonicalName: "sauce", category: "sauce", kind: "specific_food" },
-  { keys: ["tomato", "番茄", "蕃茄"], canonicalName: "tomato", category: "sauce", kind: "specific_food", qualifiers: ["tomato"] },
-  { keys: ["sauce", "gravy", "汁", "醬"], canonicalName: "sauce", category: "sauce", kind: "generic_ingredient" },
+  {
+    keys: [
+      "cooked mushrooms",
+      "mushrooms",
+      "mushroom",
+      "shiitake",
+      "菇類",
+      "蘑菇",
+      "冬菇",
+      "鮮菇",
+      "雜菇",
+      "金針菇",
+    ],
+    canonicalName: "mushrooms",
+    category: "vegetable",
+    kind: "specific_food",
+  },
+  {
+    keys: ["cooked cabbage", "cabbage", "椰菜", "包菜", "高麗菜", "捲心菜"],
+    canonicalName: "cabbage",
+    category: "vegetable",
+    kind: "specific_food",
+  },
+  {
+    keys: ["eggplant", "aubergine", "茄子", "矮瓜"],
+    canonicalName: "eggplant",
+    category: "vegetable",
+    kind: "specific_food",
+  },
+  {
+    keys: ["sweet potatoes", "sweet potato", "蕃薯", "番薯", "地瓜", "紅薯"],
+    canonicalName: "sweet-potato",
+    category: "vegetable",
+    kind: "specific_food",
+  },
+  {
+    keys: [
+      "boiled potato",
+      "baked potato",
+      "potatoes",
+      "potato",
+      "薯仔",
+      "馬鈴薯",
+      "马铃薯",
+      "土豆",
+    ],
+    canonicalName: "potato",
+    category: "vegetable",
+    kind: "specific_food",
+  },
+  {
+    keys: ["sweet corn", "corn kernels", "corn", "甜粟米", "粟米", "玉米"],
+    canonicalName: "corn",
+    category: "vegetable",
+    kind: "specific_food",
+  },
+  {
+    keys: ["carrots", "carrot", "紅蘿蔔", "红萝卜", "甘筍", "胡蘿蔔"],
+    canonicalName: "carrot",
+    category: "vegetable",
+    kind: "specific_food",
+  },
+  {
+    keys: ["cucumbers", "cucumber", "青瓜", "黃瓜", "黄瓜"],
+    canonicalName: "cucumber",
+    category: "vegetable",
+    kind: "specific_food",
+  },
+  {
+    keys: [
+      "iceberg lettuce",
+      "romaine lettuce",
+      "lettuce",
+      "西生菜",
+      "羅馬生菜",
+      "生菜",
+    ],
+    canonicalName: "lettuce",
+    category: "vegetable",
+    kind: "specific_food",
+  },
+  {
+    keys: ["mixed vegetables", "assorted vegetables", "什錦蔬菜", "雜菜"],
+    canonicalName: "mixed-vegetables",
+    category: "vegetable",
+    kind: "specific_food",
+    qualifiers: ["mixed"],
+  },
+  {
+    keys: ["leafy greens", "bok choy", "choy sum", "菜心", "白菜", "青菜"],
+    canonicalName: "leafy-greens",
+    category: "vegetable",
+    kind: "specific_food",
+  },
+  {
+    keys: ["vegetables", "vegetable", "蔬菜"],
+    canonicalName: "vegetables",
+    category: "vegetable",
+    kind: "generic_ingredient",
+  },
+  {
+    keys: ["tomato sauce", "marinara", "番茄醬", "茄汁"],
+    canonicalName: "tomato-sauce",
+    category: "sauce",
+    kind: "specific_food",
+    qualifiers: ["tomato"],
+  },
+  {
+    keys: ["savory sauce", "豉油汁", "醬汁"],
+    canonicalName: "sauce",
+    category: "sauce",
+    kind: "specific_food",
+  },
+  {
+    keys: ["tomato", "番茄", "蕃茄"],
+    canonicalName: "tomato",
+    category: "sauce",
+    kind: "specific_food",
+    qualifiers: ["tomato"],
+  },
+  {
+    keys: ["sauce", "gravy", "汁", "醬"],
+    canonicalName: "sauce",
+    category: "sauce",
+    kind: "generic_ingredient",
+  },
   {
     keys: [
       "braised egg",
@@ -307,22 +762,113 @@ const IDENTITY_RULES: TermRule[] = [
     category: "egg",
     kind: "specific_food",
   },
-  { keys: ["firm tofu", "bean curd", "豆腐", "tofu"], canonicalName: "tofu", category: "tofu", kind: "specific_food" },
-  { keys: ["french fries", "fries", "chips", "薯條"], canonicalName: "french-fries", category: "fried", kind: "specific_food" },
-  { keys: ["fried dough stick", "chinese cruller", "youtiao", "油炸鬼", "油條", "油条"], canonicalName: "youtiao", category: "fried", kind: "specific_food" },
-  { keys: ["cheddar", "mozzarella", "cheese", "芝士", "起司"], canonicalName: "cheese", category: "dairy", kind: "specific_food" },
-  { keys: ["greek yogurt", "plain yogurt", "yogurt", "yoghurt", "希臘乳酪", "乳酪", "酸奶", "優格"], canonicalName: "yogurt", category: "dairy", kind: "specific_food" },
-  { keys: ["fresh milk", "whole milk", "milk", "鮮奶", "全脂奶", "牛奶"], canonicalName: "milk", category: "dairy", kind: "specific_food" },
-  { keys: ["iced lemon tea", "lemon tea", "凍檸茶", "冻柠茶", "熱檸茶", "檸檬茶", "檸茶"], canonicalName: "iced-lemon-tea", category: "fruit", kind: "specific_food" },
-  { keys: ["orange juice", "apple juice", "fruit juice", "橙汁", "蘋果汁", "果汁"], canonicalName: "fruit-juice", category: "fruit", kind: "specific_food" },
-  { keys: ["avocados", "avocado", "牛油果", "酪梨"], canonicalName: "avocado", category: "fruit", kind: "specific_food" },
-  { keys: ["oranges", "orange", "鮮橙", "甜橙", "橙"], canonicalName: "orange", category: "fruit", kind: "specific_food" },
-  { keys: ["banana", "香蕉"], canonicalName: "banana", category: "fruit", kind: "specific_food" },
-  { keys: ["apple", "蘋果"], canonicalName: "apple", category: "fruit", kind: "specific_food" },
+  {
+    keys: ["firm tofu", "bean curd", "豆腐", "tofu"],
+    canonicalName: "tofu",
+    category: "tofu",
+    kind: "specific_food",
+  },
+  {
+    keys: ["french fries", "fries", "chips", "薯條"],
+    canonicalName: "french-fries",
+    category: "fried",
+    kind: "specific_food",
+  },
+  {
+    keys: [
+      "fried dough stick",
+      "chinese cruller",
+      "youtiao",
+      "油炸鬼",
+      "油條",
+      "油条",
+    ],
+    canonicalName: "youtiao",
+    category: "fried",
+    kind: "specific_food",
+  },
+  {
+    keys: ["cheddar", "mozzarella", "cheese", "芝士", "起司"],
+    canonicalName: "cheese",
+    category: "dairy",
+    kind: "specific_food",
+  },
+  {
+    keys: [
+      "greek yogurt",
+      "plain yogurt",
+      "yogurt",
+      "yoghurt",
+      "希臘乳酪",
+      "乳酪",
+      "酸奶",
+      "優格",
+    ],
+    canonicalName: "yogurt",
+    category: "dairy",
+    kind: "specific_food",
+  },
+  {
+    keys: ["fresh milk", "whole milk", "milk", "鮮奶", "全脂奶", "牛奶"],
+    canonicalName: "milk",
+    category: "dairy",
+    kind: "specific_food",
+  },
+  {
+    keys: [
+      "iced lemon tea",
+      "lemon tea",
+      "凍檸茶",
+      "冻柠茶",
+      "熱檸茶",
+      "檸檬茶",
+      "檸茶",
+    ],
+    canonicalName: "iced-lemon-tea",
+    category: "fruit",
+    kind: "specific_food",
+  },
+  {
+    keys: [
+      "orange juice",
+      "apple juice",
+      "fruit juice",
+      "橙汁",
+      "蘋果汁",
+      "果汁",
+    ],
+    canonicalName: "fruit-juice",
+    category: "fruit",
+    kind: "specific_food",
+  },
+  {
+    keys: ["avocados", "avocado", "牛油果", "酪梨"],
+    canonicalName: "avocado",
+    category: "fruit",
+    kind: "specific_food",
+  },
+  {
+    keys: ["oranges", "orange", "鮮橙", "甜橙", "橙"],
+    canonicalName: "orange",
+    category: "fruit",
+    kind: "specific_food",
+  },
+  {
+    keys: ["banana", "香蕉"],
+    canonicalName: "banana",
+    category: "fruit",
+    kind: "specific_food",
+  },
+  {
+    keys: ["apple", "蘋果"],
+    canonicalName: "apple",
+    category: "fruit",
+    kind: "specific_food",
+  },
 ];
 
 const SALAD_WORD = new RegExp(
-  `(?:^|\\s)salads?(?:$|\\s)|(?:${SALAD_NAME_SPELLINGS.join("|")})(?!醬)`,
+  `(?:^|\\s)salads?(?:$|\\s)|(?:${SALAD_NAME_SPELLINGS.join("|")})(?!醬)`
 );
 const SALAD_LEAN_EXCLUSION =
   /banana|apple|mango|grape|fruit|potato|pasta|jelly|香蕉|蘋果|芒果|葡萄|水果|雜果|薯|意粉|啫喱|果沙律|果沙拉/;
@@ -338,13 +884,13 @@ function saladSearchName(food: FoodEstimate): string {
 
 function ruleMatchesName(rule: NegativeMatchRule, name: string): boolean {
   return rule.patterns.some((pattern) =>
-    textContainsKey(name, pattern, { skipLongerAliasShadow: true }),
+    textContainsKey(name, pattern, { skipLongerAliasShadow: true })
   );
 }
 
 function saladDressingRules(name: string): NegativeMatchRule[] {
   return NEGATIVE_MATCH_RULES.filter(
-    (rule) => rule.kind === "salad-dressing" && ruleMatchesName(rule, name),
+    (rule) => rule.kind === "salad-dressing" && ruleMatchesName(rule, name)
   );
 }
 
@@ -355,7 +901,9 @@ function saladDressingRules(name: string): NegativeMatchRule[] {
  */
 function matchingSaladDressingRule(name: string): NegativeMatchRule | null {
   const rules = saladDressingRules(name);
-  return rules.find((rule) => rule.routeCanonicalName === null) ?? rules[0] ?? null;
+  return (
+    rules.find((rule) => rule.routeCanonicalName === null) ?? rules[0] ?? null
+  );
 }
 
 /**
@@ -366,7 +914,12 @@ function matchingSaladDressingRule(name: string): NegativeMatchRule | null {
  */
 function creamMacaroniText(food: FoodEstimate): string {
   return normalizeFoodName(
-    [food.displayName, food.normalizedName, food.notes ?? "", food.preparationMethod ?? ""].join(" "),
+    [
+      food.displayName,
+      food.normalizedName,
+      food.notes ?? "",
+      food.preparationMethod ?? "",
+    ].join(" ")
   );
 }
 
@@ -377,22 +930,33 @@ function creamMacaroniText(food: FoodEstimate): string {
  * and corn or 粟米 alone is not the cream-corn dish.
  */
 function hasHotCreamMacaroniCue(name: string): boolean {
-  return /焗|熱食|熱辣|粟米忌廉|玉米忌廉|忌廉汁|(?:^|\s)(?:baked|gratin|hot|corn cream|cream sauce)(?:$|\s)/.test(name);
+  return /焗|熱食|熱辣|粟米忌廉|玉米忌廉|忌廉汁|(?:^|\s)(?:baked|gratin|hot|corn cream|cream sauce)(?:$|\s)/.test(
+    name
+  );
 }
 
 function hasColdCreamMacaroniCue(name: string): boolean {
-  return SALAD_WORD.test(name) || /凍|冷盤|冷食|(?:^|\s)(?:cold|chilled)(?:$|\s)/.test(name);
+  return (
+    SALAD_WORD.test(name) ||
+    /凍|冷盤|冷食|(?:^|\s)(?:cold|chilled)(?:$|\s)/.test(name)
+  );
 }
 
 function hasCreamMacaroniStem(name: string): boolean {
   if (/(?:^|\s)soup(?:$|\s)|湯/.test(name)) return false;
-  return /忌廉通粉|忌廉通心粉|忌廉汁通粉|忌廉汁通心粉|(?:^|\s)(?:cream|creamy) macaroni(?:$|\s)|macaroni in cream/.test(name);
+  return /忌廉通粉|忌廉通心粉|忌廉汁通粉|忌廉汁通心粉|(?:^|\s)(?:cream|creamy) macaroni(?:$|\s)|macaroni in cream/.test(
+    name
+  );
 }
 
 /** Salad or an explicit cold cue, and no hot/baked/sauce cue. */
 function isColdCreamMacaroni(food: FoodEstimate): boolean {
   const name = creamMacaroniText(food);
-  return hasCreamMacaroniStem(name) && hasColdCreamMacaroniCue(name) && !hasHotCreamMacaroniCue(name);
+  return (
+    hasCreamMacaroniStem(name) &&
+    hasColdCreamMacaroniCue(name) &&
+    !hasHotCreamMacaroniCue(name)
+  );
 }
 
 /** Plain, hot, baked, or cream-sauce macaroni. Not a completed salad. */
@@ -425,9 +989,16 @@ function hasUnnegatedDressing(name: string): boolean {
 function isProteinVegetableSalad(food: FoodEstimate): boolean {
   const name = saladSearchName(food);
   if (!SALAD_WORD.test(name) || SALAD_LEAN_EXCLUSION.test(name)) return false;
-  if (matchingSaladDressingRule(name) || hasUnnegatedDressing(name)) return false;
-  const leanGuard = NEGATIVE_MATCH_RULES.find((rule) => rule.id === "chicken-breast-salad-not-creamy");
-  if (leanGuard && ruleMatchesName(leanGuard, name) && leanGuard.routeCanonicalName === "protein-vegetable-salad") {
+  if (matchingSaladDressingRule(name) || hasUnnegatedDressing(name))
+    return false;
+  const leanGuard = NEGATIVE_MATCH_RULES.find(
+    (rule) => rule.id === "chicken-breast-salad-not-creamy"
+  );
+  if (
+    leanGuard &&
+    ruleMatchesName(leanGuard, name) &&
+    leanGuard.routeCanonicalName === "protein-vegetable-salad"
+  ) {
     return true;
   }
   return SALAD_COMPONENT.test(name);
@@ -623,7 +1194,7 @@ const RICE_ADJUNCT_FOLLOW_PATTERN =
 function textContainsKey(
   haystack: string,
   key: string,
-  options: MatchOptions = {},
+  options: MatchOptions = {}
 ): boolean {
   const needle = normalizeFoodName(key);
   if (!needle) return false;
@@ -641,10 +1212,7 @@ function textContainsKey(
     return !longerEnglishAliasShadows(haystack, needle);
   }
 
-  if (
-    options.singleCjkKeyMustBeStandalone &&
-    [...needle].length === 1
-  ) {
+  if (options.singleCjkKeyMustBeStandalone && [...needle].length === 1) {
     return standaloneCjkRemainder(haystack) === needle;
   }
 
@@ -663,10 +1231,12 @@ let cachedEnglishAliases: string[] | null = null;
 function englishAliases(): string[] {
   if (cachedEnglishAliases) return cachedEnglishAliases;
   const fromRules = IDENTITY_RULES.flatMap((rule) =>
-    rule.keys.filter((key) => !/[\u4e00-\u9fff]/.test(key)),
+    rule.keys.filter((key) => !/[\u4e00-\u9fff]/.test(key))
   );
   const fromCatalog = DISH_IDENTITIES.flatMap((identity) =>
-    identity.aliases.filter((alias) => alias.script === "english").map((alias) => alias.text),
+    identity.aliases
+      .filter((alias) => alias.script === "english")
+      .map((alias) => alias.text)
   );
   cachedEnglishAliases = [...fromRules, ...fromCatalog];
   return cachedEnglishAliases;
@@ -682,7 +1252,8 @@ function longerEnglishAliasShadows(haystack: string, key: string): boolean {
   const needle = normalizeFoodName(key);
   return englishAliases().some((alias) => {
     const longer = normalizeFoodName(alias);
-    if (longer.length <= needle.length || !longer.includes(needle)) return false;
+    if (longer.length <= needle.length || !longer.includes(needle))
+      return false;
     return englishPhraseIn(haystack, longer);
   });
 }
@@ -690,7 +1261,7 @@ function longerEnglishAliasShadows(haystack: string, key: string): boolean {
 function findLongestMatch(
   haystack: string,
   keys: string[],
-  options: MatchOptions = {},
+  options: MatchOptions = {}
 ): string | null {
   const sorted = [...keys].sort((a, b) => b.length - a.length);
   for (const key of sorted) {
@@ -706,7 +1277,7 @@ function collectSearchText(food: FoodEstimate): string {
       food.normalizedName,
       food.preparationMethod ?? "",
       ...(food.visibleIngredients ?? []),
-    ].join(" "),
+    ].join(" ")
   );
 }
 
@@ -770,7 +1341,8 @@ export function rankIdentityHits(hits: IdentityHit[]): IdentityHit[] {
     if (leftContainsRight && !rightContainsLeft) return -1;
     if (rightContainsLeft && !leftContainsRight) return 1;
 
-    const kindDelta = IDENTITY_KIND_RANK[right.kind] - IDENTITY_KIND_RANK[left.kind];
+    const kindDelta =
+      IDENTITY_KIND_RANK[right.kind] - IDENTITY_KIND_RANK[left.kind];
     if (kindDelta !== 0) return kindDelta;
     return right.matchedKey.length - left.matchedKey.length;
   });
@@ -787,7 +1359,10 @@ function stripTokens(text: string, tokens: string[]): string {
     remaining = remaining.split(token).join(" ");
   }
 
-  return remaining.replace(/[^a-z0-9\u4e00-\u9fff]+/gi, " ").replace(/\s+/g, " ").trim();
+  return remaining
+    .replace(/[^a-z0-9\u4e00-\u9fff]+/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function isSimpleRemainder(text: string, modifiers: string[]): boolean {
@@ -858,13 +1433,15 @@ type PlantMilkFood = {
 };
 
 function plantMilkProductName(text: string): boolean {
-  const rule = NEGATIVE_MATCH_RULES.find((item) => item.id === "plant-milk-not-whole-milk");
+  const rule = NEGATIVE_MATCH_RULES.find(
+    (item) => item.id === "plant-milk-not-whole-milk"
+  );
   return rule ? ruleMatchesName(rule, text) : false;
 }
 
 function textHasDairyMilkLabel(text: string): boolean {
   return DAIRY_MILK_LABELS.some((label) =>
-    textContainsKey(text, label, { skipLongerAliasShadow: true }),
+    textContainsKey(text, label, { skipLongerAliasShadow: true })
   );
 }
 
@@ -872,14 +1449,22 @@ function textHasDairyMilkLabel(text: string): boolean {
 function isGrainWithDairyMilk(name: string): boolean {
   const text = normalizeFoodName(name);
   if (!text || plantMilkProductName(text)) return false;
-  const grain = /燕麥|燕麦|麥片|麦片|粥|(?:^|\s)(?:cereal|oatmeal|porridge)(?:$|\s)/.test(text);
+  const grain =
+    /燕麥|燕麦|麥片|麦片|粥|(?:^|\s)(?:cereal|oatmeal|porridge)(?:$|\s)/.test(
+      text
+    );
   return grain && textHasDairyMilkLabel(text);
 }
 
-const ENGLISH_MILK_MODIFIER = "a glass of|a cup of|glass of|cup of|hot|iced|cold|warm|chilled|small|large|medium";
+const ENGLISH_MILK_MODIFIER =
+  "a glass of|a cup of|glass of|cup of|hot|iced|cold|warm|chilled|small|large|medium";
 const CJK_MILK_MODIFIER = "一杯|[熱热凍冻冷冰暖大細细]";
-const LEADING_ENGLISH_MILK_RE = new RegExp(`^(?:(?:${ENGLISH_MILK_MODIFIER})\\s+)+`);
-const TRAILING_ENGLISH_MILK_RE = new RegExp(`(?:\\s+(?:${ENGLISH_MILK_MODIFIER}))+$`);
+const LEADING_ENGLISH_MILK_RE = new RegExp(
+  `^(?:(?:${ENGLISH_MILK_MODIFIER})\\s+)+`
+);
+const TRAILING_ENGLISH_MILK_RE = new RegExp(
+  `(?:\\s+(?:${ENGLISH_MILK_MODIFIER}))+$`
+);
 const LEADING_CJK_MILK_RE = new RegExp(`^(?:${CJK_MILK_MODIFIER})+`);
 const TRAILING_CJK_MILK_RE = new RegExp(`(?:${CJK_MILK_MODIFIER})+$`);
 const GENERIC_MILK_PHRASES = [
@@ -907,8 +1492,12 @@ const GENERIC_MILK_PHRASES = [
   "white",
   "cup",
 ];
-const SORTED_GENERIC_MILK_PHRASES = [...GENERIC_MILK_PHRASES].sort((left, right) => right.length - left.length);
-const NORMALIZED_DAIRY_MILK_LABEL_SET = new Set(DAIRY_MILK_LABELS.map((label) => normalizeFoodName(label)));
+const SORTED_GENERIC_MILK_PHRASES = [...GENERIC_MILK_PHRASES].sort(
+  (left, right) => right.length - left.length
+);
+const NORMALIZED_DAIRY_MILK_LABEL_SET = new Set(
+  DAIRY_MILK_LABELS.map((label) => normalizeFoodName(label))
+);
 const DAIRY_MILK_QUICK_CUE_RE = /奶|milk/;
 const LOW_FAT_QUICK_CUE_RE = /低脂|減脂|减脂|low|reduced|semi|1%|2%/;
 const SKIM_QUICK_CUE_RE = /脫脂|脱脂|skim|nonfat|fat/;
@@ -940,7 +1529,12 @@ function milkLabelCore(text: string): string {
  */
 function dairyMilkLabel(name: string): boolean {
   const text = normalizeFoodName(name);
-  if (!text || !DAIRY_MILK_QUICK_CUE_RE.test(text) || plantMilkProductName(text)) return false;
+  if (
+    !text ||
+    !DAIRY_MILK_QUICK_CUE_RE.test(text) ||
+    plantMilkProductName(text)
+  )
+    return false;
   return NORMALIZED_DAIRY_MILK_LABEL_SET.has(milkLabelCore(text));
 }
 
@@ -960,7 +1554,8 @@ function unwrapGenericMilkPhrase(text: string): string {
   while (remaining !== previous) {
     previous = remaining;
     remaining = milkLabelCore(remaining);
-    for (const phrase of SORTED_GENERIC_MILK_PHRASES) remaining = remaining.split(phrase).join(" ");
+    for (const phrase of SORTED_GENERIC_MILK_PHRASES)
+      remaining = remaining.split(phrase).join(" ");
     remaining = remaining
       .replace(/^[冷冰純白鮮杯]+/u, "")
       .replace(/[冷冰純白鮮杯]+$/u, "")
@@ -998,7 +1593,7 @@ export function genericMilkLabel(name: string): boolean {
  */
 export function photoGenericMilkNeedsConfirmation(
   food: PlantMilkFood & { entrySource?: "photo" | "manual" },
-  context?: MealPlantMilkContext,
+  context?: MealPlantMilkContext
 ): boolean {
   // Meal-level visibleEvidence must not hide the chooser. Callers still pass it.
   void context;
@@ -1008,7 +1603,11 @@ export function photoGenericMilkNeedsConfirmation(
   if (plantMilkProductName(display) || chocolateMilkName(food)) return false;
   if (NON_MILK_DISH.test(`${display} ${normalized}`)) return false;
   if (genericMilkLabel(food.displayName)) return true;
-  if (EXPLICIT_DAIRY_QUALIFIER.test(display) || EXPLICIT_DAIRY_QUALIFIER.test(normalized)) return false;
+  if (
+    EXPLICIT_DAIRY_QUALIFIER.test(display) ||
+    EXPLICIT_DAIRY_QUALIFIER.test(normalized)
+  )
+    return false;
   if (plantMilkProductName(normalized)) return false;
   return genericMilkLabel(food.normalizedName);
 }
@@ -1018,10 +1617,13 @@ export function milkNeedsTypeConfirmation(
     entrySource?: "photo" | "manual";
     userMilkTypeChoice?: string;
   },
-  context?: MealPlantMilkContext,
+  context?: MealPlantMilkContext
 ): boolean {
   if (food.userMilkTypeChoice) return false;
-  return photoGenericMilkNeedsConfirmation(food, context) || uncertainDairyFatMilk(food, context);
+  return (
+    photoGenericMilkNeedsConfirmation(food, context) ||
+    uncertainDairyFatMilk(food, context)
+  );
 }
 
 export function blocksUsdaLiveLookup(
@@ -1031,16 +1633,22 @@ export function blocksUsdaLiveLookup(
     otherMilkNotice?: string;
     suspectedDuplicateMilk?: boolean;
   },
-  context?: MealPlantMilkContext,
+  context?: MealPlantMilkContext
 ): boolean {
   if (food.suspectedDuplicateMilk === true) return true;
-  if (food.userMilkTypeChoice === "other" || food.otherMilkNotice === PHOTO_MILK_OTHER_REASON) return true;
+  if (
+    food.userMilkTypeChoice === "other" ||
+    food.otherMilkNotice === PHOTO_MILK_OTHER_REASON
+  )
+    return true;
   if (food.uncertaintyReasons?.includes(PHOTO_MILK_OTHER_REASON)) return true;
   if (food.userMilkTypeChoice) return false;
-  return contradictoryDairyMilkLabel(food, context)
-    || milkNeedsTypeConfirmation(food, context)
-    || chocolateMilkName(food)
-    || isUnsweetenedLemonTea(food);
+  return (
+    contradictoryDairyMilkLabel(food, context) ||
+    milkNeedsTypeConfirmation(food, context) ||
+    chocolateMilkName(food) ||
+    isUnsweetenedLemonTea(food)
+  );
 }
 
 const LOW_FAT_MILK_LABELS = [
@@ -1083,9 +1691,12 @@ const SKIM_MILK_LABELS = [
 ] as const;
 
 const DAIRY_FAT_CLAUSE_SPLIT_RE = /[，,；;。！？!?\n]+|(?<!\d)\.(?!\d)/u;
-const WHOLE_FAT_CUE_RE = /全脂|(?:^|\s)(?:whole(?:\s+milk)?|full[-\s]?cream(?:\s+milk)?)(?:$|\s)/;
-const LOW_FAT_CUE_RE = /低脂|減脂|减脂|(?:^|\s)(?:low[-\s]?fat|reduced[-\s]?fat|semi[-\s]?skimmed|1%|2%)(?:$|\s)/;
-const SKIM_FAT_CUE_RE = /脫脂|脱脂|(?:^|\s)(?:skimmed|skim|nonfat|fat[-\s]?free)(?:$|\s)/;
+const WHOLE_FAT_CUE_RE =
+  /全脂|(?:^|\s)(?:whole(?:\s+milk)?|full[-\s]?cream(?:\s+milk)?)(?:$|\s)/;
+const LOW_FAT_CUE_RE =
+  /低脂|減脂|减脂|(?:^|\s)(?:low[-\s]?fat|reduced[-\s]?fat|semi[-\s]?skimmed|1%|2%)(?:$|\s)/;
+const SKIM_FAT_CUE_RE =
+  /脫脂|脱脂|(?:^|\s)(?:skimmed|skim|nonfat|fat[-\s]?free)(?:$|\s)/;
 const FAT_CONTENT_CUE_RE = /脂肪(?:含量|比例)?|(?:^|\s)fat\s+content(?:$|\s)/;
 
 const UNCERTAIN_DAIRY_FAT_HEDGING_RE =
@@ -1126,7 +1737,7 @@ function dairyFatClauses(food: PlantMilkFood): string[] {
     entry
       .split(DAIRY_FAT_CLAUSE_SPLIT_RE)
       .map((part) => part.trim())
-      .filter(Boolean),
+      .filter(Boolean)
   );
 }
 
@@ -1134,7 +1745,7 @@ function definiteDairyFatText(food: PlantMilkFood): string {
   return normalizeFoodName(
     dairyFatClauses(food)
       .filter((clause) => !isUncertainDairyFatClause(clause))
-      .join(" "),
+      .join(" ")
   );
 }
 
@@ -1146,7 +1757,8 @@ function unwrapPureDairyMilkPhrase(name: string): string {
   while (remaining !== previous) {
     previous = remaining;
     remaining = milkLabelCore(remaining);
-    for (const phrase of SORTED_GENERIC_MILK_PHRASES) remaining = remaining.split(phrase).join(" ");
+    for (const phrase of SORTED_GENERIC_MILK_PHRASES)
+      remaining = remaining.split(phrase).join(" ");
     remaining = remaining
       .replace(/^[冷冰純白杯]+/u, "")
       .replace(/[冷冰純白杯]+$/u, "")
@@ -1169,7 +1781,10 @@ export function isDairyMilkSubjectText(food: PlantMilkFood): boolean {
   const display = normalizeFoodName(food.displayName);
   const normalized = normalizeFoodName(food.normalizedName);
   if (!display && !normalized) return false;
-  if (!DAIRY_MILK_QUICK_CUE_RE.test(display) && !DAIRY_MILK_QUICK_CUE_RE.test(normalized)) {
+  if (
+    !DAIRY_MILK_QUICK_CUE_RE.test(display) &&
+    !DAIRY_MILK_QUICK_CUE_RE.test(normalized)
+  ) {
     return false;
   }
   if (
@@ -1185,16 +1800,26 @@ export function isDairyMilkSubjectText(food: PlantMilkFood): boolean {
   const normalizedCore = unwrapPureDairyMilkPhrase(normalized);
 
   if (display && displayCore) {
-    if (!isExactDairyMilkCore(displayCore) && !genericMilkLabel(food.displayName)) {
+    if (
+      !isExactDairyMilkCore(displayCore) &&
+      !genericMilkLabel(food.displayName)
+    ) {
       return false;
     }
     if (normalized && normalizedCore) {
-      return isExactDairyMilkCore(normalizedCore) || genericMilkLabel(food.normalizedName);
+      return (
+        isExactDairyMilkCore(normalizedCore) ||
+        genericMilkLabel(food.normalizedName)
+      );
     }
     return true;
   }
 
-  return Boolean(normalizedCore) && (isExactDairyMilkCore(normalizedCore) || genericMilkLabel(food.normalizedName));
+  return (
+    Boolean(normalizedCore) &&
+    (isExactDairyMilkCore(normalizedCore) ||
+      genericMilkLabel(food.normalizedName))
+  );
 }
 
 /**
@@ -1206,7 +1831,7 @@ export function isDairyMilkSubjectText(food: PlantMilkFood): boolean {
  */
 export function uncertainDairyFatMilk(
   food: PlantMilkFood,
-  context?: MealPlantMilkContext,
+  context?: MealPlantMilkContext
 ): boolean {
   if (!isDairyMilkSubjectText(food)) return false;
   const clauses = [
@@ -1215,7 +1840,7 @@ export function uncertainDairyFatMilk(
       entry
         .split(DAIRY_FAT_CLAUSE_SPLIT_RE)
         .map((part) => part.trim())
-        .filter(Boolean),
+        .filter(Boolean)
     ),
   ];
   if (clauses.some((clause) => isUncertainDairyFatClause(clause))) {
@@ -1236,13 +1861,14 @@ function skimMilkEvidence(food: PlantMilkFood): boolean {
   const text = definiteDairyFatText(food);
   if (/脫脂|脱脂/.test(text)) return true;
   return SKIM_MILK_LABELS.some((label) =>
-    textContainsKey(text, label, { skipLongerAliasShadow: true }),
+    textContainsKey(text, label, { skipLongerAliasShadow: true })
   );
 }
 
 /** Skim / nonfat dairy milk stays off both whole-milk and 1%–2% low-fat-milk. */
 export function explicitSkimMilk(food: PlantMilkFood): boolean {
-  if (!isDairyMilkSubjectText(food) || uncertainDairyFatMilk(food)) return false;
+  if (!isDairyMilkSubjectText(food) || uncertainDairyFatMilk(food))
+    return false;
   return skimMilkEvidence(food);
 }
 
@@ -1252,13 +1878,14 @@ function lowFatMilkEvidence(food: PlantMilkFood): boolean {
   const text = definiteDairyFatText(food);
   if (/低脂|減脂|减脂/.test(text)) return true;
   return LOW_FAT_MILK_LABELS.some((label) =>
-    textContainsKey(text, label, { skipLongerAliasShadow: true }),
+    textContainsKey(text, label, { skipLongerAliasShadow: true })
   );
 }
 
 /** Low-fat / reduced-fat dairy milk. Skim milk, uncertain/conflicting fat info, plant-milk names, and composite dishes stay out. */
 export function explicitLowFatMilk(food: PlantMilkFood): boolean {
-  if (!isDairyMilkSubjectText(food) || uncertainDairyFatMilk(food)) return false;
+  if (!isDairyMilkSubjectText(food) || uncertainDairyFatMilk(food))
+    return false;
   if (skimMilkEvidence(food)) return false;
   return lowFatMilkEvidence(food);
 }
@@ -1290,7 +1917,12 @@ export function containerMilkNameKey(food: {
  * grain, not a plant-milk drink. Soy, almond, and explicit plant-milk
  * product names still count.
  */
-const GRAIN_NOT_PLANT_MILK_CUES = new Set<string>(["oat", "oats", "燕麥", "燕麦"]);
+const GRAIN_NOT_PLANT_MILK_CUES = new Set<string>([
+  "oat",
+  "oats",
+  "燕麥",
+  "燕麦",
+]);
 
 /** Almond slices and soybeans are ingredients, not almond milk or soy milk. */
 function plantMilkCueText(text: string): string {
@@ -1320,27 +1952,38 @@ function dropUnknownMilkOrPlantClauses(text: string): string {
  * A meal note that only says the drink might be milk or plant milk does not
  * count either, so it cannot hide the generic-milk chooser.
  */
-function plantMilkEvidence(food: PlantMilkFood, context?: MealPlantMilkContext): boolean {
-  const text = normalizeFoodName(dropUnknownMilkOrPlantClauses(
-    [
-      food.displayName,
-      food.normalizedName,
-      food.preparationMethod ?? "",
-      food.notes ?? "",
-      ...(food.visibleIngredients ?? []),
-      ...(food.uncertaintyReasons ?? []),
-      context?.mealNote ?? "",
-      ...(context?.visibleEvidence ?? []),
-      ...(context?.uncertaintyText ?? []),
-    ].join(" "),
-  ));
+function plantMilkEvidence(
+  food: PlantMilkFood,
+  context?: MealPlantMilkContext
+): boolean {
+  const text = normalizeFoodName(
+    dropUnknownMilkOrPlantClauses(
+      [
+        food.displayName,
+        food.normalizedName,
+        food.preparationMethod ?? "",
+        food.notes ?? "",
+        ...(food.visibleIngredients ?? []),
+        ...(food.uncertaintyReasons ?? []),
+        context?.mealNote ?? "",
+        ...(context?.visibleEvidence ?? []),
+        ...(context?.uncertaintyText ?? []),
+      ].join(" ")
+    )
+  );
   if (plantMilkProductName(text)) return true;
   const cueText = plantMilkCueText(text);
-  const grainWithDairy = [food.displayName, food.normalizedName].some((name) => isGrainWithDairyMilk(name));
+  const grainWithDairy = [food.displayName, food.normalizedName].some((name) =>
+    isGrainWithDairyMilk(name)
+  );
   const cues = grainWithDairy
-    ? PLANT_MILK_CONTEXT_CUES.filter((cue) => !GRAIN_NOT_PLANT_MILK_CUES.has(cue))
+    ? PLANT_MILK_CONTEXT_CUES.filter(
+        (cue) => !GRAIN_NOT_PLANT_MILK_CUES.has(cue)
+      )
     : PLANT_MILK_CONTEXT_CUES;
-  return cues.some((cue) => textContainsKey(cueText, cue, { skipLongerAliasShadow: true }));
+  return cues.some((cue) =>
+    textContainsKey(cueText, cue, { skipLongerAliasShadow: true })
+  );
 }
 
 function blocksDairyMilkIdentity(food: PlantMilkFood): boolean {
@@ -1350,7 +1993,9 @@ function blocksDairyMilkIdentity(food: PlantMilkFood): boolean {
 
 /** 朱古力奶 is not plain dairy milk and must not use the whole-milk profile. */
 export function chocolateMilkName(food: PlantMilkFood): boolean {
-  const rule = NEGATIVE_MATCH_RULES.find((item) => item.id === "chocolate-milk-not-whole-milk");
+  const rule = NEGATIVE_MATCH_RULES.find(
+    (item) => item.id === "chocolate-milk-not-whole-milk"
+  );
   if (!rule) return false;
   const text = normalizeFoodName(`${food.displayName} ${food.normalizedName}`);
   return ruleMatchesName(rule, text);
@@ -1397,14 +2042,16 @@ export function mealPlantMilkContext(input: {
  */
 export function contradictoryDairyMilkLabel(
   food: PlantMilkFood,
-  context?: MealPlantMilkContext,
+  context?: MealPlantMilkContext
 ): boolean {
   if (dairyMilkLabel(food.displayName) || dairyMilkLabel(food.normalizedName)) {
     return plantMilkEvidence(food, context);
   }
   // Oat porridge or cereal with milk stays dairy unless the text names a
   // plant-milk product such as 杏仁奶. Almond slices and soybeans do not.
-  const grainWithDairy = [food.displayName, food.normalizedName].some((name) => isGrainWithDairyMilk(name));
+  const grainWithDairy = [food.displayName, food.normalizedName].some((name) =>
+    isGrainWithDairyMilk(name)
+  );
   if (!grainWithDairy) return false;
   const text = normalizeFoodName(
     [
@@ -1414,7 +2061,7 @@ export function contradictoryDairyMilkLabel(
       food.notes ?? "",
       ...(food.visibleIngredients ?? []),
       ...(food.uncertaintyReasons ?? []),
-    ].join(" "),
+    ].join(" ")
   );
   return plantMilkProductName(text);
 }
@@ -1463,7 +2110,8 @@ const CONTAINER_BLOCKER_DISH_IDS = new Set(["cha-chaan-teng-set", "hotpot"]);
 const LEMON_TEA_NAME_RE = /檸茶|柠茶|檸檬茶|柠檬茶|(?:^|\s)lemon\s+tea(?:$|\s)/;
 const WHITE_FISH_NAME_RE =
   /魚|鱼|(?:^|\s)(?:fish|sea\s+bass|cod|tilapia|pollock|halibut|haddock)(?:$|\s)/;
-const NON_WHITE_FISH_RE = /三文魚|三文鱼|吞拿魚|吞拿鱼|(?:^|\s)(?:salmon|tuna)(?:$|\s)/;
+const NON_WHITE_FISH_RE =
+  /三文魚|三文鱼|吞拿魚|吞拿鱼|(?:^|\s)(?:salmon|tuna)(?:$|\s)/;
 const PROCESSED_FISH_PRODUCT_RE =
   /魚蛋|鱼蛋|魚丸|鱼丸|魚餅|鱼饼|魚皮|鱼皮|魚片頭|鱼片头|魚餃|鱼饺|魚豆腐|鱼豆腐|魚鬆|鱼松|魚腐|鱼腐|魚肉燒賣|鱼肉烧卖|魚腸|鱼肠|魚糕|鱼糕|魚露|鱼露|魚膠|鱼胶|魚翅|鱼翅|魚子|鱼子|魚籽|鱼籽|魚滑|鱼滑|(?:^|\s)(?:fish\s+(?:balls?|cakes?|skins?|paste|tofu|dumplings?|sausages?|floss|sauce|roe|maw|sticks?|fingers?|crackers?|chips?|siu\s+mai)|fishballs?|fishcakes?|surimi|kamaboko)(?:$|\s)/;
 const DEEP_FRIED_OR_BATTERED_CUE_RE =
@@ -1498,12 +2146,20 @@ function hasDishComponentSuffix(name: string): boolean {
   return DISH_COMPONENT_SUFFIX_RE.test(normalized);
 }
 
-function isDishComponentOnly(food: Pick<ContradictionFood, "displayName" | "normalizedName">): boolean {
-  return hasDishComponentSuffix(food.displayName) || hasDishComponentSuffix(food.normalizedName);
+function isDishComponentOnly(
+  food: Pick<ContradictionFood, "displayName" | "normalizedName">
+): boolean {
+  return (
+    hasDishComponentSuffix(food.displayName) ||
+    hasDishComponentSuffix(food.normalizedName)
+  );
 }
 
 function hasStirFryNoodleContradiction(
-  food: Pick<ContradictionFood, "displayName" | "normalizedName" | "preparationMethod" | "notes">,
+  food: Pick<
+    ContradictionFood,
+    "displayName" | "normalizedName" | "preparationMethod" | "notes"
+  >
 ): boolean {
   const names = normalizeFoodName(`${food.displayName} ${food.normalizedName}`);
   if (STIR_FRY_OR_DRY_NOODLE_NAME_CUE_RE.test(names)) return true;
@@ -1516,7 +2172,9 @@ function hasStirFryNoodleContradiction(
 export function isUnsweetenedLemonTea(food: ContradictionFood): boolean {
   const names = normalizeFoodName(`${food.displayName} ${food.normalizedName}`);
   if (!LEMON_TEA_NAME_RE.test(names)) return false;
-  const rule = NEGATIVE_MATCH_RULES.find((item) => item.id === "unsweetened-lemon-tea-not-sweetened");
+  const rule = NEGATIVE_MATCH_RULES.find(
+    (item) => item.id === "unsweetened-lemon-tea-not-sweetened"
+  );
   if (!rule) return false;
   const evidence = normalizeFoodName(
     dropUnknownMilkOrPlantClauses(
@@ -1527,8 +2185,8 @@ export function isUnsweetenedLemonTea(food: ContradictionFood): boolean {
         food.notes ?? "",
         ...(food.visibleIngredients ?? []),
         ...(food.uncertaintyReasons ?? []),
-      ].join(" "),
-    ),
+      ].join(" ")
+    )
   );
   return ruleMatchesName(rule, evidence);
 }
@@ -1544,7 +2202,12 @@ export function hasFriedBatteredFishEvidence(food: ContradictionFood): boolean {
     return false;
   }
   const evidence = normalizeFoodName(
-    [food.displayName, food.normalizedName, food.preparationMethod ?? "", food.notes ?? ""].join(" "),
+    [
+      food.displayName,
+      food.normalizedName,
+      food.preparationMethod ?? "",
+      food.notes ?? "",
+    ].join(" ")
   ).replace(/(?:^|\s)(?:pan|stir)\s+fried(?=$|\s)/g, " ");
   return DEEP_FRIED_OR_BATTERED_CUE_RE.test(evidence);
 }
@@ -1558,10 +2221,13 @@ function collectIdentityHits(text: string, food: FoodEstimate): IdentityHit[] {
     uncertainDairyFatMilk(food) ||
     chocolateMilkName(food);
   const blockCucumber = /(?:^|\s)sea\s+cucumbers?(?:$|\s)|海參|海参/.test(text);
-  const dishNames = normalizeFoodName(`${food.displayName} ${food.normalizedName}`);
+  const dishNames = normalizeFoodName(
+    `${food.displayName} ${food.normalizedName}`
+  );
   const blockWholeDishes = isDishComponentOnly(food);
   const blockSoupNoodles =
-    hasStirFryNoodleContradiction(food) || RICH_BROTH_NOODLE_CONTRADICTION_RE.test(dishNames);
+    hasStirFryNoodleContradiction(food) ||
+    RICH_BROTH_NOODLE_CONTRADICTION_RE.test(dishNames);
   const blockSweetLemonTea = isUnsweetenedLemonTea(food);
   const friedFish = hasFriedBatteredFishEvidence(food);
   const processedFish = PROCESSED_FISH_PRODUCT_RE.test(dishNames);
@@ -1575,13 +2241,16 @@ function collectIdentityHits(text: string, food: FoodEstimate): IdentityHit[] {
       blockWholeDishes &&
       rule.canonicalName !== "clear-soup" &&
       (rule.kind === "named_dish" || rule.kind === "dish_class")
-    ) continue;
-    if (blockSoupNoodles && SOUP_NOODLE_CANONICALS.has(rule.canonicalName)) continue;
+    )
+      continue;
+    if (blockSoupNoodles && SOUP_NOODLE_CANONICALS.has(rule.canonicalName))
+      continue;
     if (rule.canonicalName === "milk" && blockDairyMilk) continue;
     if (rule.canonicalName === "cucumber" && blockCucumber) continue;
     if (rule.canonicalName === "iced-lemon-tea" && blockSweetLemonTea) continue;
     if (rule.canonicalName === "fried-fish" && !friedFish) continue;
-    if (rule.canonicalName === "white-fish" && (friedFish || processedFish)) continue;
+    if (rule.canonicalName === "white-fish" && (friedFish || processedFish))
+      continue;
     if (rule.canonicalName === "clear-soup" && blockClearSoup) continue;
     const matchedKey = findLongestMatch(text, rule.keys, {
       singleCjkKeyMustBeStandalone: true,
@@ -1601,35 +2270,47 @@ function collectIdentityHits(text: string, food: FoodEstimate): IdentityHit[] {
 }
 
 function hasNamedDish(hits: IdentityHit[]): boolean {
-  return hits.some((hit) => hit.kind === "named_dish" || hit.kind === "dish_class");
+  return hits.some(
+    (hit) => hit.kind === "named_dish" || hit.kind === "dish_class"
+  );
 }
 
-function isContainedByLongerHit(hit: IdentityHit, hits: IdentityHit[]): boolean {
+function isContainedByLongerHit(
+  hit: IdentityHit,
+  hits: IdentityHit[]
+): boolean {
   return hits.some(
     (other) =>
       other.matchedKey !== hit.matchedKey &&
       other.matchedKey.length > hit.matchedKey.length &&
-      textContainsKey(normalizeFoodName(other.matchedKey), hit.matchedKey),
+      textContainsKey(normalizeFoodName(other.matchedKey), hit.matchedKey)
   );
 }
 
 function isCrossFamilyComposite(hits: IdentityHit[]): boolean {
   if (hasNamedDish(hits)) return false;
 
-  const independentHits = hits.filter((hit) => !isContainedByLongerHit(hit, hits));
-  const families = new Set(independentHits.map((hit) => familyOf(hit.canonicalName)));
+  const independentHits = hits.filter(
+    (hit) => !isContainedByLongerHit(hit, hits)
+  );
+  const families = new Set(
+    independentHits.map((hit) => familyOf(hit.canonicalName))
+  );
   const hasStarch = families.has("starch");
   const hasProtein = families.has("protein");
   const hasSauce = families.has("sauce");
   const hasOther = families.has("other");
 
-  return (hasStarch && hasProtein) || (hasStarch && hasSauce) || (hasStarch && hasOther);
+  return (
+    (hasStarch && hasProtein) ||
+    (hasStarch && hasSauce) ||
+    (hasStarch && hasOther)
+  );
 }
 
-function synthesizedComposite(hits: IdentityHit[]): Pick<
-  TermRule,
-  "canonicalName" | "category" | "kind" | "qualifiers"
-> {
+function synthesizedComposite(
+  hits: IdentityHit[]
+): Pick<TermRule, "canonicalName" | "category" | "kind" | "qualifiers"> {
   const names = new Set(hits.map((hit) => hit.canonicalName));
   if (names.has("rice")) {
     return {
@@ -1665,7 +2346,7 @@ function synthesizedComposite(hits: IdentityHit[]): Pick<
 
 function synthesizedIdentityHit(
   canonicalName: string,
-  kind: IdentityKind = "dish_class",
+  kind: IdentityKind = "dish_class"
 ): IdentityHit {
   return {
     keys: [],
@@ -1679,9 +2360,12 @@ function synthesizedIdentityHit(
 
 function promoteSimpleStarchIfComposite(
   hit: IdentityHit,
-  text: string,
+  text: string
 ): IdentityHit {
-  if (hit.canonicalName === "rice" && !isSimpleRemainder(text, SIMPLE_RICE_MODIFIERS)) {
+  if (
+    hit.canonicalName === "rice" &&
+    !isSimpleRemainder(text, SIMPLE_RICE_MODIFIERS)
+  ) {
     return {
       ...hit,
       canonicalName: "rice-dish",
@@ -1691,7 +2375,10 @@ function promoteSimpleStarchIfComposite(
     };
   }
 
-  if (hit.canonicalName === "noodles" && !isSimpleRemainder(text, SIMPLE_NOODLE_MODIFIERS)) {
+  if (
+    hit.canonicalName === "noodles" &&
+    !isSimpleRemainder(text, SIMPLE_NOODLE_MODIFIERS)
+  ) {
     return {
       ...hit,
       canonicalName: "noodle-dish",
@@ -1713,7 +2400,9 @@ function exactDishHits(name: string): DishIdentity[] {
   const normalized = normalizeFoodName(name);
   if (!normalized) return [];
   return DISH_IDENTITIES.filter((identity) =>
-    identity.aliases.some((alias) => normalizeFoodName(alias.text) === normalized),
+    identity.aliases.some(
+      (alias) => normalizeFoodName(alias.text) === normalized
+    )
   );
 }
 
@@ -1721,7 +2410,10 @@ function uniqueIdentities(hits: DishIdentity[]): DishIdentity[] {
   return [...new Map(hits.map((hit) => [hit.id, hit])).values()];
 }
 
-function orderedTokenSubsequenceWithSameHead(longer: string, shorter: string): boolean {
+function orderedTokenSubsequenceWithSameHead(
+  longer: string,
+  shorter: string
+): boolean {
   const lTokens = longer.split(" ").filter(Boolean);
   const sTokens = shorter.split(" ").filter(Boolean);
   if (sTokens.length < 2 || lTokens.length <= sTokens.length) return false;
@@ -1743,7 +2435,10 @@ function containsAsTokenPhrase(longer: string, shorter: string): boolean {
   );
 }
 
-function isUmbrellaParentOf(umbrella: DishIdentity, specific: DishIdentity): boolean {
+function isUmbrellaParentOf(
+  umbrella: DishIdentity,
+  specific: DishIdentity
+): boolean {
   if (umbrella.id === specific.id) return false;
   if (
     umbrella.id === "hong-kong-noodle-soup" &&
@@ -1797,11 +2492,18 @@ function countPhraseOccurrences(haystack: string, needle: string): number {
 function aliasAbsorbedByLongerMatch(
   haystack: string,
   longerAlias: string,
-  shorterAlias: string,
+  shorterAlias: string
 ): boolean {
   if (longerAlias.length <= shorterAlias.length) return false;
-  if (!textContainsKey(longerAlias, shorterAlias, { skipLongerAliasShadow: true })) return false;
-  const remainder = haystack.split(longerAlias).join(" ").replace(/\s+/g, " ").trim();
+  if (
+    !textContainsKey(longerAlias, shorterAlias, { skipLongerAliasShadow: true })
+  )
+    return false;
+  const remainder = haystack
+    .split(longerAlias)
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
   if (!remainder) return true;
   return !textContainsKey(remainder, shorterAlias, {
     singleCjkKeyMustBeStandalone: true,
@@ -1812,17 +2514,22 @@ function aliasAbsorbedByLongerMatch(
 function describesSameDishMention(
   haystack: string,
   specificAlias: string,
-  umbrellaAlias: string,
+  umbrellaAlias: string
 ): boolean {
-  if (!specificAlias || !umbrellaAlias || MULTI_DISH_JOINER_RE.test(haystack)) return false;
+  if (!specificAlias || !umbrellaAlias || MULTI_DISH_JOINER_RE.test(haystack))
+    return false;
   if (
     countPhraseOccurrences(haystack, umbrellaAlias) !== 1 ||
     countPhraseOccurrences(haystack, specificAlias) !== 1
   ) {
     return false;
   }
-  if (!/[\u4e00-\u9fff]/.test(specificAlias) && !/[\u4e00-\u9fff]/.test(umbrellaAlias)) {
-    if (englishPhraseIn(haystack, `${specificAlias} ${umbrellaAlias}`)) return true;
+  if (
+    !/[\u4e00-\u9fff]/.test(specificAlias) &&
+    !/[\u4e00-\u9fff]/.test(umbrellaAlias)
+  ) {
+    if (englishPhraseIn(haystack, `${specificAlias} ${umbrellaAlias}`))
+      return true;
     const sTokens = specificAlias.split(" ");
     const uTokens = umbrellaAlias.split(" ");
     const maxOverlap = Math.min(sTokens.length, uTokens.length);
@@ -1841,15 +2548,20 @@ function describesSameDishMention(
 }
 
 /** One dish identity is a more specific refinement of another umbrella/parent identity. */
-function dishIsMoreSpecific(specific: DishIdentity, general: DishIdentity): boolean {
+function dishIsMoreSpecific(
+  specific: DishIdentity,
+  general: DishIdentity
+): boolean {
   if (specific.id === general.id) return false;
   if (isUmbrellaParentOf(general, specific)) return true;
   const specificEnglish = specific.aliases
     .filter((alias) => alias.script === "english")
     .map((alias) => normalizeFoodName(alias.text));
-  const generalAliases = general.aliases.map((alias) => normalizeFoodName(alias.text));
+  const generalAliases = general.aliases.map((alias) =>
+    normalizeFoodName(alias.text)
+  );
   return specificEnglish.some((longer) =>
-    generalAliases.some((shorter) => containsAsTokenPhrase(longer, shorter)),
+    generalAliases.some((shorter) => containsAsTokenPhrase(longer, shorter))
   );
 }
 
@@ -1859,17 +2571,29 @@ function isChineseField(name: string): boolean {
 
 function curatedDishContradicted(
   identity: DishIdentity,
-  food: ContradictionFood,
+  food: ContradictionFood
 ): boolean {
   if (isDishComponentOnly(food)) return true;
-  if (SOUP_NOODLE_DISH_IDS.has(identity.id) && hasStirFryNoodleContradiction(food)) return true;
-  if (identity.id === "creamy-macaroni-salad" && isHotCreamMacaroni(food as FoodEstimate)) return true;
+  if (
+    SOUP_NOODLE_DISH_IDS.has(identity.id) &&
+    hasStirFryNoodleContradiction(food)
+  )
+    return true;
+  if (
+    identity.id === "creamy-macaroni-salad" &&
+    isHotCreamMacaroni(food as FoodEstimate)
+  )
+    return true;
   const names = normalizeFoodName(`${food.displayName} ${food.normalizedName}`);
-  if (SOUP_NOODLE_DISH_IDS.has(identity.id) && RICH_BROTH_NOODLE_CONTRADICTION_RE.test(names)) {
+  if (
+    SOUP_NOODLE_DISH_IDS.has(identity.id) &&
+    RICH_BROTH_NOODLE_CONTRADICTION_RE.test(names)
+  ) {
     return true;
   }
   if (
-    (identity.familyId === "rice-plate" || identity.familyId === "siu-mei-rice") &&
+    (identity.familyId === "rice-plate" ||
+      identity.familyId === "siu-mei-rice") &&
     RICE_PLATE_CONTRADICTION_RE.test(names)
   ) {
     return true;
@@ -1885,7 +2609,7 @@ function curatedDishContradicted(
 }
 
 function findContainerDishBlocker(
-  food: Pick<ContradictionFood, "displayName" | "normalizedName">,
+  food: Pick<ContradictionFood, "displayName" | "normalizedName">
 ): DishIdentity | null {
   if (isDishComponentOnly(food)) return null;
   for (const field of [food.displayName, food.normalizedName]) {
@@ -1896,7 +2620,9 @@ function findContainerDishBlocker(
       const matched = identity.aliases.some((alias) => {
         const needle = normalizeFoodName(alias.text);
         if (!needle) return false;
-        return textContainsKey(normalized, needle, { singleCjkKeyMustBeStandalone: true });
+        return textContainsKey(normalized, needle, {
+          singleCjkKeyMustBeStandalone: true,
+        });
       });
       if (matched) return identity;
     }
@@ -1909,7 +2635,9 @@ function findContainerDishBlocker(
  * blockers, stir-fry vs soup-noodle, multi-dish names) always takes precedence
  * over a simplified exact alias on the other field.
  */
-export function resolveCuratedDishIdentity(food: ContradictionFood): CuratedDishResolution {
+export function resolveCuratedDishIdentity(
+  food: ContradictionFood
+): CuratedDishResolution {
   if (isDishComponentOnly(food)) return { status: "none" };
 
   const blocker = findContainerDishBlocker(food);
@@ -1924,14 +2652,19 @@ export function resolveCuratedDishIdentity(food: ContradictionFood): CuratedDish
     return { status: "ambiguous" };
   }
 
-  const displayHits = uniqueIdentities(exactDishHits(food.displayName))
-    .filter((identity) => !curatedDishContradicted(identity, food));
-  const normalizedHits = uniqueIdentities(exactDishHits(food.normalizedName))
-    .filter((identity) => !curatedDishContradicted(identity, food));
-  const sameName = normalizeFoodName(food.displayName) === normalizeFoodName(food.normalizedName);
+  const displayHits = uniqueIdentities(exactDishHits(food.displayName)).filter(
+    (identity) => !curatedDishContradicted(identity, food)
+  );
+  const normalizedHits = uniqueIdentities(
+    exactDishHits(food.normalizedName)
+  ).filter((identity) => !curatedDishContradicted(identity, food));
+  const sameName =
+    normalizeFoodName(food.displayName) ===
+    normalizeFoodName(food.normalizedName);
 
   if (sameName) {
-    if (displayHits.length === 1) return { status: "matched", identity: displayHits[0] };
+    if (displayHits.length === 1)
+      return { status: "matched", identity: displayHits[0] };
     if (displayHits.length > 1) return { status: "ambiguous" };
     return { status: "none" };
   }
@@ -1949,23 +2682,42 @@ export function resolveCuratedDishIdentity(food: ContradictionFood): CuratedDish
   if (chinese.length === 1) {
     const chineseIdentity = chinese[0];
     if (!chineseIdentity) return { status: "ambiguous" };
-    if (english.length === 0 || english.every((hit) => hit.id === chineseIdentity.id)) {
+    if (
+      english.length === 0 ||
+      english.every((hit) => hit.id === chineseIdentity.id)
+    ) {
       return { status: "matched", identity: chineseIdentity };
     }
-    if (english.length === 1 && english[0] && dishIsMoreSpecific(chineseIdentity, english[0])) {
+    if (
+      english.length === 1 &&
+      english[0] &&
+      dishIsMoreSpecific(chineseIdentity, english[0])
+    ) {
       return { status: "matched", identity: chineseIdentity };
     }
-    if (english.length === 1 && english[0] && isUmbrellaParentOf(chineseIdentity, english[0])) {
+    if (
+      english.length === 1 &&
+      english[0] &&
+      isUmbrellaParentOf(chineseIdentity, english[0])
+    ) {
       return { status: "matched", identity: english[0] };
     }
     return { status: "ambiguous" };
   }
   if (english.length === 1 && english[0]) {
     const chineseContained = uniqueIdentities([
-      ...(isChineseField(food.displayName) ? displayContained.map((hit) => hit.identity) : []),
-      ...(isChineseField(food.normalizedName) ? normalizedContained.map((hit) => hit.identity) : []),
+      ...(isChineseField(food.displayName)
+        ? displayContained.map((hit) => hit.identity)
+        : []),
+      ...(isChineseField(food.normalizedName)
+        ? normalizedContained.map((hit) => hit.identity)
+        : []),
     ]);
-    if (chineseContained.length === 1 && chineseContained[0] && chineseContained[0].id !== english[0].id) {
+    if (
+      chineseContained.length === 1 &&
+      chineseContained[0] &&
+      chineseContained[0].id !== english[0].id
+    ) {
       if (dishIsMoreSpecific(chineseContained[0], english[0])) {
         return { status: "matched", identity: chineseContained[0] };
       }
@@ -1984,7 +2736,7 @@ interface ContainedDishMatch {
 
 function containedDishHits(
   name: string,
-  food: ContradictionFood,
+  food: ContradictionFood
 ): ContainedDishMatch[] {
   const normalized = normalizeFoodName(name);
   if (!normalized || isDishComponentOnly(food)) return [];
@@ -2012,14 +2764,23 @@ function containedDishHits(
   // Drop shorter aliases strictly contained in a longer matched dish alias
   // (e.g. 叉燒碟頭飯 beats 碟頭飯; 壽司拼盤 beats 壽司) and generic umbrella
   // parents only when they form part of the same single-dish mention.
-  return raw.filter((hit) =>
-    !raw.some(
-      (other) =>
-        other.identity.id !== hit.identity.id &&
-        (aliasAbsorbedByLongerMatch(normalized, other.matchedAlias, hit.matchedAlias) ||
-          (isUmbrellaParentOf(hit.identity, other.identity) &&
-            describesSameDishMention(normalized, other.matchedAlias, hit.matchedAlias))),
-    ),
+  return raw.filter(
+    (hit) =>
+      !raw.some(
+        (other) =>
+          other.identity.id !== hit.identity.id &&
+          (aliasAbsorbedByLongerMatch(
+            normalized,
+            other.matchedAlias,
+            hit.matchedAlias
+          ) ||
+            (isUmbrellaParentOf(hit.identity, other.identity) &&
+              describesSameDishMention(
+                normalized,
+                other.matchedAlias,
+                hit.matchedAlias
+              )))
+      )
   );
 }
 
@@ -2027,7 +2788,9 @@ function containedDishHits(
  * Modifier-tolerant curated dish lookup (e.g. 洋蔥豬扒飯, 蟹籽燒賣, 芝士漢堡).
  * Runs only after exact dish identity and explicit negative/named-dish rules.
  */
-function resolveContainedCuratedDishIdentity(food: ContradictionFood): CuratedDishResolution {
+function resolveContainedCuratedDishIdentity(
+  food: ContradictionFood
+): CuratedDishResolution {
   if (isDishComponentOnly(food)) return { status: "none" };
 
   const blocker = findContainerDishBlocker(food);
@@ -2039,34 +2802,50 @@ function resolveContainedCuratedDishIdentity(food: ContradictionFood): CuratedDi
   if (all.length === 0) return { status: "none" };
 
   const chinese = uniqueIdentities([
-    ...(isChineseField(food.displayName) ? displayHits.map((hit) => hit.identity) : []),
-    ...(isChineseField(food.normalizedName) ? normalizedHits.map((hit) => hit.identity) : []),
+    ...(isChineseField(food.displayName)
+      ? displayHits.map((hit) => hit.identity)
+      : []),
+    ...(isChineseField(food.normalizedName)
+      ? normalizedHits.map((hit) => hit.identity)
+      : []),
   ]);
   const english = uniqueIdentities([
-    ...(!isChineseField(food.displayName) ? displayHits.map((hit) => hit.identity) : []),
-    ...(!isChineseField(food.normalizedName) ? normalizedHits.map((hit) => hit.identity) : []),
+    ...(!isChineseField(food.displayName)
+      ? displayHits.map((hit) => hit.identity)
+      : []),
+    ...(!isChineseField(food.normalizedName)
+      ? normalizedHits.map((hit) => hit.identity)
+      : []),
   ]);
 
   if (chinese.length > 1) return { status: "ambiguous" };
   if (chinese.length === 1) {
     const chineseIdentity = chinese[0];
     if (!chineseIdentity) return { status: "ambiguous" };
-    if (english.length === 0 || english.every((hit) => hit.id === chineseIdentity.id)) {
+    if (
+      english.length === 0 ||
+      english.every((hit) => hit.id === chineseIdentity.id)
+    ) {
       return { status: "matched", identity: chineseIdentity };
     }
-    if (english.length === 1 && english[0] && dishIsMoreSpecific(chineseIdentity, english[0])) {
+    if (
+      english.length === 1 &&
+      english[0] &&
+      dishIsMoreSpecific(chineseIdentity, english[0])
+    ) {
       return { status: "matched", identity: chineseIdentity };
     }
     return { status: "ambiguous" };
   }
-  if (english.length === 1 && english[0]) return { status: "matched", identity: english[0] };
+  if (english.length === 1 && english[0])
+    return { status: "matched", identity: english[0] };
   if (english.length > 1) return { status: "ambiguous" };
   return { status: "none" };
 }
 
 function identityFromDish(
   identity: DishIdentity,
-  preparation: FoodPreparation,
+  preparation: FoodPreparation
 ): CanonicalFoodIdentity {
   return {
     canonicalName: identity.resolverCanonicalName,
@@ -2076,7 +2855,8 @@ function identityFromDish(
     dishId: identity.id,
     familyId: identity.familyId,
     hasNutritionProfile:
-      identity.nutritionCanonicalName !== null || dishTemplateIsComplete(identity.id),
+      identity.nutritionCanonicalName !== null ||
+      dishTemplateIsComplete(identity.id),
   };
 }
 
@@ -2124,7 +2904,9 @@ export function canonicalizeFood(food: FoodEstimate): CanonicalFoodIdentity {
 
   const identityHits = collectIdentityHits(text, food);
   const saladName = saladSearchName(food);
-  const dressingRule = SALAD_WORD.test(saladName) ? matchingSaladDressingRule(saladName) : null;
+  const dressingRule = SALAD_WORD.test(saladName)
+    ? matchingSaladDressingRule(saladName)
+    : null;
   if (!hasNamedDish(identityHits)) {
     if (isUnspecifiedCreamMacaroni(food)) {
       identityHits.push({
@@ -2166,23 +2948,27 @@ export function canonicalizeFood(food: FoodEstimate): CanonicalFoodIdentity {
   }
   const rankedHits = rankIdentityHits(identityHits);
 
-  const hasTomato = identityHits.some((rule) => rule.canonicalName === "tomato");
+  const hasTomato = identityHits.some(
+    (rule) => rule.canonicalName === "tomato"
+  );
   const hasSauce = identityHits.some((rule) =>
-    ["sauce", "tomato-sauce"].includes(rule.canonicalName),
+    ["sauce", "tomato-sauce"].includes(rule.canonicalName)
   );
   const hasCurry = identityHits.some((rule) =>
-    ["curry", "curry-rice"].includes(rule.canonicalName),
+    ["curry", "curry-rice"].includes(rule.canonicalName)
   );
   const standaloneRiceRe = new RegExp(
-    `飯|饭|(?:^|\\s)rice(?!\\s+${RICE_ADJUNCT_FOLLOW_PATTERN}(?:$|\\s))(?:$|\\s)`,
+    `飯|饭|(?:^|\\s)rice(?!\\s+${RICE_ADJUNCT_FOLLOW_PATTERN}(?:$|\\s))(?:$|\\s)`
   );
   const bakedRiceDishRe = new RegExp(
-    `焗[^拼加配及與和同+&,，/\\s]{0,8}[飯饭]|(?:^|\\s)baked(?:\\s+(?!and\\b|with\\b|on\\b|over\\b|beside\\b|plus\\b|or\\b|beans?\\b)[a-z]+){0,3}\\s+rice(?!\\s+${RICE_ADJUNCT_FOLLOW_PATTERN}(?:$|\\s))(?:$|\\s)`,
+    `焗[^拼加配及與和同+&,，/\\s]{0,8}[飯饭]|(?:^|\\s)baked(?:\\s+(?!and\\b|with\\b|on\\b|over\\b|beside\\b|plus\\b|or\\b|beans?\\b)[a-z]+){0,3}\\s+rice(?!\\s+${RICE_ADJUNCT_FOLLOW_PATTERN}(?:$|\\s))(?:$|\\s)`
   );
   const hasRice =
     identityHits.some((rule) => rule.canonicalName === "rice") ||
     standaloneRiceRe.test(text);
-  const dishNamesText = normalizeFoodName(`${food.displayName} ${food.normalizedName}`);
+  const dishNamesText = normalizeFoodName(
+    `${food.displayName} ${food.normalizedName}`
+  );
   const hasCurryRiceDish =
     !isDishComponentOnly(food) &&
     (identityHits.some((rule) => rule.canonicalName === "curry-rice") ||
@@ -2200,8 +2986,9 @@ export function canonicalizeFood(food: FoodEstimate): CanonicalFoodIdentity {
   let primary: IdentityHit | undefined;
 
   const grainWithMilk =
-    (isGrainWithDairyMilk(food.displayName) || isGrainWithDairyMilk(food.normalizedName))
-    && !plantMilkEvidence(food);
+    (isGrainWithDairyMilk(food.displayName) ||
+      isGrainWithDairyMilk(food.normalizedName)) &&
+    !plantMilkEvidence(food);
   const milkHit = identityHits.find((hit) => hit.canonicalName === "milk");
   if (food.identityLevel === "dish" && grainWithMilk && milkHit) {
     primary = milkHit;
@@ -2210,9 +2997,15 @@ export function canonicalizeFood(food: FoodEstimate): CanonicalFoodIdentity {
       ? synthesizedIdentityHit("curry-rice")
       : hasBakedRiceDish
         ? synthesizedIdentityHit("baked-rice")
-        : rankedHits.find((hit) => hit.kind === "named_dish" || hit.kind === "dish_class");
-    const allowContainedDish = !SALAD_WORD.test(saladName) && !hasCreamMacaroniStem(creamMacaroniText(food));
-    const contained = allowContainedDish ? resolveContainedCuratedDishIdentity(food) : { status: "none" as const };
+        : rankedHits.find(
+            (hit) => hit.kind === "named_dish" || hit.kind === "dish_class"
+          );
+    const allowContainedDish =
+      !SALAD_WORD.test(saladName) &&
+      !hasCreamMacaroniStem(creamMacaroniText(food));
+    const contained = allowContainedDish
+      ? resolveContainedCuratedDishIdentity(food)
+      : { status: "none" as const };
     if (contained.status === "ambiguous") {
       return {
         canonicalName: "unknown",
@@ -2223,7 +3016,8 @@ export function canonicalizeFood(food: FoodEstimate): CanonicalFoodIdentity {
     }
     if (
       contained.status === "matched" &&
-      (!explicitDish || GENERIC_DISH_UMBRELLA_CANONICALS.has(explicitDish.canonicalName))
+      (!explicitDish ||
+        GENERIC_DISH_UMBRELLA_CANONICALS.has(explicitDish.canonicalName))
     ) {
       return identityFromDish(contained.identity, preparation);
     }
@@ -2241,7 +3035,9 @@ export function canonicalizeFood(food: FoodEstimate): CanonicalFoodIdentity {
   } else if (hasBakedRiceDish) {
     primary = synthesizedIdentityHit("baked-rice", "named_dish");
   } else if (hasNamedDish(identityHits)) {
-    const explicitDish = rankedHits.find((hit) => hit.kind === "named_dish" || hit.kind === "dish_class");
+    const explicitDish = rankedHits.find(
+      (hit) => hit.kind === "named_dish" || hit.kind === "dish_class"
+    );
     if (
       explicitDish &&
       GENERIC_DISH_UMBRELLA_CANONICALS.has(explicitDish.canonicalName) &&
@@ -2263,7 +3059,11 @@ export function canonicalizeFood(food: FoodEstimate): CanonicalFoodIdentity {
       }
     }
     primary = explicitDish;
-  } else if (!SALAD_WORD.test(saladName) && !hasCreamMacaroniStem(creamMacaroniText(food)) && !grainWithMilk) {
+  } else if (
+    !SALAD_WORD.test(saladName) &&
+    !hasCreamMacaroniStem(creamMacaroniText(food)) &&
+    !grainWithMilk
+  ) {
     const contained = resolveContainedCuratedDishIdentity(food);
     if (contained.status === "ambiguous") {
       return {
@@ -2315,27 +3115,37 @@ export function canonicalizeFood(food: FoodEstimate): CanonicalFoodIdentity {
 
   if (canonicalName === "egg") {
     for (const eggQualifier of ["braised", "boiled", "fried"] as const) {
-      if (identityHits.some((rule) => rule.qualifiers?.includes(eggQualifier))) {
+      if (
+        identityHits.some((rule) => rule.qualifiers?.includes(eggQualifier))
+      ) {
         qualifiers.add(eggQualifier);
       }
     }
     const eggPrepText = normalizeFoodName(
-      [food.displayName, food.normalizedName, food.preparationMethod ?? ""].join(" "),
+      [
+        food.displayName,
+        food.normalizedName,
+        food.preparationMethod ?? "",
+      ].join(" ")
     );
-    if (/(?:^|\s)(?:braised|marinated|soy braised)(?:$|\s)|滷|鹵|卤|茶葉|茶叶/.test(eggPrepText)) {
+    if (
+      /(?:^|\s)(?:braised|marinated|soy braised)(?:$|\s)|滷|鹵|卤|茶葉|茶叶/.test(
+        eggPrepText
+      )
+    ) {
       qualifiers.add("braised");
     }
     if (
       !/(?:^|\s)deep fried(?:$|\s)|油炸|炸/.test(eggPrepText) &&
       /(?:^|\s)(?:(?:pan |stir )?fried|scrambled|omelette|omelet|sunny side up)(?:$|\s)|煎|炒/.test(
-        eggPrepText,
+        eggPrepText
       )
     ) {
       qualifiers.add("fried");
     }
     if (
       /(?:^|\s)(?:(?:hard |soft )?boiled|poached|steamed)(?:$|\s)|烚|水煮|蒸|溫泉|溏心|水波/.test(
-        eggPrepText,
+        eggPrepText
       )
     ) {
       qualifiers.add("boiled");
@@ -2380,12 +3190,13 @@ export function isCompositeIdentity(identity: CanonicalFoodIdentity): boolean {
 export function profileBlockedByNegativeRule(
   food: FoodEstimate,
   identity: CanonicalFoodIdentity,
-  profile: { id: string; canonicalName: string; composite: boolean },
+  profile: { id: string; canonicalName: string; composite: boolean }
 ): boolean {
   let normalizedName: string | null = null;
   for (const rule of NEGATIVE_MATCH_RULES) {
     if (rule.kind === "composite-not-ingredient") {
-      if (isCompositeIdentity(identity) && profile.composite !== true) return true;
+      if (isCompositeIdentity(identity) && profile.composite !== true)
+        return true;
       continue;
     }
     if (
@@ -2394,16 +3205,22 @@ export function profileBlockedByNegativeRule(
     ) {
       continue;
     }
-    const described = rule.id === "plant-milk-not-whole-milk"
-      ? blocksDairyMilkIdentity(food) || lowFatMilkEvidence(food) || skimMilkEvidence(food) || uncertainDairyFatMilk(food)
-      : rule.id === "unsweetened-lemon-tea-not-sweetened"
-        ? isUnsweetenedLemonTea(food)
-        : rule.id === "fried-fish-not-steamed-fish"
-          ? hasFriedBatteredFishEvidence(food)
-          : ruleMatchesName(
-              rule,
-              (normalizedName ??= normalizeFoodName(`${food.displayName} ${food.normalizedName}`)),
-            );
+    const described =
+      rule.id === "plant-milk-not-whole-milk"
+        ? blocksDairyMilkIdentity(food) ||
+          lowFatMilkEvidence(food) ||
+          skimMilkEvidence(food) ||
+          uncertainDairyFatMilk(food)
+        : rule.id === "unsweetened-lemon-tea-not-sweetened"
+          ? isUnsweetenedLemonTea(food)
+          : rule.id === "fried-fish-not-steamed-fish"
+            ? hasFriedBatteredFishEvidence(food)
+            : ruleMatchesName(
+                rule,
+                (normalizedName ??= normalizeFoodName(
+                  `${food.displayName} ${food.normalizedName}`
+                ))
+              );
     if (described) return true;
   }
   return false;

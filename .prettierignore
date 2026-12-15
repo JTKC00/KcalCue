@@ -1,0 +1,14 @@
+.next/
+out/
+coverage/
+node_modules/
+package-lock.json
+.npm-cache/
+.tooling/
+test-results/
+playwright-report/
+output/
+next-env.d.ts
+# Generated baseline reports compared verbatim by coverage-benchmark.test.ts
+docs/research/nutrition-coverage-baseline.md
+docs/research/nutrition-coverage-baseline.json

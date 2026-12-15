@@ -23,8 +23,11 @@ export const c3Run1SingleOatCartonAnalysis = {
       unit: "ml",
       recognitionConfidence: 0.99,
       portionConfidence: 0.05,
-      uncertaintyReasons: ["相片只顯示一盒燕麥奶，未能確認你實際飲用了多少；包裝容量不等於飲用份量。"],
-      notes: "包裝可讀到「OATLY」、「THE ORIGINAL」、「WATER HAVER BARISTA EDITION」、「100% cool for vegans」及「1L」；標示為燕麥奶飲品。",
+      uncertaintyReasons: [
+        "相片只顯示一盒燕麥奶，未能確認你實際飲用了多少；包裝容量不等於飲用份量。",
+      ],
+      notes:
+        "包裝可讀到「OATLY」、「THE ORIGINAL」、「WATER HAVER BARISTA EDITION」、「100% cool for vegans」及「1L」；標示為燕麥奶飲品。",
       otherMilkNotice: PLANT_NOTICE,
     },
     {
@@ -36,13 +39,24 @@ export const c3Run1SingleOatCartonAnalysis = {
       unit: "ml",
       recognitionConfidence: 0.98,
       portionConfidence: 0.05,
-      uncertaintyReasons: ["相片只顯示一盒燕麥奶，未能確認你實際飲用了多少；包裝容量不等於飲用份量。"],
-      notes: "包裝可讀到「OATLY」、「THE ORIGINAL」、「WATER HAVER BARISTA EDITION」、「100% cool for vegans」及「1L」；標示為燕麥奶飲品。",
+      uncertaintyReasons: [
+        "相片只顯示一盒燕麥奶，未能確認你實際飲用了多少；包裝容量不等於飲用份量。",
+      ],
+      notes:
+        "包裝可讀到「OATLY」、「THE ORIGINAL」、「WATER HAVER BARISTA EDITION」、「100% cool for vegans」及「1L」；標示為燕麥奶飲品。",
       otherMilkNotice: PLANT_NOTICE,
     },
   ],
-  uncertaintyReasons: ["相片只見到燕麥奶紙盒，沒有杯中份量或實際飲用量的證據。"],
-  visibleEvidence: ["OATLY", "THE ORIGINAL", "WATER HAVER BARISTA EDITION", "100% cool for vegans", "1L"],
+  uncertaintyReasons: [
+    "相片只見到燕麥奶紙盒，沒有杯中份量或實際飲用量的證據。",
+  ],
+  visibleEvidence: [
+    "OATLY",
+    "THE ORIGINAL",
+    "WATER HAVER BARISTA EDITION",
+    "100% cool for vegans",
+    "1L",
+  ],
   estimatedInformation: ["紙盒標示容量為1 L，但不能當作你的飲用份量。"],
   unknownInformation: [],
 } satisfies FoodAnalysis;
@@ -64,7 +78,8 @@ export const c3Run2SingleOatCartonAnalysis = {
         "相片只見到一盒燕麥奶包裝，沒有顯示實際倒出或飲用的分量。",
         "包裝上的「1L」是容量，不代表使用者實際飲用的分量。",
       ],
-      notes: "可讀到品牌及字樣：「OATLY」、「HAFER」、「BARISTA EDITION」、「100% cool for vegans」及「1L」；包裝顯示為燕麥奶。",
+      notes:
+        "可讀到品牌及字樣：「OATLY」、「HAFER」、「BARISTA EDITION」、「100% cool for vegans」及「1L」；包裝顯示為燕麥奶。",
       otherMilkNotice: PLANT_NOTICE,
     },
   ],
@@ -110,7 +125,8 @@ export const c4TwoMilkContainersAnalysis = {
         "後方容器大部分被前方玻璃杯遮擋，飲品種類及份量較難確認。",
         "白色飲品沒有可見標籤，單憑外觀未能確定是牛奶，也可能是植物奶。",
       ],
-      notes: "後方可見另一個白色容器，內有相似的白色飲品；容器邊界及液面部分被遮擋，沒有品牌或包裝文字。",
+      notes:
+        "後方可見另一個白色容器，內有相似的白色飲品；容器邊界及液面部分被遮擋，沒有品牌或包裝文字。",
       otherMilkNotice: PLANT_NOTICE,
     },
   ],

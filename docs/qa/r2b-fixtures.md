@@ -4,13 +4,13 @@
 
 圖片存於 `/private/tmp/kcalcue-r2b-fixtures/`，未加入 Git。該目錄另有機讀 `manifest.json`、`SHA256SUMS` 及下載記錄。這是暫存素材位置，可能被系統清理；以下 URL 與雜湊可重建相同 fixture。
 
-| ID / 類別 | 本機檔名 | 尺寸 / bytes | 作者 / 授權 |
-|---|---|---|---|
-| r2b-simple / simple | `simple-single-banana.jpg` | 3030 × 2670 / 2085213 | Evan-Amos / [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
-| r2b-mixed / mixed | `mixed-indian-meal-preview.jpg` | 1280 × 960 / 332950 | Mr Thinktank / [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
-| r2b-drink / drink | `drink-hk-milk-tea.jpg` | 938 × 1050 / 110651 | (WT-shared) Maklinchi / [Public domain release by author (PD-author)](https://commons.wikimedia.org/wiki/File:HK_milk_tea.jpg#Licensing) |
-| r2b-poor-light-angle / poor-light-angle | `mixed-rice-chicken.jpg` | 4160 × 3120 / 605861 | SAgbley / [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
-| r2b-uncertain-portion / uncertain-portion | `uncertain-soup-preview.jpg` | 1280 × 853 / 217476 | Evan-Amos / [Public domain release by author (PD-self)](https://commons.wikimedia.org/wiki/File:Hot-and-Sour-Soup-Bowl.jpg#Licensing) |
+| ID / 類別                                 | 本機檔名                        | 尺寸 / bytes          | 作者 / 授權                                                                                                                              |
+| ----------------------------------------- | ------------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| r2b-simple / simple                       | `simple-single-banana.jpg`      | 3030 × 2670 / 2085213 | Evan-Amos / [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)                                                              |
+| r2b-mixed / mixed                         | `mixed-indian-meal-preview.jpg` | 1280 × 960 / 332950   | Mr Thinktank / [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)                                                                 |
+| r2b-drink / drink                         | `drink-hk-milk-tea.jpg`         | 938 × 1050 / 110651   | (WT-shared) Maklinchi / [Public domain release by author (PD-author)](https://commons.wikimedia.org/wiki/File:HK_milk_tea.jpg#Licensing) |
+| r2b-poor-light-angle / poor-light-angle   | `mixed-rice-chicken.jpg`        | 4160 × 3120 / 605861  | SAgbley / [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)                                                                |
+| r2b-uncertain-portion / uncertain-portion | `uncertain-soup-preview.jpg`    | 1280 × 853 / 217476   | Evan-Amos / [Public domain release by author (PD-self)](https://commons.wikimedia.org/wiki/File:Hot-and-Sour-Soup-Bowl.jpg#Licensing)    |
 
 ## 來源、版本與用途
 

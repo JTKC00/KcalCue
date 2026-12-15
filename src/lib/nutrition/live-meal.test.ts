@@ -99,7 +99,9 @@ describe("first live meal regression", () => {
       "mixed-vegetables-stir-fried",
       "tomato-sauce",
     ]);
-    expect(matches.every((match) => match.profile?.source.attribution)).toBeTruthy();
+    expect(
+      matches.every((match) => match.profile?.source.attribution)
+    ).toBeTruthy();
     expect(matches.map((match) => match.confidence)).toEqual([
       "medium",
       "high",
@@ -118,10 +120,17 @@ describe("first live meal regression", () => {
     expect(items[0]?.nutritionMatch?.profile?.id).toBe("rice-cooked-mixed");
 
     const afterPortionEdit = new NutritionService(provider).calculateMeal([
-      { ...items[0], portionMin: 180, portionMax: 220, nutritionMatch: items[0]?.nutritionMatch },
+      {
+        ...items[0],
+        portionMin: 180,
+        portionMax: 220,
+        nutritionMatch: items[0]?.nutritionMatch,
+      },
       ...items.slice(1),
     ]);
-    expect(afterPortionEdit.totals.calories.min).toBeGreaterThan(meal.totals.calories.min);
+    expect(afterPortionEdit.totals.calories.min).toBeGreaterThan(
+      meal.totals.calories.min
+    );
   });
 });
 
@@ -134,12 +143,14 @@ describe("second live meal regression", () => {
       "risotto",
       "unknown",
     ]);
-    expect(matches.map((match) => match.identity.qualifiers.includes("composite"))).toEqual([
-      true,
-      false,
-    ]);
+    expect(
+      matches.map((match) => match.identity.qualifiers.includes("composite"))
+    ).toEqual([true, false]);
     expect(matches.every((match) => match.includedInTotal)).toBe(false);
-    expect(matches.map((match) => match.matchType)).toEqual(["unresolved", "unresolved"]);
+    expect(matches.map((match) => match.matchType)).toEqual([
+      "unresolved",
+      "unresolved",
+    ]);
     expect(matches[0]?.profile).toBeNull();
     expect(matches[0]?.reasons[0]).toContain("不足以代表整道菜");
     expect(matches[1]?.profile).toBeNull();

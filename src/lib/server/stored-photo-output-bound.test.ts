@@ -25,7 +25,9 @@ it("rejects an encoded thumbnail above 2 MiB after one encode", async () => {
     info: { width: 1600, height: 1600 },
   });
 
-  await expect(encodeStoredPhoto(new Uint8Array([0xff, 0xd8, 0xff]))).rejects.toMatchObject({
+  await expect(
+    encodeStoredPhoto(new Uint8Array([0xff, 0xd8, 0xff]))
+  ).rejects.toMatchObject({
     status: 413,
     code: "photo_output_too_large",
   });

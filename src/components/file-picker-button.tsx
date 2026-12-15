@@ -1,6 +1,11 @@
 "use client";
 
-import { useRef, type InputHTMLAttributes, type ReactNode, type RefObject } from "react";
+import {
+  useRef,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 type FilePickerButtonBaseProps = {
   className?: string;
@@ -23,8 +28,7 @@ type SharedInputFilePickerButtonProps = FilePickerButtonBaseProps & {
 };
 
 export type FilePickerButtonProps =
-  | SelfContainedFilePickerButtonProps
-  | SharedInputFilePickerButtonProps;
+  SelfContainedFilePickerButtonProps | SharedInputFilePickerButtonProps;
 
 export function FilePickerButton({
   accept,

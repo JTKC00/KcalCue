@@ -157,16 +157,16 @@ Cleanup只delete該asset記錄的**確切generation**；precondition mismatch不
 
 ## 9. 可本機驗證的必要cases
 
-| 層級 | 最小有意義驗收 |
-|---|---|
-| Image pipeline | 正常五格式／損壞bytes／MIME spoof／空檔／缺或偽Content-Length；40M及輸出2MiB界線；1600長邊/no-upscale/aspect、EXIF旋轉、GPS移除、透明白底；拒絕時object writer零呼叫。nativeHEIC codec與手機原圖另外標示實際coverage。 |
-| Auth/private reads | 未登入/未驗email/未allowlist拒；A拿B的mealID/uploadID/path/generation都取不到；client Storage rules全拒；匿名URL無access；tombstone後新read拒；account ABA回來不接舊Blob continuation。 |
-| Upload idempotency | 同ID同bytes一物件；同ID不同bytes409；create回覆遺失後status/HEAD恢復；checksum/generation mismatch不覆寫；unknown不釋額；staleupload completion不復活deletedasset。 |
-| Transactions | staged attach成功；兩meal/兩UID不能共享；expectedVersion/future schema拒；same mutation原ACK無writes；originalanalysis/provenance/createdAt/kcal不改；omit保留圖、remove排cleanup；replace原圖直到commit仍可讀。 |
-| Cleanup race | attach先勝不刪；expiry先勝attach拒；delete與upload finalize交錯；delete ACK遺失重試；404與generation mismatch；storage500/denied留下job；lateobject與missingfinalize由reconciler找到；不掃刪其他UID。 |
-| Offline/outbox | job＋Blob交易一起commit/abort；兩DB清draft前crash；reload同IDs；networkunknown；同meal依序、其他meal可過；IDB quota full保draft；未dispatch選不附圖、已dispatch先recover；logout阻pending及跨帳戶清理。 |
-| Daily/provenance相容 | 附圖／換圖／移除不改手動kcal或AI model來源；改food仍清correction；legacy無圖；舊queue省略保留圖；copy-as-new不共享asset；malformedpersistedphoto顯不可用而非crash／假數據。 |
-| Browser synthetic | 明確opt-in與off文案；保存後reload/History顯圖；private fetch含auth、沒公開URL；replace／delete；offline圖不可用但meal可編輯；375px焦點/CTA；console/network預期錯誤有處理。 |
+| 層級                 | 最小有意義驗收                                                                                                                                                                                                         |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Image pipeline       | 正常五格式／損壞bytes／MIME spoof／空檔／缺或偽Content-Length；40M及輸出2MiB界線；1600長邊/no-upscale/aspect、EXIF旋轉、GPS移除、透明白底；拒絕時object writer零呼叫。nativeHEIC codec與手機原圖另外標示實際coverage。 |
+| Auth/private reads   | 未登入/未驗email/未allowlist拒；A拿B的mealID/uploadID/path/generation都取不到；client Storage rules全拒；匿名URL無access；tombstone後新read拒；account ABA回來不接舊Blob continuation。                                |
+| Upload idempotency   | 同ID同bytes一物件；同ID不同bytes409；create回覆遺失後status/HEAD恢復；checksum/generation mismatch不覆寫；unknown不釋額；staleupload completion不復活deletedasset。                                                    |
+| Transactions         | staged attach成功；兩meal/兩UID不能共享；expectedVersion/future schema拒；same mutation原ACK無writes；originalanalysis/provenance/createdAt/kcal不改；omit保留圖、remove排cleanup；replace原圖直到commit仍可讀。       |
+| Cleanup race         | attach先勝不刪；expiry先勝attach拒；delete與upload finalize交錯；delete ACK遺失重試；404與generation mismatch；storage500/denied留下job；lateobject與missingfinalize由reconciler找到；不掃刪其他UID。                  |
+| Offline/outbox       | job＋Blob交易一起commit/abort；兩DB清draft前crash；reload同IDs；networkunknown；同meal依序、其他meal可過；IDB quota full保draft；未dispatch選不附圖、已dispatch先recover；logout阻pending及跨帳戶清理。                |
+| Daily/provenance相容 | 附圖／換圖／移除不改手動kcal或AI model來源；改food仍清correction；legacy無圖；舊queue省略保留圖；copy-as-new不共享asset；malformedpersistedphoto顯不可用而非crash／假數據。                                            |
+| Browser synthetic    | 明確opt-in與off文案；保存後reload/History顯圖；private fetch含auth、沒公開URL；replace／delete；offline圖不可用但meal可編輯；375px焦點/CTA；console/network預期錯誤有處理。                                            |
 
 使用fake object store驗證generation/unknown/error時序、Firestore emulator驗證真transaction/rules；Storage emulator如可用補client-denied與object read/write。**emulator不證明實際GCS generation/IAM/soft-delete/lifecycle行為**，real cloud parity保留release gate。全部fixture用公開或合成圖，不需私人meal或付費provider。
 

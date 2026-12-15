@@ -1,5 +1,8 @@
 import { ApiError, GoogleGenAI, ThinkingLevel } from "@google/genai";
-import { boundedModelName, FOOD_VISION_ANALYSIS_VERSION } from "@/lib/domain/analysis-provenance";
+import {
+  boundedModelName,
+  FOOD_VISION_ANALYSIS_VERSION,
+} from "@/lib/domain/analysis-provenance";
 import {
   foodAnalysisJsonSchema,
   foodAnalysisSchema,
@@ -44,39 +47,76 @@ function mapGeminiError(error: unknown): FoodVisionError {
     const message = error.message.toLowerCase();
     const status = error.status;
     if (status === 401 || status === 403) {
-      return new FoodVisionError("invalid_key", "Gemini authentication failed.", { cause: error });
+      return new FoodVisionError(
+        "invalid_key",
+        "Gemini authentication failed.",
+        { cause: error }
+      );
     }
     if (status === 404) {
-      return new FoodVisionError("model_unavailable", "The configured Gemini model is unavailable.", { cause: error });
+      return new FoodVisionError(
+        "model_unavailable",
+        "The configured Gemini model is unavailable.",
+        { cause: error }
+      );
     }
     if (status === 429) {
-      return new FoodVisionError("rate_limited", "Gemini rate limit reached.", { cause: error });
+      return new FoodVisionError("rate_limited", "Gemini rate limit reached.", {
+        cause: error,
+      });
     }
     if (status === 408 || status === 504) {
-      return new FoodVisionError("network_timeout", "Gemini request timed out.", { cause: error });
+      return new FoodVisionError(
+        "network_timeout",
+        "Gemini request timed out.",
+        { cause: error }
+      );
     }
     if (
       status === 400 &&
-      /(api[_ -]?key|credential|authentication|unauthenticated|permission)/i.test(message)
+      /(api[_ -]?key|credential|authentication|unauthenticated|permission)/i.test(
+        message
+      )
     ) {
-      return new FoodVisionError("invalid_key", "Gemini authentication failed.", { cause: error });
+      return new FoodVisionError(
+        "invalid_key",
+        "Gemini authentication failed.",
+        { cause: error }
+      );
     }
     if (
       status === 400 &&
-      /(model).*(not found|not supported|unavailable|invalid|exist)|unknown model/i.test(message)
+      /(model).*(not found|not supported|unavailable|invalid|exist)|unknown model/i.test(
+        message
+      )
     ) {
-      return new FoodVisionError("model_unavailable", "The configured Gemini model is unavailable.", { cause: error });
+      return new FoodVisionError(
+        "model_unavailable",
+        "The configured Gemini model is unavailable.",
+        { cause: error }
+      );
     }
     if (
       status === 413 ||
       status === 415 ||
       status === 422 ||
-      (status === 400 && /(image|mime|media|inline.?data|unsupported file|content type|file format)/i.test(message))
+      (status === 400 &&
+        /(image|mime|media|inline.?data|unsupported file|content type|file format)/i.test(
+          message
+        ))
     ) {
-      return new FoodVisionError("image_rejected", "Gemini rejected the image.", { cause: error });
+      return new FoodVisionError(
+        "image_rejected",
+        "Gemini rejected the image.",
+        { cause: error }
+      );
     }
     if (typeof status === "number" && status >= 500) {
-      return new FoodVisionError("service_unavailable", "Gemini is temporarily unavailable.", { cause: error });
+      return new FoodVisionError(
+        "service_unavailable",
+        "Gemini is temporarily unavailable.",
+        { cause: error }
+      );
     }
   }
 
@@ -84,7 +124,9 @@ function mapGeminiError(error: unknown): FoodVisionError {
     error instanceof DOMException &&
     (error.name === "TimeoutError" || error.name === "AbortError")
   ) {
-    return new FoodVisionError("network_timeout", "Gemini request timed out.", { cause: error });
+    return new FoodVisionError("network_timeout", "Gemini request timed out.", {
+      cause: error,
+    });
   }
 
   return new FoodVisionError("unknown", "Gemini request failed.", {
@@ -97,8 +139,11 @@ function stripOptionalNulls(value: unknown): unknown {
   if (value && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value)
-        .filter(([key, nested]) => nested !== null || key === "portionMin" || key === "portionMax")
-        .map(([key, nested]) => [key, stripOptionalNulls(nested)]),
+        .filter(
+          ([key, nested]) =>
+            nested !== null || key === "portionMin" || key === "portionMax"
+        )
+        .map(([key, nested]) => [key, stripOptionalNulls(nested)])
     );
   }
   return value;
@@ -112,11 +157,12 @@ function diagnosticFor(
     imageMimeType: string;
     imageByteSize: number;
     foodVisionMs: number;
-  },
+  }
 ): FoodVisionDiagnostic {
-  if (error instanceof FoodVisionError && error.diagnostic) return error.diagnostic;
+  if (error instanceof FoodVisionError && error.diagnostic)
+    return error.diagnostic;
   const details = extractOpenAIErrorDetails(
-    error instanceof FoodVisionError ? (error.cause ?? error) : error,
+    error instanceof FoodVisionError ? (error.cause ?? error) : error
   );
   return {
     stage,
@@ -140,13 +186,16 @@ export class GeminiFoodVisionProvider implements FoodVisionProvider {
   constructor(private readonly config: GeminiServerConfig) {
     this.client = new GoogleGenAI({
       apiKey: config.apiKey,
-      httpOptions: { timeout: GEMINI_HTTP_TIMEOUT_MS, retryOptions: { attempts: 1 } },
+      httpOptions: {
+        timeout: GEMINI_HTTP_TIMEOUT_MS,
+        retryOptions: { attempts: 1 },
+      },
     });
   }
 
   async analyzeImage(
     image: FoodImageInput,
-    options?: FoodVisionAnalyzeOptions,
+    options?: FoodVisionAnalyzeOptions
   ): Promise<FoodAnalysis> {
     const startedAt = performance.now();
     const context = {
@@ -159,14 +208,22 @@ export class GeminiFoodVisionProvider implements FoodVisionProvider {
 
     try {
       options?.signal?.throwIfAborted();
-      const preparedImage = await prepareImageOneAtATime(image, options?.signal);
+      const preparedImage = await prepareImageOneAtATime(
+        image,
+        options?.signal
+      );
       options?.signal?.throwIfAborted();
       stage = "gemini_request";
       const response = await this.client.models.generateContent({
         model: this.config.model,
         contents: [
           { text: FOOD_VISION_USER_PROMPT },
-          { inlineData: { mimeType: preparedImage.mimeType, data: preparedImage.data } },
+          {
+            inlineData: {
+              mimeType: preparedImage.mimeType,
+              data: preparedImage.data,
+            },
+          },
         ],
         config: {
           systemInstruction: `${FOOD_VISION_SYSTEM_INSTRUCTION}\n\n${GEMINI_SCHEMA_LIMITS}`,
@@ -178,7 +235,10 @@ export class GeminiFoodVisionProvider implements FoodVisionProvider {
             AbortSignal.timeout(GEMINI_ABORT_TIMEOUT_MS),
             ...(options?.signal ? [options.signal] : []),
           ]),
-          httpOptions: { timeout: GEMINI_HTTP_TIMEOUT_MS, retryOptions: { attempts: 1 } },
+          httpOptions: {
+            timeout: GEMINI_HTTP_TIMEOUT_MS,
+            retryOptions: { attempts: 1 },
+          },
         },
       });
 
@@ -205,7 +265,10 @@ export class GeminiFoodVisionProvider implements FoodVisionProvider {
 
       if (!text.trim()) {
         stage = "empty_response";
-        throw new FoodVisionError("invalid_response", "Gemini returned an empty response.");
+        throw new FoodVisionError(
+          "invalid_response",
+          "Gemini returned an empty response."
+        );
       }
 
       let parsed: unknown;
@@ -213,7 +276,11 @@ export class GeminiFoodVisionProvider implements FoodVisionProvider {
         stage = "parse_json";
         parsed = stripOptionalNulls(JSON.parse(text));
       } catch (error) {
-        throw new FoodVisionError("invalid_response", "Gemini returned malformed JSON.", { cause: error });
+        throw new FoodVisionError(
+          "invalid_response",
+          "Gemini returned malformed JSON.",
+          { cause: error }
+        );
       }
 
       stage = "validate_schema";
@@ -222,7 +289,7 @@ export class GeminiFoodVisionProvider implements FoodVisionProvider {
         throw new FoodVisionError(
           "invalid_response",
           "Gemini returned data that failed server validation.",
-          { cause: validated.error },
+          { cause: validated.error }
         );
       }
 
@@ -237,7 +304,10 @@ export class GeminiFoodVisionProvider implements FoodVisionProvider {
       return validated.data;
     } catch (error) {
       const mapped = mapGeminiError(error);
-      context.foodVisionMs = Math.max(0, Math.round(performance.now() - startedAt));
+      context.foodVisionMs = Math.max(
+        0,
+        Math.round(performance.now() - startedAt)
+      );
       const diagnostic = diagnosticFor(error, stage, context);
       try {
         logFoodVisionDiagnostic(diagnostic);

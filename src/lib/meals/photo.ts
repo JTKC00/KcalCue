@@ -1,7 +1,10 @@
 import { authorizedFetch } from "@/lib/firebase/client";
 
 export class PhotoPreparationError extends Error {
-  constructor(public readonly code: "image_dimensions_too_large" | "photo_rate_limited" | "photo_failed") {
+  constructor(
+    public readonly code:
+      "image_dimensions_too_large" | "photo_rate_limited" | "photo_failed"
+  ) {
     super(code);
   }
 }
@@ -9,7 +12,7 @@ export class PhotoPreparationError extends Error {
 export async function preparePhoto(
   file: File,
   mealId: string,
-  allowServer = true,
+  allowServer = true
 ): Promise<Blob> {
   try {
     const bitmap = await createImageBitmap(file, {
@@ -29,8 +32,8 @@ export async function preparePhoto(
         canvas.toBlob(
           (blob) => (blob ? resolve(blob) : reject(new Error("encode"))),
           "image/jpeg",
-          0.8,
-        ),
+          0.8
+        )
       );
     } finally {
       bitmap.close();
@@ -46,10 +49,12 @@ export async function preparePhoto(
     });
     if (!response.ok) {
       const body = await response.json().catch(() => null);
-      const code = body?.error?.code === "image_dimensions_too_large"
-        ? "image_dimensions_too_large"
-        : response.status === 429 ? "photo_rate_limited"
-        : "photo_failed";
+      const code =
+        body?.error?.code === "image_dimensions_too_large"
+          ? "image_dimensions_too_large"
+          : response.status === 429
+            ? "photo_rate_limited"
+            : "photo_failed";
       throw new PhotoPreparationError(code);
     }
     return response.blob();

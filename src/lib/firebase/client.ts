@@ -13,9 +13,9 @@ import {
 export function cloudConfigured() {
   return Boolean(
     process.env.NEXT_PUBLIC_FIREBASE_API_KEY &&
-      process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID &&
-      process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN &&
-      process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
+    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID &&
+    process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN &&
+    process.env.NEXT_PUBLIC_FIREBASE_APP_ID
   );
 }
 export function browserFirebase() {
@@ -56,10 +56,12 @@ export async function sendEmailLink(email: string) {
   if (!auth) throw new Error("cloud_unavailable");
   await sendSignInLinkToEmail(auth, email, {
     // Enable the canonical destination only with the verified production build.
-    url: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID === "gen-lang-client-0116641325" &&
+    url:
+      process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ===
+        "gen-lang-client-0116641325" &&
       process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN === "kcalcue.snugzap.com"
-      ? "https://kcalcue.snugzap.com/"
-      : `${location.origin}/`,
+        ? "https://kcalcue.snugzap.com/"
+        : `${location.origin}/`,
     handleCodeInApp: true,
   });
   localStorage.setItem("kcalcue-login-email", email);
@@ -75,7 +77,7 @@ export async function completeEmailLink(email: string) {
 export async function authorizedFetch(
   input: RequestInfo | URL,
   init: RequestInit = {},
-  expectedUid?: string,
+  expectedUid?: string
 ) {
   const auth = firebaseAuth();
   await auth?.authStateReady();

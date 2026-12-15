@@ -8,10 +8,12 @@ import {
 function streamedRequest(chunks: Uint8Array[], headers?: HeadersInit) {
   let next = 0;
   const cancel = vi.fn();
-  const pull = vi.fn((controller: ReadableStreamDefaultController<Uint8Array>) => {
-    if (next < chunks.length) controller.enqueue(chunks[next++]);
-    else controller.close();
-  });
+  const pull = vi.fn(
+    (controller: ReadableStreamDefaultController<Uint8Array>) => {
+      if (next < chunks.length) controller.enqueue(chunks[next++]);
+      else controller.close();
+    }
+  );
   const body = new ReadableStream({ pull, cancel }, { highWaterMark: 0 });
   const request = new Request("http://localhost", {
     method: "POST",
@@ -28,44 +30,50 @@ describe("readBoundedRequestBody", () => {
     async (length) => {
       const { request, cancel, pull } = streamedRequest(
         [new Uint8Array(3), new Uint8Array(3), new Uint8Array(100)],
-        length === undefined ? undefined : { "content-length": length },
+        length === undefined ? undefined : { "content-length": length }
       );
 
       await expect(readBoundedRequestBody(request, 5)).rejects.toBeInstanceOf(
-        RequestBodyTooLargeError,
+        RequestBodyTooLargeError
       );
       expect(cancel).toHaveBeenCalledOnce();
       expect(pull).toHaveBeenCalledTimes(2);
       expect(request.body?.locked).toBe(false);
-    },
+    }
   );
 
   it("accepts exactly the limit across chunks without trusting declared length", async () => {
     const { request, cancel } = streamedRequest(
       [new Uint8Array([1, 2]), new Uint8Array([3, 4, 5])],
-      { "content-length": "1" },
+      { "content-length": "1" }
     );
 
     expect(await readBoundedRequestBody(request, 5)).toEqual(
-      new Uint8Array([1, 2, 3, 4, 5]),
+      new Uint8Array([1, 2, 3, 4, 5])
     );
     expect(cancel).not.toHaveBeenCalled();
     expect(request.body?.locked).toBe(false);
   });
 
   it("assembles many tiny chunks without allocating the full request allowance", async () => {
-    const expected = Uint8Array.from({ length: 16_385 }, (_, index) => index % 251);
+    const expected = Uint8Array.from(
+      { length: 16_385 },
+      (_, index) => index % 251
+    );
     const chunks = Array.from(expected, (byte) => new Uint8Array([byte]));
     const { request } = streamedRequest(chunks);
     const allocations: number[] = [];
     const NativeUint8Array = Uint8Array;
-    vi.stubGlobal("Uint8Array", new Proxy(NativeUint8Array, {
-      construct(target, args) {
-        const allocated = Reflect.construct(target, args) as Uint8Array;
-        allocations.push(allocated.byteLength);
-        return allocated;
-      },
-    }));
+    vi.stubGlobal(
+      "Uint8Array",
+      new Proxy(NativeUint8Array, {
+        construct(target, args) {
+          const allocated = Reflect.construct(target, args) as Uint8Array;
+          allocations.push(allocated.byteLength);
+          return allocated;
+        },
+      })
+    );
     let result: Uint8Array;
     try {
       result = await readBoundedRequestBody(request, 11 * 1024 * 1024);
@@ -76,26 +84,33 @@ describe("readBoundedRequestBody", () => {
     expect(result).toEqual(expected);
     // A small request should use memory proportional to its data, even when fragmented.
     expect(result.buffer.byteLength).toBeLessThanOrEqual(expected.length * 2);
-    expect(allocations.reduce((sum, size) => sum + size, 0)).toBeLessThan(expected.length * 4);
+    expect(allocations.reduce((sum, size) => sum + size, 0)).toBeLessThan(
+      expected.length * 4
+    );
     expect(allocations.length).toBeLessThan(100);
   });
 
   it("copies each chunk before a source reuses its buffer on the next pull", async () => {
     const reusable = new Uint8Array(2);
     let next = 0;
-    const body = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        if (next === 4) {
-          controller.close();
-          return;
-        }
-        reusable.set([next, 255 - next]);
-        next++;
-        controller.enqueue(reusable);
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          if (next === 4) {
+            controller.close();
+            return;
+          }
+          reusable.set([next, 255 - next]);
+          next++;
+          controller.enqueue(reusable);
+        },
       },
-    }, { highWaterMark: 0 });
+      { highWaterMark: 0 }
+    );
     const request = new Request("http://localhost", {
-      method: "POST", body, duplex: "half",
+      method: "POST",
+      body,
+      duplex: "half",
     } as RequestInit);
 
     const result = await readBoundedRequestBody(request, 9);
@@ -109,19 +124,24 @@ describe("readBoundedRequestBody", () => {
   it("discards empty chunks without retaining them for later processing", async () => {
     let previous: ArrayBuffer | undefined;
     let remaining = 2_000;
-    const body = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        if (previous) structuredClone(previous, { transfer: [previous] });
-        if (remaining-- === 0) {
-          controller.close();
-          return;
-        }
-        previous = new ArrayBuffer(0);
-        controller.enqueue(new Uint8Array(previous));
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          if (previous) structuredClone(previous, { transfer: [previous] });
+          if (remaining-- === 0) {
+            controller.close();
+            return;
+          }
+          previous = new ArrayBuffer(0);
+          controller.enqueue(new Uint8Array(previous));
+        },
       },
-    }, { highWaterMark: 0 });
+      { highWaterMark: 0 }
+    );
     const request = new Request("http://localhost", {
-      method: "POST", body, duplex: "half",
+      method: "POST",
+      body,
+      duplex: "half",
     } as RequestInit);
 
     const result = await readBoundedRequestBody(request, 11 * 1024 * 1024);
@@ -137,7 +157,7 @@ describe("readBoundedRequestBody", () => {
     });
 
     await expect(readBoundedRequestBody(request, 5)).rejects.toBeInstanceOf(
-      RequestBodyTooLargeError,
+      RequestBodyTooLargeError
     );
     expect(cancel).toHaveBeenCalledOnce();
     expect(pull).not.toHaveBeenCalled();
@@ -148,7 +168,7 @@ describe("readBoundedRequestBody", () => {
     cancel.mockRejectedValueOnce(new Error("cancel failed"));
 
     await expect(readBoundedRequestBody(request, 5)).rejects.toBeInstanceOf(
-      RequestBodyTooLargeError,
+      RequestBodyTooLargeError
     );
     expect(request.body?.locked).toBe(false);
   });
@@ -158,16 +178,16 @@ describe("readBoundedRequestBody", () => {
     async (length) => {
       const { request, cancel } = streamedRequest(
         [new Uint8Array(6)],
-        length === undefined ? undefined : { "content-length": length },
+        length === undefined ? undefined : { "content-length": length }
       );
       cancel.mockReturnValueOnce(new Promise(() => {}));
 
       await expect(readBoundedRequestBody(request, 5)).rejects.toBeInstanceOf(
-        RequestBodyTooLargeError,
+        RequestBodyTooLargeError
       );
       expect(cancel).toHaveBeenCalledOnce();
       expect(request.body?.locked).toBe(false);
-    },
+    }
   );
 
   it("propagates a failed stream without returning partial data", async () => {
@@ -190,16 +210,21 @@ describe("readBoundedRequestBody", () => {
 
   it("cancels a stalled stream when its total read deadline expires", async () => {
     const cancel = vi.fn();
-    const body = new ReadableStream<Uint8Array>({
-      pull: () => new Promise<void>(() => {}),
-      cancel,
-    }, { highWaterMark: 0 });
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull: () => new Promise<void>(() => {}),
+        cancel,
+      },
+      { highWaterMark: 0 }
+    );
     const request = new Request("http://localhost", {
-      method: "POST", body, duplex: "half",
+      method: "POST",
+      body,
+      duplex: "half",
     } as RequestInit);
 
     await expect(readBoundedRequestBody(request, 5, 10)).rejects.toBeInstanceOf(
-      RequestBodyTimeoutError,
+      RequestBodyTimeoutError
     );
     expect(cancel).toHaveBeenCalledOnce();
     expect(request.body?.locked).toBe(false);
@@ -209,9 +234,15 @@ describe("readBoundedRequestBody", () => {
     const controller = new AbortController();
     const cancel = vi.fn();
     const pull = vi.fn(() => new Promise<void>(() => {}));
-    const body = new ReadableStream<Uint8Array>({ pull, cancel }, { highWaterMark: 0 });
+    const body = new ReadableStream<Uint8Array>(
+      { pull, cancel },
+      { highWaterMark: 0 }
+    );
     const request = new Request("http://localhost", {
-      method: "POST", body, signal: controller.signal, duplex: "half",
+      method: "POST",
+      body,
+      signal: controller.signal,
+      duplex: "half",
     } as RequestInit);
     const reading = readBoundedRequestBody(request, 5, 1_000);
     await vi.waitFor(() => expect(pull).toHaveBeenCalledOnce());
@@ -226,8 +257,8 @@ describe("readBoundedRequestBody", () => {
     expect(
       await readBoundedRequestBody(
         new Request("http://localhost", { method: "POST" }),
-        5,
-      ),
+        5
+      )
     ).toEqual(new Uint8Array());
   });
 });

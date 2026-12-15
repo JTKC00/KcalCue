@@ -16,11 +16,15 @@ export const MAX_PHOTO_JPEG_BYTES = 2 * 1024 * 1024;
 
 const idSchema = z.uuid();
 const sha256Schema = z.string().regex(/^[a-f0-9]{64}$/);
-const uidSchema = z.string().min(1).max(128).refine(
-  (uid) => !/[\/\x00-\x1f]/u.test(uid) && !/^__.*__$/.test(uid),
-);
+const uidSchema = z
+  .string()
+  .min(1)
+  .max(128)
+  .refine((uid) => !/[\/\x00-\x1f]/u.test(uid) && !/^__.*__$/.test(uid));
 const generationSchema = z.string().regex(/^[1-9][0-9]{0,31}$/);
-const bucketNameSchema = z.string().regex(/^[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]$/);
+const bucketNameSchema = z
+  .string()
+  .regex(/^[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]$/);
 
 export function isValidPhotoBucketName(value: unknown): value is string {
   return bucketNameSchema.safeParse(value).success;
@@ -32,7 +36,8 @@ export function isPersistablePhotoGeneration(value: string): boolean {
   return generationSchema.safeParse(value).success;
 }
 
-export type PhotoAssetState = "uploading" | "staged" | "attached" | "deleting" | "deleted";
+export type PhotoAssetState =
+  "uploading" | "staged" | "attached" | "deleting" | "deleted";
 export interface PhotoAsset {
   ownerUid: string;
   mealId: string;
@@ -81,59 +86,83 @@ export interface StoredPhotoMetadata {
 }
 
 function parseOwner(uid: string) {
-  if (!uidSchema.safeParse(uid).success) throw new HttpError(400, "invalid_owner");
+  if (!uidSchema.safeParse(uid).success)
+    throw new HttpError(400, "invalid_owner");
   return uid;
 }
 
 function parseUploadId(uploadId: string) {
-  if (!idSchema.safeParse(uploadId).success) throw new HttpError(400, "invalid_upload_id");
+  if (!idSchema.safeParse(uploadId).success)
+    throw new HttpError(400, "invalid_upload_id");
   return uploadId;
 }
 
 function parseReservation(input: PhotoReservation) {
-  const parsed = z.object({
-    mealId: idSchema,
-    uploadId: idSchema,
-    inputSha256: sha256Schema,
-    inputBytes: z.number().int().min(1).max(MAX_PHOTO_INPUT_BYTES),
-  }).safeParse(input);
+  const parsed = z
+    .object({
+      mealId: idSchema,
+      uploadId: idSchema,
+      inputSha256: sha256Schema,
+      inputBytes: z.number().int().min(1).max(MAX_PHOTO_INPUT_BYTES),
+    })
+    .safeParse(input);
   if (!parsed.success) throw new HttpError(400, "invalid_photo_reservation");
   return parsed.data;
 }
 
 function parseStoredMetadata(input: StoredPhotoMetadata) {
-  const parsed = z.object({
-    bucketName: bucketNameSchema,
-    inputSha256: sha256Schema,
-    generation: generationSchema,
-    jpegSha256: sha256Schema,
-    width: z.number().int().min(1).max(1600),
-    height: z.number().int().min(1).max(1600),
-    byteSize: z.number().int().min(1).max(MAX_PHOTO_JPEG_BYTES),
-  }).safeParse(input);
+  const parsed = z
+    .object({
+      bucketName: bucketNameSchema,
+      inputSha256: sha256Schema,
+      generation: generationSchema,
+      jpegSha256: sha256Schema,
+      width: z.number().int().min(1).max(1600),
+      height: z.number().int().min(1).max(1600),
+      byteSize: z.number().int().min(1).max(MAX_PHOTO_JPEG_BYTES),
+    })
+    .safeParse(input);
   if (!parsed.success) throw new HttpError(400, "invalid_photo_metadata");
   return parsed.data;
 }
 
 function parsePolicy(policy: PhotoQuotaPolicy) {
-  if (!policy.uploadsEnabled) throw new HttpError(503, "photo_uploads_disabled");
-  const parsed = z.object({
-    bucketName: bucketNameSchema,
-    maxPendingPerUid: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-    maxReservedBytesPerUid: z.number().int().min(MAX_PHOTO_JPEG_BYTES).max(Number.MAX_SAFE_INTEGER),
-    maxReservedBytesProject: z.number().int().min(MAX_PHOTO_JPEG_BYTES).max(Number.MAX_SAFE_INTEGER),
-  }).safeParse(policy);
+  if (!policy.uploadsEnabled)
+    throw new HttpError(503, "photo_uploads_disabled");
+  const parsed = z
+    .object({
+      bucketName: bucketNameSchema,
+      maxPendingPerUid: z
+        .number()
+        .int()
+        .positive()
+        .max(Number.MAX_SAFE_INTEGER),
+      maxReservedBytesPerUid: z
+        .number()
+        .int()
+        .min(MAX_PHOTO_JPEG_BYTES)
+        .max(Number.MAX_SAFE_INTEGER),
+      maxReservedBytesProject: z
+        .number()
+        .int()
+        .min(MAX_PHOTO_JPEG_BYTES)
+        .max(Number.MAX_SAFE_INTEGER),
+    })
+    .safeParse(policy);
   if (!parsed.success) throw new HttpError(503, "photo_quota_not_configured");
   return parsed.data;
 }
 
 export function photoAssetRef(db: Firestore, uid: string, uploadId: string) {
-  return db.collection(`${accountPath(parseOwner(uid))}/photoAssets`).doc(parseUploadId(uploadId));
+  return db
+    .collection(`${accountPath(parseOwner(uid))}/photoAssets`)
+    .doc(parseUploadId(uploadId));
 }
 
 export function photoObjectKey(uid: string, mealId: string, uploadId: string) {
   parseOwner(uid);
-  if (!idSchema.safeParse(mealId).success) throw new HttpError(400, "invalid_meal_id");
+  if (!idSchema.safeParse(mealId).success)
+    throw new HttpError(400, "invalid_meal_id");
   parseUploadId(uploadId);
   return `meal-photos/v1/${Buffer.from(uid, "utf8").toString("base64url")}/${mealId}/${uploadId}.jpg`;
 }
@@ -145,28 +174,51 @@ export function photoQuotaRefs(db: Firestore, uid: string) {
   };
 }
 
-export function readPhotoQuota(data: FirebaseFirestore.DocumentData | undefined) {
+export function readPhotoQuota(
+  data: FirebaseFirestore.DocumentData | undefined
+) {
   if (!data) return { pendingCount: 0, reservedBytes: 0 };
   const { pendingCount, reservedBytes } = data;
-  if (!Number.isSafeInteger(pendingCount) || pendingCount < 0 ||
-      !Number.isSafeInteger(reservedBytes) || reservedBytes < 0)
+  if (
+    !Number.isSafeInteger(pendingCount) ||
+    pendingCount < 0 ||
+    !Number.isSafeInteger(reservedBytes) ||
+    reservedBytes < 0
+  )
     throw new HttpError(503, "photo_quota_corrupt");
   return { pendingCount, reservedBytes };
 }
 
-function storedAsset(data: FirebaseFirestore.DocumentData | undefined): PhotoAsset {
-  if (!data || !["uploading", "staged", "attached", "deleting", "deleted"].includes(data.state) ||
-      !isValidPhotoBucketName(data.bucketName) ||
-      !(data.expiresAt instanceof Timestamp) || !(data.createdAt instanceof Timestamp))
+function storedAsset(
+  data: FirebaseFirestore.DocumentData | undefined
+): PhotoAsset {
+  if (
+    !data ||
+    !["uploading", "staged", "attached", "deleting", "deleted"].includes(
+      data.state
+    ) ||
+    !isValidPhotoBucketName(data.bucketName) ||
+    !(data.expiresAt instanceof Timestamp) ||
+    !(data.createdAt instanceof Timestamp)
+  )
     throw new HttpError(503, "photo_registry_corrupt");
   return data as PhotoAsset;
 }
 
-function sameReservation(asset: PhotoAsset, uid: string, input: PhotoReservation) {
-  return asset.ownerUid === uid && asset.mealId === input.mealId &&
-    asset.uploadId === input.uploadId && asset.inputSha256 === input.inputSha256 &&
-    asset.inputBytes === input.inputBytes && asset.pipelineVersion === PHOTO_PIPELINE_VERSION &&
-    asset.objectKey === photoObjectKey(uid, input.mealId, input.uploadId);
+function sameReservation(
+  asset: PhotoAsset,
+  uid: string,
+  input: PhotoReservation
+) {
+  return (
+    asset.ownerUid === uid &&
+    asset.mealId === input.mealId &&
+    asset.uploadId === input.uploadId &&
+    asset.inputSha256 === input.inputSha256 &&
+    asset.inputBytes === input.inputBytes &&
+    asset.pipelineVersion === PHOTO_PIPELINE_VERSION &&
+    asset.objectKey === photoObjectKey(uid, input.mealId, input.uploadId)
+  );
 }
 
 // The reservation is durable before any paid object write. Same-ID retries
@@ -175,7 +227,7 @@ export async function reservePhotoAsset(
   db: Firestore,
   uid: string,
   request: PhotoReservation,
-  policy: PhotoQuotaPolicy,
+  policy: PhotoQuotaPolicy
 ): Promise<PhotoAsset> {
   parseOwner(uid);
   const input = parseReservation(request);
@@ -185,22 +237,33 @@ export async function reservePhotoAsset(
   const refs = photoQuotaRefs(db, uid);
   return db.runTransaction(async (tx) => {
     const [assetSnap, mealSnap, userSnap, projectSnap] = await Promise.all([
-      tx.get(ref), tx.get(mealRef), tx.get(refs.user), tx.get(refs.project),
+      tx.get(ref),
+      tx.get(mealRef),
+      tx.get(refs.user),
+      tx.get(refs.project),
     ]);
     if (mealSnap.data()?.deleted) throw new HttpError(409, "meal_deleted");
     if (assetSnap.exists) {
       const asset = storedAsset(assetSnap.data());
-      if (!sameReservation(asset, uid, input)) throw new HttpError(409, "photo_upload_conflict");
-      if (asset.state === "deleting" || asset.state === "deleted" ||
-          (asset.state !== "attached" && asset.expiresAt.toMillis() <= Date.now()))
+      if (!sameReservation(asset, uid, input))
+        throw new HttpError(409, "photo_upload_conflict");
+      if (
+        asset.state === "deleting" ||
+        asset.state === "deleted" ||
+        (asset.state !== "attached" && asset.expiresAt.toMillis() <= Date.now())
+      )
         throw new HttpError(409, "photo_upload_expired");
       return asset;
     }
     const user = readPhotoQuota(userSnap.data());
     const project = readPhotoQuota(projectSnap.data());
-    if (user.pendingCount >= limits.maxPendingPerUid ||
-        user.reservedBytes + MAX_PHOTO_JPEG_BYTES > limits.maxReservedBytesPerUid ||
-        project.reservedBytes + MAX_PHOTO_JPEG_BYTES > limits.maxReservedBytesProject)
+    if (
+      user.pendingCount >= limits.maxPendingPerUid ||
+      user.reservedBytes + MAX_PHOTO_JPEG_BYTES >
+        limits.maxReservedBytesPerUid ||
+      project.reservedBytes + MAX_PHOTO_JPEG_BYTES >
+        limits.maxReservedBytesProject
+    )
       throw new HttpError(429, "photo_quota_exceeded");
     const now = Timestamp.now();
     const asset: PhotoAsset = {
@@ -237,9 +300,13 @@ export async function reservePhotoAsset(
 }
 
 function sameStoredObject(asset: PhotoAsset, metadata: StoredPhotoMetadata) {
-  return asset.generation === metadata.generation &&
-    asset.jpegSha256 === metadata.jpegSha256 && asset.width === metadata.width &&
-    asset.height === metadata.height && asset.byteSize === metadata.byteSize;
+  return (
+    asset.generation === metadata.generation &&
+    asset.jpegSha256 === metadata.jpegSha256 &&
+    asset.width === metadata.width &&
+    asset.height === metadata.height &&
+    asset.byteSize === metadata.byteSize
+  );
 }
 
 // Only call after a generation-conditional object write or metadata HEAD has
@@ -248,35 +315,51 @@ export async function finalizePhotoAsset(
   db: Firestore,
   uid: string,
   uploadId: string,
-  metadata: StoredPhotoMetadata,
+  metadata: StoredPhotoMetadata
 ): Promise<PhotoAsset> {
   const input = parseStoredMetadata(metadata);
   const ref = photoAssetRef(db, uid, uploadId);
   const refs = photoQuotaRefs(db, uid);
   return db.runTransaction(async (tx) => {
     const [assetSnap, userSnap, projectSnap] = await Promise.all([
-      tx.get(ref), tx.get(refs.user), tx.get(refs.project),
+      tx.get(ref),
+      tx.get(refs.user),
+      tx.get(refs.project),
     ]);
-    if (!assetSnap.exists) throw new HttpError(409, "photo_upload_not_reserved");
+    if (!assetSnap.exists)
+      throw new HttpError(409, "photo_upload_not_reserved");
     const asset = storedAsset(assetSnap.data());
-    if (asset.ownerUid !== uid || asset.uploadId !== uploadId ||
-        asset.inputSha256 !== input.inputSha256 || asset.bucketName !== input.bucketName)
+    if (
+      asset.ownerUid !== uid ||
+      asset.uploadId !== uploadId ||
+      asset.inputSha256 !== input.inputSha256 ||
+      asset.bucketName !== input.bucketName
+    )
       throw new HttpError(409, "photo_upload_conflict");
-    const mealSnap = await tx.get(db.doc(`${accountPath(uid)}/meals/${asset.mealId}`));
+    const mealSnap = await tx.get(
+      db.doc(`${accountPath(uid)}/meals/${asset.mealId}`)
+    );
     if (asset.state === "deleted" && asset.generation === input.generation)
       // The exact generation was already confirmed gone. A delayed finalize
       // reply for that write cannot recreate it or consume quota again.
       return asset;
-    if (asset.state !== "deleted" && asset.generation !== null && !sameStoredObject(asset, input))
+    if (
+      asset.state !== "deleted" &&
+      asset.generation !== null &&
+      !sameStoredObject(asset, input)
+    )
       throw new HttpError(409, "photo_object_conflict");
     if (asset.state === "staged" || asset.state === "attached") {
-      if (asset.generation === null) throw new HttpError(503, "photo_registry_corrupt");
+      if (asset.generation === null)
+        throw new HttpError(503, "photo_registry_corrupt");
       return asset;
     }
     if (asset.state === "deleting" && asset.generation !== null) return asset;
     // The object may already exist. Keep its exact generation in durable
     // cleanup state when this reservation can no longer be attached.
-    const expired = asset.state !== "uploading" || mealSnap.data()?.deleted === true ||
+    const expired =
+      asset.state !== "uploading" ||
+      mealSnap.data()?.deleted === true ||
       asset.expiresAt.toMillis() <= Date.now();
     const now = Timestamp.now();
     const saved: PhotoAsset = {
@@ -296,7 +379,10 @@ export async function finalizePhotoAsset(
       if (user.pendingCount < 1 || project.pendingCount < 1)
         throw new HttpError(503, "photo_quota_corrupt");
       tx.set(refs.user, { ...user, pendingCount: user.pendingCount - 1 });
-      tx.set(refs.project, { ...project, pendingCount: project.pendingCount - 1 });
+      tx.set(refs.project, {
+        ...project,
+        pendingCount: project.pendingCount - 1,
+      });
     } else if (asset.state === "deleted") {
       // A late object write after confirmed absence must re-enter cleanup.
       // It never becomes attachable, even if the old reservation was refunded.
@@ -306,7 +392,10 @@ export async function finalizePhotoAsset(
       const project = readPhotoQuota(projectSnap.data());
       const userReserved = user.reservedBytes + asset.reservedBytes;
       const projectReserved = project.reservedBytes + asset.reservedBytes;
-      if (!Number.isSafeInteger(userReserved) || !Number.isSafeInteger(projectReserved))
+      if (
+        !Number.isSafeInteger(userReserved) ||
+        !Number.isSafeInteger(projectReserved)
+      )
         throw new HttpError(503, "photo_quota_corrupt");
       tx.set(refs.user, { ...user, reservedBytes: userReserved });
       tx.set(refs.project, { ...project, reservedBytes: projectReserved });
@@ -321,17 +410,20 @@ export async function expireUnattachedPhotoAsset(
   db: Firestore,
   uid: string,
   uploadId: string,
-  now = Timestamp.now(),
+  now = Timestamp.now()
 ): Promise<PhotoAsset> {
   const ref = photoAssetRef(db, uid, uploadId);
   const refs = photoQuotaRefs(db, uid);
   return db.runTransaction(async (tx) => {
     const [assetSnap, userSnap, projectSnap] = await Promise.all([
-      tx.get(ref), tx.get(refs.user), tx.get(refs.project),
+      tx.get(ref),
+      tx.get(refs.user),
+      tx.get(refs.project),
     ]);
     if (!assetSnap.exists) throw new HttpError(404, "photo_upload_not_found");
     const asset = storedAsset(assetSnap.data());
-    if (asset.ownerUid !== uid) throw new HttpError(404, "photo_upload_not_found");
+    if (asset.ownerUid !== uid)
+      throw new HttpError(404, "photo_upload_not_found");
     if (asset.state === "attached") throw new HttpError(409, "photo_attached");
     if (asset.state === "deleting" || asset.state === "deleted") return asset;
     if (asset.expiresAt.toMillis() > now.toMillis())
@@ -343,7 +435,10 @@ export async function expireUnattachedPhotoAsset(
     const saved: PhotoAsset = { ...asset, state: "deleting", updatedAt: now };
     tx.set(ref, saved);
     tx.set(refs.user, { ...user, pendingCount: user.pendingCount - 1 });
-    tx.set(refs.project, { ...project, pendingCount: project.pendingCount - 1 });
+    tx.set(refs.project, {
+      ...project,
+      pendingCount: project.pendingCount - 1,
+    });
     return saved;
   });
 }
@@ -357,40 +452,52 @@ export async function recordPhotoAssetDeletion(
   uploadId: string,
   confirmation:
     | { kind: "deleted_generation"; bucketName: string; generation: string }
-    | { kind: "object_absent"; bucketName: string },
+    | { kind: "object_absent"; bucketName: string }
 ): Promise<PhotoAsset> {
   if (!isValidPhotoBucketName(confirmation.bucketName))
     throw new HttpError(400, "invalid_photo_bucket");
-  if (confirmation.kind === "deleted_generation" &&
-      !generationSchema.safeParse(confirmation.generation).success)
+  if (
+    confirmation.kind === "deleted_generation" &&
+    !generationSchema.safeParse(confirmation.generation).success
+  )
     throw new HttpError(400, "invalid_photo_generation");
   const ref = photoAssetRef(db, uid, uploadId);
   const refs = photoQuotaRefs(db, uid);
   return db.runTransaction(async (tx) => {
     const [assetSnap, userSnap, projectSnap] = await Promise.all([
-      tx.get(ref), tx.get(refs.user), tx.get(refs.project),
+      tx.get(ref),
+      tx.get(refs.user),
+      tx.get(refs.project),
     ]);
     if (!assetSnap.exists) throw new HttpError(404, "photo_upload_not_found");
     const asset = storedAsset(assetSnap.data());
-    if (asset.ownerUid !== uid) throw new HttpError(404, "photo_upload_not_found");
+    if (asset.ownerUid !== uid)
+      throw new HttpError(404, "photo_upload_not_found");
     if (asset.bucketName !== confirmation.bucketName)
       throw new HttpError(409, "photo_bucket_conflict");
     if (asset.state === "deleted") {
-      if (confirmation.kind === "deleted_generation" &&
-          asset.generation !== confirmation.generation)
+      if (
+        confirmation.kind === "deleted_generation" &&
+        asset.generation !== confirmation.generation
+      )
         throw new HttpError(409, "photo_generation_conflict");
       return asset;
     }
-    if (asset.state !== "deleting") throw new HttpError(409, "photo_not_deleting");
-    if (confirmation.kind === "deleted_generation" &&
-        asset.generation !== confirmation.generation)
+    if (asset.state !== "deleting")
+      throw new HttpError(409, "photo_not_deleting");
+    if (
+      confirmation.kind === "deleted_generation" &&
+      asset.generation !== confirmation.generation
+    )
       throw new HttpError(409, "photo_generation_conflict");
     if (confirmation.kind === "object_absent" && asset.generation !== null)
       throw new HttpError(409, "photo_generation_required");
     const user = readPhotoQuota(userSnap.data());
     const project = readPhotoQuota(projectSnap.data());
-    if (user.reservedBytes < asset.reservedBytes ||
-        project.reservedBytes < asset.reservedBytes)
+    if (
+      user.reservedBytes < asset.reservedBytes ||
+      project.reservedBytes < asset.reservedBytes
+    )
       throw new HttpError(503, "photo_quota_corrupt");
     const saved: PhotoAsset = {
       ...asset,
@@ -404,8 +511,14 @@ export async function recordPhotoAssetDeletion(
       updatedAt: Timestamp.now(),
     };
     tx.set(ref, saved);
-    tx.set(refs.user, { ...user, reservedBytes: user.reservedBytes - asset.reservedBytes });
-    tx.set(refs.project, { ...project, reservedBytes: project.reservedBytes - asset.reservedBytes });
+    tx.set(refs.user, {
+      ...user,
+      reservedBytes: user.reservedBytes - asset.reservedBytes,
+    });
+    tx.set(refs.project, {
+      ...project,
+      reservedBytes: project.reservedBytes - asset.reservedBytes,
+    });
     return saved;
   });
 }

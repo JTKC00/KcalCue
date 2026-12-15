@@ -51,7 +51,10 @@ export interface RecipeCalculation {
   components: RecipeComponentCalculation[];
 }
 
-export function densityRange(point: NutrientDensity, high?: NutrientDensity): NutrientDensityRange {
+export function densityRange(
+  point: NutrientDensity,
+  high?: NutrientDensity
+): NutrientDensityRange {
   const upper = high ?? point;
   return {
     calories: bounds(point.calories, upper.calories),
@@ -63,7 +66,9 @@ export function densityRange(point: NutrientDensity, high?: NutrientDensity): Nu
 
 export function calculateRecipe(input: {
   servingGrams: GramRange;
-  components: Array<Omit<RecipeComponentCalculation, "gramsAtCalorieMin" | "gramsAtCalorieMax">>;
+  components: Array<
+    Omit<RecipeComponentCalculation, "gramsAtCalorieMin" | "gramsAtCalorieMax">
+  >;
 }): RecipeCalculation {
   const components = input.components.map((component) => ({
     ...component,
@@ -80,8 +85,12 @@ export function calculateRecipe(input: {
   const calorieMinGrams = allocate(components, low, "calories", false);
   const calorieMaxGrams = allocate(components, high, "calories", true);
   components.forEach((component, index) => {
-    component.gramsAtCalorieMin = round4(calorieMinGrams[index] ?? component.grams.min);
-    component.gramsAtCalorieMax = round4(calorieMaxGrams[index] ?? component.grams.max);
+    component.gramsAtCalorieMin = round4(
+      calorieMinGrams[index] ?? component.grams.min
+    );
+    component.gramsAtCalorieMax = round4(
+      calorieMaxGrams[index] ?? component.grams.max
+    );
   });
 
   const servingCalories = nutrientExtent(components, "calories", low, high);
@@ -94,9 +103,10 @@ export function calculateRecipe(input: {
     carbs: densityExtent(components, "carbs", low, high),
     fat: densityExtent(components, "fat", low, high),
   };
-  const rangeRatio = per100g.calories.min > 0
-    ? round4(per100g.calories.max / per100g.calories.min)
-    : Number.POSITIVE_INFINITY;
+  const rangeRatio =
+    per100g.calories.min > 0
+      ? round4(per100g.calories.max / per100g.calories.min)
+      : Number.POSITIVE_INFINITY;
 
   return {
     feasible: true,
@@ -117,7 +127,7 @@ function nutrientExtent(
   components: RecipeComponentCalculation[],
   key: keyof NutrientDensity,
   low: number,
-  high: number,
+  high: number
 ): NutrientRange {
   const minGrams = allocate(components, low, key, false);
   const maxGrams = allocate(components, high, key, true);
@@ -131,7 +141,7 @@ function dot(
   components: RecipeComponentCalculation[],
   grams: number[],
   key: keyof NutrientDensity,
-  end: "min" | "max",
+  end: "min" | "max"
 ): number {
   return components.reduce((total, component, index) => {
     const density = component.nutrientsPer100g[key][end];
@@ -143,7 +153,7 @@ function allocate(
   components: RecipeComponentCalculation[],
   total: number,
   key: keyof NutrientDensity,
-  preferHigh: boolean,
+  preferHigh: boolean
 ): number[] {
   const grams = components.map((component) => component.grams.min);
   let remaining = total - sum(grams);
@@ -152,9 +162,11 @@ function allocate(
       index,
       density: component.nutrientsPer100g[key][preferHigh ? "max" : "min"],
     }))
-    .sort((left, right) => preferHigh
-      ? right.density - left.density || left.index - right.index
-      : left.density - right.density || left.index - right.index);
+    .sort((left, right) =>
+      preferHigh
+        ? right.density - left.density || left.index - right.index
+        : left.density - right.density || left.index - right.index
+    );
 
   for (const item of order) {
     if (remaining <= EPSILON) break;
@@ -174,7 +186,7 @@ function densitySide(
   key: keyof NutrientDensity,
   low: number,
   high: number,
-  preferHigh: boolean,
+  preferHigh: boolean
 ): number {
   const end = preferHigh ? "max" : "min";
   const ordered = components
@@ -183,9 +195,11 @@ function densitySide(
       density: component.nutrientsPer100g[key][end],
       room: Math.max(0, component.grams.max - component.grams.min),
     }))
-    .sort((left, right) => preferHigh
-      ? right.density - left.density || left.index - right.index
-      : left.density - right.density || left.index - right.index);
+    .sort((left, right) =>
+      preferHigh
+        ? right.density - left.density || left.index - right.index
+        : left.density - right.density || left.index - right.index
+    );
 
   const candidates: number[] = [low, high];
   let cumulative = sum(components.map((component) => component.grams.min));
@@ -212,7 +226,7 @@ function densityExtent(
   components: RecipeComponentCalculation[],
   key: keyof NutrientDensity,
   low: number,
-  high: number,
+  high: number
 ): NutrientRange {
   const min = round1(densitySide(components, key, low, high, false));
   const max = round1(densitySide(components, key, low, high, true));
@@ -221,7 +235,7 @@ function densityExtent(
 
 function emptyCalculation(
   components: RecipeComponentCalculation[],
-  feasibleGrams: GramRange,
+  feasibleGrams: GramRange
 ): RecipeCalculation {
   const zero = { min: 0, max: 0 };
   return {

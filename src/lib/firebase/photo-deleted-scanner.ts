@@ -1,17 +1,32 @@
 import type { Firestore } from "firebase-admin/firestore";
 import { FieldPath, Timestamp } from "firebase-admin/firestore";
 import { HttpError } from "@/lib/server/auth";
-import type { ExactPhotoObjectStore, PhotoBucketIdentity } from "./photo-object-store";
-import { reconcileDeletedPhotoAsset, type DeletedPhotoReconcileResult } from "./photo-cleanup";
+import type {
+  ExactPhotoObjectStore,
+  PhotoBucketIdentity,
+} from "./photo-object-store";
+import {
+  reconcileDeletedPhotoAsset,
+  type DeletedPhotoReconcileResult,
+} from "./photo-cleanup";
 
 const cursorPath = "kcalcuePhotoDeletedReconcile/current";
 const assetPath = /^kcalcueUsers\/([^/]+)\/photoAssets\/([0-9a-fA-F-]{36})$/;
 
 function validCursorPath(path: unknown): path is string {
-  if (typeof path !== "string" || path.length > 1024 || /[\x00-\x1f]/u.test(path)) return false;
+  if (
+    typeof path !== "string" ||
+    path.length > 1024 ||
+    /[\x00-\x1f]/u.test(path)
+  )
+    return false;
   const segments = path.split("/");
-  return segments.length >= 2 && segments.length % 2 === 0 && segments.every(Boolean) &&
-    segments[segments.length - 2] === "photoAssets";
+  return (
+    segments.length >= 2 &&
+    segments.length % 2 === 0 &&
+    segments.every(Boolean) &&
+    segments[segments.length - 2] === "photoAssets"
+  );
 }
 
 export interface DeletedPhotoReconcileBatchResult {
@@ -19,7 +34,11 @@ export interface DeletedPhotoReconcileBatchResult {
   wrapped: boolean;
   cursor: string | null;
   stoppedEarly?: boolean;
-  outcomes: Array<{ path: string; result: DeletedPhotoReconcileResult | "invalid_path" | "error"; code?: string }>;
+  outcomes: Array<{
+    path: string;
+    result: DeletedPhotoReconcileResult | "invalid_path" | "error";
+    code?: string;
+  }>;
 }
 
 export interface DeletedPhotoReconcileBatchOptions {
@@ -32,10 +51,15 @@ export interface DeletedPhotoReconcileBatchOptions {
 // permanent absence.
 export async function runDeletedPhotoReconcileBatch(
   db: Firestore,
-  objects: Pick<ExactPhotoObjectStore, "metadata" | "read" | "deleteGeneration"> &
-    Partial<Pick<ExactPhotoObjectStore, "verifyGenerationAbsent" | "verifyKeyAbsent">>,
+  objects: Pick<
+    ExactPhotoObjectStore,
+    "metadata" | "read" | "deleteGeneration"
+  > &
+    Partial<
+      Pick<ExactPhotoObjectStore, "verifyGenerationAbsent" | "verifyKeyAbsent">
+    >,
   maxItems = 5,
-  options?: DeletedPhotoReconcileBatchOptions,
+  options?: DeletedPhotoReconcileBatchOptions
 ): Promise<DeletedPhotoReconcileBatchResult> {
   if (!Number.isInteger(maxItems) || maxItems < 1 || maxItems > 10)
     throw new HttpError(400, "invalid_photo_reconcile_batch");
@@ -44,10 +68,13 @@ export async function runDeletedPhotoReconcileBatch(
   const previous = before.data()?.lastPath ?? null;
   if (previous !== null && !validCursorPath(previous))
     throw new HttpError(503, "photo_reconcile_cursor_corrupt");
-  const base = db.collectionGroup("photoAssets")
+  const base = db
+    .collectionGroup("photoAssets")
     .where("state", "==", "deleted")
     .orderBy(FieldPath.documentId());
-  let page = await (previous === null ? base : base.startAfter(previous)).limit(maxItems).get();
+  let page = await (previous === null ? base : base.startAfter(previous))
+    .limit(maxItems)
+    .get();
   let wrapped = false;
   if (page.empty && previous !== null) {
     page = await base.limit(maxItems).get();
@@ -73,11 +100,20 @@ export async function runDeletedPhotoReconcileBatch(
       continue;
     }
     try {
-      const result = await reconcileDeletedPhotoAsset(db, objects, match[1], match[2], options);
+      const result = await reconcileDeletedPhotoAsset(
+        db,
+        objects,
+        match[1],
+        match[2],
+        options
+      );
       outcomes.push({ path: doc.ref.path, result });
     } catch (error) {
-      outcomes.push({ path: doc.ref.path, result: "error",
-        code: error instanceof HttpError ? error.code : "service_unavailable" });
+      outcomes.push({
+        path: doc.ref.path,
+        result: "error",
+        code: error instanceof HttpError ? error.code : "service_unavailable",
+      });
     }
   }
   return {

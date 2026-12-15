@@ -1,7 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { gzipSync, inflateRawSync } from "node:zlib";
-import { applicationDefault, cert, getApps, initializeApp } from "firebase-admin/app";
+import {
+  applicationDefault,
+  cert,
+  getApps,
+  initializeApp,
+} from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { z } from "zod";
 
@@ -11,20 +16,29 @@ export const MAX_SHARD_JSON_BYTES = 2_400_000;
 export const MAX_SHARD_GZIP_BYTES = 260_000;
 export const MAX_SHARD_DOC_BYTES = 850_000;
 export const MAX_BATCH_BYTES = 8_000_000;
-export const SYNC_USER_AGENT = "KcalCueCatalogSync/2.0 (+https://kcalcue.snugzap.com)";
+export const SYNC_USER_AGENT =
+  "KcalCueCatalogSync/2.0 (+https://kcalcue.snugzap.com)";
 
 const portionUnits = ["g", "ml", "piece", "bowl", "cup"];
 const compactNutrientSchema = z.union([
   z.number().finite().nonnegative(),
-  z.tuple([
-    z.number().finite().nonnegative(),
-    z.number().finite().nonnegative(),
-  ]).refine(([min, max]) => max >= min),
+  z
+    .tuple([
+      z.number().finite().nonnegative(),
+      z.number().finite().nonnegative(),
+    ])
+    .refine(([min, max]) => max >= min),
 ]);
 
 export const sourceDefaultsSchema = z.object({
   sourceKey: z.string().min(1).max(80),
-  kind: z.enum(["branded", "packaged_branded", "regional_hk", "regional_tw", "usda_offline"]),
+  kind: z.enum([
+    "branded",
+    "packaged_branded",
+    "regional_hk",
+    "regional_tw",
+    "usda_offline",
+  ]),
   priority: z.number().int().min(1).max(1000),
   provider: z.literal("kcalcue-reference"),
   sourceLabel: z.string().min(1).max(120),
@@ -39,43 +53,81 @@ export const compactEntrySchema = z.object({
   displayName: z.string().min(1).max(200),
   canonicalName: z.string().min(1).max(120),
   category: z.enum([
-    "rice", "noodles", "bread", "poultry", "beef", "pork", "seafood", "egg",
-    "vegetable", "fruit", "tofu", "dairy", "sauce", "fried", "mixed", "unknown",
+    "rice",
+    "noodles",
+    "bread",
+    "poultry",
+    "beef",
+    "pork",
+    "seafood",
+    "egg",
+    "vegetable",
+    "fruit",
+    "tofu",
+    "dairy",
+    "sauce",
+    "fried",
+    "mixed",
+    "unknown",
   ]),
-  preparations: z.array(z.enum([
-    "raw", "cooked", "steamed", "boiled", "pan_fried", "grilled", "stir_fried",
-    "deep_fried", "sauced", "unknown",
-  ])).min(1),
+  preparations: z
+    .array(
+      z.enum([
+        "raw",
+        "cooked",
+        "steamed",
+        "boiled",
+        "pan_fried",
+        "grilled",
+        "stir_fried",
+        "deep_fried",
+        "sauced",
+        "unknown",
+      ])
+    )
+    .min(1),
   composite: z.boolean(),
   exclusiveAliases: z.array(z.string().min(1).max(200)).max(80).optional(),
   brandedAliases: z.array(z.string().min(1).max(200)).max(80).optional(),
   itemBrandAliases: z.array(z.string().min(1).max(80)).max(12).optional(),
-  barcode: z.string().regex(/^\d{8,14}$/).optional(),
+  barcode: z
+    .string()
+    .regex(/^\d{8,14}$/)
+    .optional(),
   searchText: z.string().min(1).max(240).optional(),
   kcal: compactNutrientSchema,
   protein: compactNutrientSchema,
   carbs: compactNutrientSchema,
   fat: compactNutrientSchema,
-  gramsPerUnit: z.partialRecord(z.enum(portionUnits), z.number().finite().positive()),
+  gramsPerUnit: z.partialRecord(
+    z.enum(portionUnits),
+    z.number().finite().positive()
+  ),
   sourceId: z.string().min(1).max(120),
   sourceName: z.string().min(1).max(240).optional(),
   densityBasis: z.string().min(1).max(400),
 });
 
-export const shardSchema = z.object({
-  schemaVersion: z.literal(SHARD_SCHEMA_VERSION),
-  sourceKey: z.string().min(1).max(80),
-  shardIndex: z.number().int().nonnegative(),
-  shardCount: z.number().int().positive(),
-  syncedAt: z.iso.datetime(),
-  active: z.boolean(),
-  entryCount: z.number().int().nonnegative().optional(),
-  defaults: sourceDefaultsSchema,
-  entries: z.array(compactEntrySchema).optional(),
-  entriesGzip: z.instanceof(Uint8Array).optional(),
-}).refine((shard) => Array.isArray(shard.entries) || shard.entriesGzip instanceof Uint8Array, {
-  message: "Shard must provide either entries or entriesGzip",
-});
+export const shardSchema = z
+  .object({
+    schemaVersion: z.literal(SHARD_SCHEMA_VERSION),
+    sourceKey: z.string().min(1).max(80),
+    shardIndex: z.number().int().nonnegative(),
+    shardCount: z.number().int().positive(),
+    syncedAt: z.iso.datetime(),
+    active: z.boolean(),
+    entryCount: z.number().int().nonnegative().optional(),
+    defaults: sourceDefaultsSchema,
+    entries: z.array(compactEntrySchema).optional(),
+    entriesGzip: z.instanceof(Uint8Array).optional(),
+  })
+  .refine(
+    (shard) =>
+      Array.isArray(shard.entries) || shard.entriesGzip instanceof Uint8Array,
+    {
+      message: "Shard must provide either entries or entriesGzip",
+    }
+  );
 
 export function round1(value) {
   return Math.round(Math.max(0, value) * 10) / 10;
@@ -145,7 +197,9 @@ export async function runPool(items, concurrency, fn) {
       results[index] = await fn(items[index], index);
     }
   }
-  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, () => worker()));
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, items.length) }, () => worker())
+  );
   return results;
 }
 
@@ -180,7 +234,9 @@ export function readZipEntries(buffer) {
     const extraLen = buffer.readUInt16LE(offset + 30);
     const commentLen = buffer.readUInt16LE(offset + 32);
     const localHeaderOffset = buffer.readUInt32LE(offset + 42);
-    const name = buffer.subarray(offset + 46, offset + 46 + nameLen).toString("utf8");
+    const name = buffer
+      .subarray(offset + 46, offset + 46 + nameLen)
+      .toString("utf8");
     offset += 46 + nameLen + extraLen + commentLen;
 
     if (name.endsWith("/")) continue;
@@ -197,7 +253,9 @@ export function readZipEntries(buffer) {
     } else if (method === 8) {
       entries.set(name, inflateRawSync(rawData));
     } else {
-      throw new Error(`Unsupported ZIP compression method ${method} for ${name}`);
+      throw new Error(
+        `Unsupported ZIP compression method ${method} for ${name}`
+      );
     }
   }
 
@@ -211,7 +269,9 @@ function decodeXmlEntities(text) {
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) =>
+      String.fromCodePoint(parseInt(hex, 16))
+    )
     .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)));
 }
 
@@ -225,7 +285,9 @@ export function parseXlsxSheet(zipEntries, sheetPath) {
     const sstXml = sstBuf.toString("utf8");
     for (const siMatch of sstXml.matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)) {
       const pieces = [];
-      for (const tMatch of siMatch[1].matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)) {
+      for (const tMatch of siMatch[1].matchAll(
+        /<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g
+      )) {
         pieces.push(decodeXmlEntities(tMatch[1]));
       }
       sharedStrings.push(pieces.join(""));
@@ -239,7 +301,9 @@ export function parseXlsxSheet(zipEntries, sheetPath) {
   const rows = [];
   for (const rowMatch of sheetXml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
     const cells = {};
-    for (const cellMatch of rowMatch[1].matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/g)) {
+    for (const cellMatch of rowMatch[1].matchAll(
+      /<c\b([^>]*)>([\s\S]*?)<\/c>/g
+    )) {
       const attrs = cellMatch[1];
       const inner = cellMatch[2];
       const refMatch = attrs.match(/\br="([A-Z]+)\d+"/);
@@ -249,15 +313,16 @@ export function parseXlsxSheet(zipEntries, sheetPath) {
       const cellType = typeMatch ? typeMatch[1] : "";
 
       if (cellType === "inlineStr") {
-        const tPieces = [...inner.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((m) =>
-          decodeXmlEntities(m[1]),
-        );
+        const tPieces = [
+          ...inner.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g),
+        ].map((m) => decodeXmlEntities(m[1]));
         cells[col] = tPieces.join("");
       } else {
         const valMatch = inner.match(/<v>([\s\S]*?)<\/v>/);
         if (!valMatch) continue;
         const raw = decodeXmlEntities(valMatch[1]);
-        cells[col] = cellType === "s" ? (sharedStrings[Number(raw)] ?? "") : raw;
+        cells[col] =
+          cellType === "s" ? (sharedStrings[Number(raw)] ?? "") : raw;
       }
     }
     rows.push(cells);
@@ -283,15 +348,22 @@ export function stripUndefinedDeep(value) {
   return value;
 }
 
-export function assertFirestoreCompatible(value, fieldPath = "root", insideArray = false) {
+export function assertFirestoreCompatible(
+  value,
+  fieldPath = "root",
+  insideArray = false
+) {
   if (value === undefined) {
     throw new Error(`Firestore incompatible undefined value at "${fieldPath}"`);
   }
-  if (value === null || typeof value === "boolean" || typeof value === "string") return;
+  if (value === null || typeof value === "boolean" || typeof value === "string")
+    return;
   if (Buffer.isBuffer(value) || value instanceof Uint8Array) return;
   if (typeof value === "number") {
     if (!Number.isFinite(value)) {
-      throw new Error(`Firestore incompatible non-finite number at "${fieldPath}"`);
+      throw new Error(
+        `Firestore incompatible non-finite number at "${fieldPath}"`
+      );
     }
     return;
   }
@@ -310,13 +382,17 @@ export function assertFirestoreCompatible(value, fieldPath = "root", insideArray
     }
     return;
   }
-  throw new Error(`Firestore incompatible value type "${typeof value}" at "${fieldPath}"`);
+  throw new Error(
+    `Firestore incompatible value type "${typeof value}" at "${fieldPath}"`
+  );
 }
 
 export function shardByteSize(shard) {
   if (shard?.entriesGzip instanceof Uint8Array) {
     const { entriesGzip, ...meta } = shard;
-    return Buffer.byteLength(JSON.stringify(meta), "utf8") + entriesGzip.byteLength;
+    return (
+      Buffer.byteLength(JSON.stringify(meta), "utf8") + entriesGzip.byteLength
+    );
   }
   return Buffer.byteLength(JSON.stringify(shard), "utf8");
 }
@@ -328,7 +404,9 @@ export function shardEntryCount(shard) {
 }
 
 export function packSourceShards(sourceKey, defaults, entries, syncedAt) {
-  const validatedDefaults = stripUndefinedDeep(sourceDefaultsSchema.parse(defaults));
+  const validatedDefaults = stripUndefinedDeep(
+    sourceDefaultsSchema.parse(defaults)
+  );
   const validatedEntries = entries.map((entry) => {
     const clean = stripUndefinedDeep(compactEntrySchema.parse(entry));
     assertFirestoreCompatible(clean, `entry(${clean.id})`);
@@ -348,7 +426,9 @@ export function packSourceShards(sourceKey, defaults, entries, syncedAt) {
     const queue = [current];
     while (queue.length > 0) {
       const slice = queue.shift();
-      const gz = gzipSync(Buffer.from(JSON.stringify(slice), "utf8"), { level: 9 });
+      const gz = gzipSync(Buffer.from(JSON.stringify(slice), "utf8"), {
+        level: 9,
+      });
       if (gz.byteLength > MAX_SHARD_GZIP_BYTES && slice.length > 1) {
         const mid = Math.ceil(slice.length / 2);
         queue.unshift(slice.slice(0, mid), slice.slice(mid));
@@ -363,9 +443,14 @@ export function packSourceShards(sourceKey, defaults, entries, syncedAt) {
   for (const entry of validatedEntries) {
     const entryBytes = Buffer.byteLength(JSON.stringify(entry), "utf8") + 2;
     if (entryBytes > MAX_SHARD_GZIP_BYTES) {
-      throw new Error(`Single catalog entry "${entry.id}" exceeds shard budget (${entryBytes} bytes)`);
+      throw new Error(
+        `Single catalog entry "${entry.id}" exceeds shard budget (${entryBytes} bytes)`
+      );
     }
-    if (current.length > 0 && currentRawBytes + entryBytes > MAX_SHARD_JSON_BYTES) {
+    if (
+      current.length > 0 &&
+      currentRawBytes + entryBytes > MAX_SHARD_JSON_BYTES
+    ) {
       flushBucket();
     }
     current.push(entry);
@@ -386,13 +471,13 @@ export function packSourceShards(sourceKey, defaults, entries, syncedAt) {
         entryCount: shardEntries.length,
         defaults: validatedDefaults,
         entriesGzip: gzip,
-      }),
+      })
     );
     assertFirestoreCompatible(shard, `${sourceKey}__shard_${shardIndex}`);
     const docBytes = shardByteSize(shard);
     if (docBytes > MAX_SHARD_DOC_BYTES) {
       throw new Error(
-        `Packed shard ${sourceKey}__shard_${shardIndex} exceeds safe document size (${docBytes} > ${MAX_SHARD_DOC_BYTES} bytes)`,
+        `Packed shard ${sourceKey}__shard_${shardIndex} exceeds safe document size (${docBytes} > ${MAX_SHARD_DOC_BYTES} bytes)`
       );
     }
     return shard;
@@ -418,7 +503,9 @@ export function resolveProjectTarget(cliProject) {
     return { projectId: cliProject, source: "--project", rcProject };
   }
   const envProject =
-    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || process.env.GCLOUD_PROJECT || null;
+    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ||
+    process.env.GCLOUD_PROJECT ||
+    null;
   const envSource = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID
     ? "NEXT_PUBLIC_FIREBASE_PROJECT_ID"
     : process.env.GCLOUD_PROJECT
@@ -426,9 +513,13 @@ export function resolveProjectTarget(cliProject) {
       : null;
 
   if (envProject) {
-    if (rcProject && envProject !== rcProject && !process.env.FIRESTORE_EMULATOR_HOST) {
+    if (
+      rcProject &&
+      envProject !== rcProject &&
+      !process.env.FIRESTORE_EMULATOR_HOST
+    ) {
       throw new Error(
-        `Refusing to write: ${envSource}="${envProject}" conflicts with .firebaserc default "${rcProject}". Pass --project ${envProject} explicitly to confirm.`,
+        `Refusing to write: ${envSource}="${envProject}" conflicts with .firebaserc default "${rcProject}". Pass --project ${envProject} explicitly to confirm.`
       );
     }
     return { projectId: envProject, source: envSource, rcProject };
@@ -436,7 +527,9 @@ export function resolveProjectTarget(cliProject) {
   if (rcProject) {
     return { projectId: rcProject, source: ".firebaserc", rcProject };
   }
-  throw new Error("Missing Firebase project ID. Pass --project <id> or set NEXT_PUBLIC_FIREBASE_PROJECT_ID.");
+  throw new Error(
+    "Missing Firebase project ID. Pass --project <id> or set NEXT_PUBLIC_FIREBASE_PROJECT_ID."
+  );
 }
 
 export function resolveProjectId(cliProject) {
@@ -445,30 +538,47 @@ export function resolveProjectId(cliProject) {
 
 export function getTargetFirestore(projectId) {
   const existing = getApps().find((app) => app.name === "kcalcue-catalog-sync");
-  const app = existing ?? initializeApp(
-    {
-      projectId,
-      credential: process.env.FIRESTORE_EMULATOR_HOST
-        ? undefined
-        : process.env.FIREBASE_ADMIN_CLIENT_EMAIL && process.env.FIREBASE_ADMIN_PRIVATE_KEY
-          ? cert({
-            projectId,
-            clientEmail: process.env.FIREBASE_ADMIN_CLIENT_EMAIL,
-            privateKey: process.env.FIREBASE_ADMIN_PRIVATE_KEY.replace(/\\n/g, "\n"),
-          })
-          : applicationDefault(),
-    },
-    "kcalcue-catalog-sync",
-  );
+  const app =
+    existing ??
+    initializeApp(
+      {
+        projectId,
+        credential: process.env.FIRESTORE_EMULATOR_HOST
+          ? undefined
+          : process.env.FIREBASE_ADMIN_CLIENT_EMAIL &&
+              process.env.FIREBASE_ADMIN_PRIVATE_KEY
+            ? cert({
+                projectId,
+                clientEmail: process.env.FIREBASE_ADMIN_CLIENT_EMAIL,
+                privateKey: process.env.FIREBASE_ADMIN_PRIVATE_KEY.replace(
+                  /\\n/g,
+                  "\n"
+                ),
+              })
+            : applicationDefault(),
+      },
+      "kcalcue-catalog-sync"
+    );
   return getFirestore(app);
 }
 
-export async function applySourceShards(db, sourceKey, shards, syncedAt, options = {}) {
+export async function applySourceShards(
+  db,
+  sourceKey,
+  shards,
+  syncedAt,
+  options = {}
+) {
   const force = Boolean(options.force);
   if (!Array.isArray(shards) || shards.length === 0) {
-    throw new Error(`Refusing to apply empty shard list for source "${sourceKey}".`);
+    throw new Error(
+      `Refusing to apply empty shard list for source "${sourceKey}".`
+    );
   }
-  const incomingEntries = shards.reduce((sum, shard) => sum + shardEntryCount(shard), 0);
+  const incomingEntries = shards.reduce(
+    (sum, shard) => sum + shardEntryCount(shard),
+    0
+  );
   if (incomingEntries === 0) {
     throw new Error(`Refusing to apply 0 entries for source "${sourceKey}".`);
   }
@@ -477,7 +587,9 @@ export async function applySourceShards(db, sourceKey, shards, syncedAt, options
   }
 
   const collection = db.collection(SHARDS_COLLECTION);
-  const existingSnap = await collection.where("sourceKey", "==", sourceKey).get();
+  const existingSnap = await collection
+    .where("sourceKey", "==", sourceKey)
+    .get();
 
   let existingActiveEntries = 0;
   for (const doc of existingSnap.docs) {
@@ -486,13 +598,19 @@ export async function applySourceShards(db, sourceKey, shards, syncedAt, options
       existingActiveEntries += shardEntryCount(data);
     }
   }
-  if (!force && existingActiveEntries > 0 && incomingEntries < existingActiveEntries * 0.5) {
+  if (
+    !force &&
+    existingActiveEntries > 0 &&
+    incomingEntries < existingActiveEntries * 0.5
+  ) {
     throw new Error(
-      `Refusing to apply source "${sourceKey}": entry count dropped sharply from ${existingActiveEntries} to ${incomingEntries} (>50% drop). Pass --force to override.`,
+      `Refusing to apply source "${sourceKey}": entry count dropped sharply from ${existingActiveEntries} to ${incomingEntries} (>50% drop). Pass --force to override.`
     );
   }
 
-  const incomingIds = new Set(shards.map((shard) => shardDocId(sourceKey, shard.shardIndex)));
+  const incomingIds = new Set(
+    shards.map((shard) => shardDocId(sourceKey, shard.shardIndex))
+  );
   const ops = [];
   for (const shard of shards) {
     const byteSize = shardByteSize(shard);
@@ -524,7 +642,8 @@ export async function applySourceShards(db, sourceKey, shards, syncedAt, options
   for (const op of ops) {
     if (
       currentBatchOps.length > 0 &&
-      (currentBatchOps.length >= BATCH_OP_LIMIT || currentBatchBytes + op.byteSize > MAX_BATCH_BYTES)
+      (currentBatchOps.length >= BATCH_OP_LIMIT ||
+        currentBatchBytes + op.byteSize > MAX_BATCH_BYTES)
     ) {
       batches.push(currentBatchOps);
       currentBatchOps = [];
@@ -545,5 +664,9 @@ export async function applySourceShards(db, sourceKey, shards, syncedAt, options
     await batch.commit();
   }
 
-  return { upsertedShards: shards.length, deactivatedShards, batchesCommitted: batches.length };
+  return {
+    upsertedShards: shards.length,
+    deactivatedShards,
+    batchesCommitted: batches.length,
+  };
 }

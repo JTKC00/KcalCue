@@ -54,7 +54,7 @@ export function PwaControls({
     setInstalled(Boolean(store?.installed) || standalone);
     setIos(
       /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1),
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
     );
     setDismissed(localStorage.getItem("kcalcue-install-dismissed") === "yes");
     if (store) {
@@ -129,7 +129,8 @@ export function PwaControls({
       commitMessage("草稿未能保存，請先儲存或放棄修改後再更新。");
     }
   }
-  const showInstallCard = visible || (!dismissed && (install || ios) && !installed);
+  const showInstallCard =
+    visible || (!dismissed && (install || ios) && !installed);
   if (!waiting && !showInstallCard && !message) return null;
 
   const content = (

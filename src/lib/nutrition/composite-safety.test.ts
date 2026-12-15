@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { FoodEstimate } from "@/lib/domain/food-analysis";
-import {
-  canonicalizeFood,
-  isCompositeIdentity,
-} from "./canonical";
+import { canonicalizeFood, isCompositeIdentity } from "./canonical";
 import {
   foodIdentityLevel,
   isCompatibleNutritionIdentity,
@@ -18,7 +15,7 @@ import { resolveNutritionMatch } from "./resolver";
 function makeFood(
   displayName: string,
   normalizedName: string,
-  overrides: Partial<FoodEstimate> = {},
+  overrides: Partial<FoodEstimate> = {}
 ): FoodEstimate {
   return {
     displayName,
@@ -80,7 +77,9 @@ describe("new HK dishes do not inherit generic bases", () => {
   });
 
   it("does not treat milk tea as whole milk", () => {
-    const tea = provider.resolve(makeFood("港式奶茶", "hong kong milk tea", { identityLevel: "dish" }));
+    const tea = provider.resolve(
+      makeFood("港式奶茶", "hong kong milk tea", { identityLevel: "dish" })
+    );
     const milk = provider.resolve(makeFood("牛奶", "whole milk"));
     expect(tea.profile?.id).toBe("milk-tea");
     expect(milk.profile?.id).toBe("whole-milk");
@@ -89,7 +88,7 @@ describe("new HK dishes do not inherit generic bases", () => {
 
   it("does not treat soup noodles as plain noodles", () => {
     const match = provider.resolve(
-      makeFood("雲吞麵", "wonton noodles", { identityLevel: "dish" }),
+      makeFood("雲吞麵", "wonton noodles", { identityLevel: "dish" })
     );
     expect(match.profile?.id).toBe("template:wonton-noodle-soup");
     expect(match.profile?.canonicalName).not.toBe("noodles");
@@ -108,17 +107,23 @@ describe("simple base foods still resolve", () => {
     ["雞胸肉", "chicken breast", "chicken-breast", "chicken-breast-cooked"],
     ["三文魚", "salmon", "salmon", "salmon-cooked"],
     ["麵", "egg noodles", "noodles", "noodles-cooked"],
-  ] as const)("%s stays a simple food match", (displayName, normalizedName, canonical, profileId) => {
-    const food = makeFood(displayName, normalizedName, { portionMin: 100, portionMax: 150 });
-    const identity = canonicalizeFood(food);
-    const match = provider.resolve(food);
+  ] as const)(
+    "%s stays a simple food match",
+    (displayName, normalizedName, canonical, profileId) => {
+      const food = makeFood(displayName, normalizedName, {
+        portionMin: 100,
+        portionMax: 150,
+      });
+      const identity = canonicalizeFood(food);
+      const match = provider.resolve(food);
 
-    expect(identity.canonicalName).toBe(canonical);
-    expect(isCompositeIdentity(identity)).toBe(false);
-    expect(match.includedInTotal).toBe(true);
-    expect(["high", "medium"]).toContain(match.confidence);
-    expect(match.profile?.id).toBe(profileId);
-  });
+      expect(identity.canonicalName).toBe(canonical);
+      expect(isCompositeIdentity(identity)).toBe(false);
+      expect(match.includedInTotal).toBe(true);
+      expect(["high", "medium"]).toContain(match.confidence);
+      expect(match.profile?.id).toBe(profileId);
+    }
+  );
 
   it.each([
     {
@@ -130,8 +135,12 @@ describe("simple base foods still resolve", () => {
       overrides: { preparationMethod: "煮熟" },
     },
     {
-      label: "white rice with 電飯煲煮 preparationMethod and 香米 visible ingredient",
-      overrides: { preparationMethod: "電飯煲煮", visibleIngredients: ["香米", "水"] },
+      label:
+        "white rice with 電飯煲煮 preparationMethod and 香米 visible ingredient",
+      overrides: {
+        preparationMethod: "電飯煲煮",
+        visibleIngredients: ["香米", "水"],
+      },
     },
     {
       label: "jasmine white rice normalizedName",
@@ -139,19 +148,25 @@ describe("simple base foods still resolve", () => {
     },
     {
       label: "long grain white rice with water",
-      overrides: { normalizedName: "long grain white rice", visibleIngredients: ["white rice", "water"] },
+      overrides: {
+        normalizedName: "long grain white rice",
+        visibleIngredients: ["white rice", "water"],
+      },
     },
-  ])("keeps plain 白飯 matched to white-rice-cooked for $label", ({ overrides }) => {
-    const food = makeFood("白飯", "white rice", {
-      portionMin: 280,
-      portionMax: 420,
-      ...overrides,
-    });
-    const match = provider.resolve(food);
-    expect(match.includedInTotal).toBe(true);
-    expect(match.profile?.id).toBe("white-rice-cooked");
-    expect(isCompositeIdentity(match.identity)).toBe(false);
-  });
+  ])(
+    "keeps plain 白飯 matched to white-rice-cooked for $label",
+    ({ overrides }) => {
+      const food = makeFood("白飯", "white rice", {
+        portionMin: 280,
+        portionMax: 420,
+        ...overrides,
+      });
+      const match = provider.resolve(food);
+      expect(match.includedInTotal).toBe(true);
+      expect(match.profile?.id).toBe("white-rice-cooked");
+      expect(isCompositeIdentity(match.identity)).toBe(false);
+    }
+  );
 
   it.each([
     ["油飯", "oily rice"],
@@ -159,34 +174,49 @@ describe("simple base foods still resolve", () => {
     ["粟米飯", "corn rice"],
     ["糯米飯", "glutinous rice"],
     ["白飯配雞肉", "white rice with chicken"],
-  ] as const)("still blocks composite rice %s from falling back to white-rice-cooked", (displayName, normalizedName) => {
-    const match = provider.resolve(makeFood(displayName, normalizedName));
-    expect(match.profile?.id).not.toBe("white-rice-cooked");
-    expect(isCompositeIdentity(match.identity)).toBe(true);
-  });
+  ] as const)(
+    "still blocks composite rice %s from falling back to white-rice-cooked",
+    (displayName, normalizedName) => {
+      const match = provider.resolve(makeFood(displayName, normalizedName));
+      expect(match.profile?.id).not.toBe("white-rice-cooked");
+      expect(isCompositeIdentity(match.identity)).toBe(true);
+    }
+  );
 });
 
 describe("composite identity precedence", () => {
   it("ranks longer dish identities above short generic ingredients", () => {
-    expect(canonicalizeFood(makeFood("墨魚汁意大利飯", "squid ink risotto"))).toMatchObject({
+    expect(
+      canonicalizeFood(makeFood("墨魚汁意大利飯", "squid ink risotto"))
+    ).toMatchObject({
       canonicalName: "risotto",
       category: "mixed",
     });
-    expect(canonicalizeFood(makeFood("牛肉燴飯", "beef braised rice"))).toMatchObject({
+    expect(
+      canonicalizeFood(makeFood("牛肉燴飯", "beef braised rice"))
+    ).toMatchObject({
       canonicalName: "braised-rice",
       category: "mixed",
     });
-    expect(canonicalizeFood(makeFood("芝士焗飯", "cheese baked rice"))).toMatchObject({
+    expect(
+      canonicalizeFood(makeFood("芝士焗飯", "cheese baked rice"))
+    ).toMatchObject({
       canonicalName: "baked-rice",
       category: "mixed",
     });
-    expect(canonicalizeFood(makeFood("海鮮炒飯", "seafood fried rice"))).toMatchObject({
+    expect(
+      canonicalizeFood(makeFood("海鮮炒飯", "seafood fried rice"))
+    ).toMatchObject({
       canonicalName: "fried-rice",
     });
-    expect(canonicalizeFood(makeFood("咖喱雞飯", "curry chicken rice"))).toMatchObject({
+    expect(
+      canonicalizeFood(makeFood("咖喱雞飯", "curry chicken rice"))
+    ).toMatchObject({
       canonicalName: "curry-rice",
     });
-    expect(canonicalizeFood(makeFood("肉醬意粉", "spaghetti bolognese"))).toMatchObject({
+    expect(
+      canonicalizeFood(makeFood("肉醬意粉", "spaghetti bolognese"))
+    ).toMatchObject({
       canonicalName: "bolognese",
     });
     expect(canonicalizeFood(makeFood("Carbonara", "carbonara"))).toMatchObject({
@@ -195,13 +225,17 @@ describe("composite identity precedence", () => {
     expect(canonicalizeFood(makeFood("炒麵", "fried noodles"))).toMatchObject({
       canonicalName: "fried-noodles",
     });
-    expect(canonicalizeFood(makeFood("叉燒飯", "char siu rice"))).toMatchObject({
-      canonicalName: "siu-mei-rice",
-    });
+    expect(canonicalizeFood(makeFood("叉燒飯", "char siu rice"))).toMatchObject(
+      {
+        canonicalName: "siu-mei-rice",
+      }
+    );
     expect(canonicalizeFood(makeFood("煲仔飯", "claypot rice"))).toMatchObject({
       canonicalName: "claypot-rice",
     });
-    expect(canonicalizeFood(makeFood("雲吞麵", "wonton noodles"))).toMatchObject({
+    expect(
+      canonicalizeFood(makeFood("雲吞麵", "wonton noodles"))
+    ).toMatchObject({
       canonicalName: "wonton-noodle-soup",
     });
     expect(canonicalizeFood(makeFood("白粥", "congee"))).toMatchObject({
@@ -216,7 +250,9 @@ describe("composite identity precedence", () => {
   });
 
   it("does not let protein or rice substrings steal a mixed dish", () => {
-    const beefRice = canonicalizeFood(makeFood("牛肉燴飯", "beef braised rice"));
+    const beefRice = canonicalizeFood(
+      makeFood("牛肉燴飯", "beef braised rice")
+    );
     expect(beefRice.canonicalName).not.toBe("beef");
     expect(beefRice.canonicalName).not.toBe("rice");
     expect(isCompositeIdentity(beefRice)).toBe(true);
@@ -230,13 +266,16 @@ describe("composite identity precedence", () => {
     ["番茄雞", "tomato chicken"],
     ["雞肉配番茄醬汁", "chicken with tomato sauce"],
     ["雞肉配醬汁", "chicken with savory sauce"],
-  ] as const)("keeps protein plus sauce name %s at ingredient level", (displayName, normalizedName) => {
-    const identity = canonicalizeFood(makeFood(displayName, normalizedName));
+  ] as const)(
+    "keeps protein plus sauce name %s at ingredient level",
+    (displayName, normalizedName) => {
+      const identity = canonicalizeFood(makeFood(displayName, normalizedName));
 
-    expect(identity.canonicalName).not.toBe("mixed-dish");
-    expect(isCompositeIdentity(identity)).toBe(false);
-    expect(foodIdentityLevel(identity)).toBe("ingredient");
-  });
+      expect(identity.canonicalName).not.toBe("mixed-dish");
+      expect(isCompositeIdentity(identity)).toBe(false);
+      expect(foodIdentityLevel(identity)).toBe("ingredient");
+    }
+  );
 });
 
 describe("composite vocabulary without recipe aliases", () => {
@@ -266,12 +305,15 @@ describe("composite vocabulary without recipe aliases", () => {
     ["皮蛋瘦肉粥", "pork congee", "congee"],
     ["腸粉", "cheung fun", "rice-noodle-roll"],
     ["奶茶", "milk tea", "milk-tea"],
-  ] as const)("classifies %s as a dish, not a generic ingredient", (displayName, normalizedName, canonical) => {
-    const identity = canonicalizeFood(makeFood(displayName, normalizedName));
-    expect(identity.canonicalName).toBe(canonical);
-    expect(isCompositeIdentity(identity)).toBe(true);
-    expect(foodIdentityLevel(identity)).toBe("dish");
-  });
+  ] as const)(
+    "classifies %s as a dish, not a generic ingredient",
+    (displayName, normalizedName, canonical) => {
+      const identity = canonicalizeFood(makeFood(displayName, normalizedName));
+      expect(identity.canonicalName).toBe(canonical);
+      expect(isCompositeIdentity(identity)).toBe(true);
+      expect(foodIdentityLevel(identity)).toBe("dish");
+    }
+  );
 });
 
 describe("generic fallback safety gate", () => {
@@ -280,29 +322,40 @@ describe("generic fallback safety gate", () => {
     ["Carbonara", "carbonara"],
     ["Laksa", "laksa"],
     ["Pizza", "pizza"],
-  ] as const)("does not include %s via a generic starch or protein profile", (displayName, normalizedName) => {
-    const match = provider.resolve(makeFood(displayName, normalizedName));
-    expect(match.includedInTotal).toBe(false);
-    expect(["high", "medium"]).not.toContain(match.confidence);
-    expect(match.profile?.id && GENERIC_STARCH_PROTEIN_IDS.has(match.profile.id)).toBeFalsy();
-    if (match.profile) {
-      expect(match.profile.composite).toBe(true);
-      expect(isCompatibleNutritionIdentity(match.identity, match.profile)).toBe(true);
+  ] as const)(
+    "does not include %s via a generic starch or protein profile",
+    (displayName, normalizedName) => {
+      const match = provider.resolve(makeFood(displayName, normalizedName));
+      expect(match.includedInTotal).toBe(false);
+      expect(["high", "medium"]).not.toContain(match.confidence);
+      expect(
+        match.profile?.id && GENERIC_STARCH_PROTEIN_IDS.has(match.profile.id)
+      ).toBeFalsy();
+      if (match.profile) {
+        expect(match.profile.composite).toBe(true);
+        expect(
+          isCompatibleNutritionIdentity(match.identity, match.profile)
+        ).toBe(true);
+      }
     }
-  });
+  );
 
   it("rejects a composite identity against every generic catalog profile", () => {
-    const identity = canonicalizeFood(makeFood("墨魚汁意大利飯", "squid ink risotto"));
+    const identity = canonicalizeFood(
+      makeFood("墨魚汁意大利飯", "squid ink risotto")
+    );
     expect(identity.qualifiers).toContain("composite");
 
-    for (const profile of localNutritionProfiles.filter((item) => !item.composite)) {
+    for (const profile of localNutritionProfiles.filter(
+      (item) => !item.composite
+    )) {
       expect(isGenericBaseIngredientProfile(profile)).toBe(true);
       expect(profileIdentityLevel(profile)).toBe("ingredient");
       expect(isCompatibleNutritionIdentity(identity, profile)).toBe(false);
 
       const match = resolveNutritionMatch(
         makeFood("墨魚汁意大利飯", "squid ink risotto"),
-        [profile],
+        [profile]
       );
       expect(match.includedInTotal).toBe(false);
       expect(match.matchType).toBe("unresolved");
@@ -318,32 +371,44 @@ describe("generic fallback safety gate", () => {
     ["咖喱雞飯", "curry chicken rice", "curry-rice"],
     ["牛肉燴飯", "beef braised rice", "braised-rice"],
     ["芝士焗飯", "cheese baked rice", "baked-rice"],
-    ["燒烤蛋白質雜菜沙律碗", "grilled protein mixed vegetable salad bowl", "protein-vegetable-salad"],
+    [
+      "燒烤蛋白質雜菜沙律碗",
+      "grilled protein mixed vegetable salad bowl",
+      "protein-vegetable-salad",
+    ],
     ["雞胸沙拉", "chicken breast salad", "protein-vegetable-salad"],
     ["凱撒雞沙律", "chicken caesar salad", "creamy-salad"],
     ["吞拿魚通粉沙律", "tuna macaroni salad", "creamy-salad"],
     ["蛋黃醬薯仔沙律", "potato salad with mayonnaise", "creamy-salad"],
     ["肉醬意粉", "spaghetti bolognese", "template:bolognese"],
-  ] as const)("allows the curated %s composite profile", (displayName, normalizedName, profileId) => {
-    const match = provider.resolve(makeFood(displayName, normalizedName, {
-      identityLevel: "dish",
-      unit: "g",
-      portionMin: 180,
-      portionMax: 260,
-    }));
-    expect(match.identity.qualifiers).toContain("composite");
-    expect(match.profile?.id).toBe(profileId);
-    expect(match.profile?.composite).toBe(true);
-    expect(match.profile?.nutrientsPer100g.calories.max).toBeGreaterThan(
-      match.profile?.nutrientsPer100g.calories.min ?? 0,
-    );
-    expect(match.includedInTotal).toBe(true);
-    expect(match.profile && isCompatibleNutritionIdentity(match.identity, match.profile)).toBe(true);
-  });
+  ] as const)(
+    "allows the curated %s composite profile",
+    (displayName, normalizedName, profileId) => {
+      const match = provider.resolve(
+        makeFood(displayName, normalizedName, {
+          identityLevel: "dish",
+          unit: "g",
+          portionMin: 180,
+          portionMax: 260,
+        })
+      );
+      expect(match.identity.qualifiers).toContain("composite");
+      expect(match.profile?.id).toBe(profileId);
+      expect(match.profile?.composite).toBe(true);
+      expect(match.profile?.nutrientsPer100g.calories.max).toBeGreaterThan(
+        match.profile?.nutrientsPer100g.calories.min ?? 0
+      );
+      expect(match.includedInTotal).toBe(true);
+      expect(
+        match.profile &&
+          isCompatibleNutritionIdentity(match.identity, match.profile)
+      ).toBe(true);
+    }
+  );
 
   it("honours a dish-level vision label instead of matching a base ingredient", () => {
     const match = provider.resolve(
-      makeFood("白飯", "cooked white rice", { identityLevel: "dish" }),
+      makeFood("白飯", "cooked white rice", { identityLevel: "dish" })
     );
 
     expect(match.identity.canonicalName).toBe("mixed-dish");

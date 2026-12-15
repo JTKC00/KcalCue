@@ -16,7 +16,7 @@ const USDA_ATTRIBUTION =
 function usdaSource(
   sourceId: string,
   label: string,
-  retrievedAt = "2018-04",
+  retrievedAt = "2018-04"
 ): NutritionSource {
   return {
     provider: "kcalcue-reference",
@@ -30,7 +30,7 @@ function usdaSource(
 function curatedRangeSource(
   sourceId: string,
   label: string,
-  retrievedAt: string,
+  retrievedAt: string
 ): NutritionSource {
   return {
     provider: "kcalcue-reference",
@@ -45,7 +45,7 @@ function pointMacros(
   calories: number,
   protein: number,
   carbs: number,
-  fat: number,
+  fat: number
 ) {
   return {
     calories: pointNutrient(calories),
@@ -78,11 +78,16 @@ const baseNutritionProfiles: NutritionProfile[] = [
     preparations: ["steamed", "boiled", "cooked"],
     aliases: ["brown rice", "red rice", "mixed rice", "紅米飯", "糙米飯"],
     composite: false,
-    nutrientsPer100g: nutrientBand([118, 138], [2.4, 2.9], [24.5, 29], [0.3, 1.1]),
+    nutrientsPer100g: nutrientBand(
+      [118, 138],
+      [2.4, 2.9],
+      [24.5, 29],
+      [0.3, 1.1]
+    ),
     gramsPerUnit: { g: 1, bowl: 200, cup: 186 },
     source: usdaSource(
       "sr-legacy:rice-cooked-white-brown",
-      "白米飯／糙米飯（熟）組合範圍",
+      "白米飯／糙米飯（熟）組合範圍"
     ),
     dataNotice: LOCAL_DATA_NOTICE,
     densityBasis:
@@ -108,7 +113,7 @@ const baseNutritionProfiles: NutritionProfile[] = [
     gramsPerUnit: { g: 1, piece: 150 },
     source: usdaSource(
       "sr-legacy:chicken-thigh-cooked",
-      "熟雞腿肉，並加入煎烤用油不確定性",
+      "熟雞腿肉，並加入煎烤用油不確定性"
     ),
     dataNotice: LOCAL_DATA_NOTICE,
     densityBasis: "熟雞腿公開值為中位；上下限反映連皮／去皮及煎烤吸油差異。",
@@ -131,7 +136,7 @@ const baseNutritionProfiles: NutritionProfile[] = [
     gramsPerUnit: { g: 1, piece: 140 },
     source: usdaSource(
       "sr-legacy:chicken-breast-cooked",
-      "熟雞胸（去皮）＋煎煮吸油範圍",
+      "熟雞胸（去皮）＋煎煮吸油範圍"
     ),
     dataNotice: LOCAL_DATA_NOTICE,
     densityBasis:
@@ -158,7 +163,7 @@ const baseNutritionProfiles: NutritionProfile[] = [
     gramsPerUnit: { g: 1, bowl: 160, cup: 150 },
     source: usdaSource(
       "sr-legacy:leafy-greens-cooked",
-      "熟葉菜；炒製時加入食油密度範圍",
+      "熟葉菜；炒製時加入食油密度範圍"
     ),
     dataNotice: LOCAL_DATA_NOTICE,
     densityBasis: "清炒／烚菜接近下限；加油炒製接近上限。",
@@ -175,7 +180,7 @@ const baseNutritionProfiles: NutritionProfile[] = [
     gramsPerUnit: { g: 1, bowl: 160, cup: 150 },
     source: usdaSource(
       "sr-legacy:mixed-vegetables-cooked",
-      "熟什錦蔬菜＋炒製吸油範圍",
+      "熟什錦蔬菜＋炒製吸油範圍"
     ),
     dataNotice: LOCAL_DATA_NOTICE,
     densityBasis: "混合蔬菜公開熟食值為下限附近；炒鑊吸油把脂肪與熱量拉闊。",
@@ -190,7 +195,11 @@ const baseNutritionProfiles: NutritionProfile[] = [
     composite: false,
     nutrientsPer100g: nutrientBand([80, 220], [1, 3], [6, 18], [4, 18]),
     gramsPerUnit: { g: 1, ml: 1.05, cup: 250 },
-    source: curatedRangeSource("sr-legacy:savory-sauce-generic", "通用鹹味醬汁參考範圍", "2026-09"),
+    source: curatedRangeSource(
+      "sr-legacy:savory-sauce-generic",
+      "通用鹹味醬汁參考範圍",
+      "2026-09"
+    ),
     dataNotice: LOCAL_DATA_NOTICE,
     densityBasis: "糖、油、澱粉增稠都會大幅改變醬汁密度，因此使用寬範圍。",
   },
@@ -204,10 +213,7 @@ const baseNutritionProfiles: NutritionProfile[] = [
     composite: false,
     nutrientsPer100g: nutrientBand([24, 75], [0.8, 2], [4, 12], [0.2, 5]),
     gramsPerUnit: { g: 1, ml: 1.04, cup: 245 },
-    source: usdaSource(
-      "sr-legacy:tomato-sauce",
-      "番茄醬／意式紅醬公開值範圍",
-    ),
+    source: usdaSource("sr-legacy:tomato-sauce", "番茄醬／意式紅醬公開值範圍"),
     dataNotice: LOCAL_DATA_NOTICE,
     densityBasis: "原味番茄醬接近下限；加油、糖或奶油的餐廳醬接近上限。",
   },
@@ -234,11 +240,17 @@ const baseNutritionProfiles: NutritionProfile[] = [
       "茶叶蛋",
     ],
     composite: false,
-    nutrientsPer100g: nutrientBand([145, 170], [12, 13.6], [1.1, 3.0], [9.5, 11.5]),
+    nutrientsPer100g: nutrientBand(
+      [145, 170],
+      [12, 13.6],
+      [1.1, 3.0],
+      [9.5, 11.5]
+    ),
     gramsPerUnit: { g: 1, piece: 50 },
     source: usdaSource("fdc:173424", "烚蛋；滷製保留滷汁調味範圍"),
     dataNotice: LOCAL_DATA_NOTICE,
-    densityBasis: "以烚全蛋（155 kcal，FDC 173424）為基準；上限涵蓋滷汁少量糖分及水分差異，不含煎炸用油。",
+    densityBasis:
+      "以烚全蛋（155 kcal，FDC 173424）為基準；上限涵蓋滷汁少量糖分及水分差異，不含煎炸用油。",
   },
   {
     id: "egg-boiled",
@@ -263,7 +275,12 @@ const baseNutritionProfiles: NutritionProfile[] = [
       "蒸蛋",
     ],
     composite: false,
-    nutrientsPer100g: nutrientBand([143, 155], [12, 12.8], [0.7, 1.2], [9.5, 10.8]),
+    nutrientsPer100g: nutrientBand(
+      [143, 155],
+      [12, 12.8],
+      [0.7, 1.2],
+      [9.5, 10.8]
+    ),
     gramsPerUnit: { g: 1, piece: 50 },
     source: usdaSource("fdc:173424", "烚蛋（全蛋）"),
     dataNotice: LOCAL_DATA_NOTICE,
@@ -293,11 +310,17 @@ const baseNutritionProfiles: NutritionProfile[] = [
       "奄列",
     ],
     composite: false,
-    nutrientsPer100g: nutrientBand([175, 220], [12, 13.8], [0.7, 1.8], [13, 18]),
+    nutrientsPer100g: nutrientBand(
+      [175, 220],
+      [12, 13.8],
+      [0.7, 1.8],
+      [13, 18]
+    ),
     gramsPerUnit: { g: 1, piece: 50 },
     source: usdaSource("fdc:173423", "煎蛋（全蛋）；含煎煮用油範圍"),
     dataNotice: LOCAL_DATA_NOTICE,
-    densityBasis: "以 USDA 煎全蛋（196 kcal，FDC 173423）為基準；上下限反映煎炒用油量差異。",
+    densityBasis:
+      "以 USDA 煎全蛋（196 kcal，FDC 173423）為基準；上下限反映煎炒用油量差異。",
   },
   {
     id: "egg-generic",
@@ -307,11 +330,17 @@ const baseNutritionProfiles: NutritionProfile[] = [
     preparations: ["cooked", "unknown"],
     aliases: ["egg", "eggs", "whole egg", "cooked egg", "雞蛋"],
     composite: false,
-    nutrientsPer100g: nutrientBand([143, 196], [12, 13.6], [0.7, 1.4], [9.5, 15]),
+    nutrientsPer100g: nutrientBand(
+      [143, 196],
+      [12, 13.6],
+      [0.7, 1.4],
+      [9.5, 15]
+    ),
     gramsPerUnit: { g: 1, piece: 50 },
     source: usdaSource("fdc:173424+173423", "熟全蛋（烚蛋至煎蛋範圍）"),
     dataNotice: LOCAL_DATA_NOTICE,
-    densityBasis: "未指明煮法時，下限接近烚蛋（FDC 173424），上限涵蓋煎蛋用油（FDC 173423）。",
+    densityBasis:
+      "未指明煮法時，下限接近烚蛋（FDC 173424），上限涵蓋煎蛋用油（FDC 173423）。",
   },
   {
     id: "noodles-cooked",
@@ -407,7 +436,11 @@ const baseNutritionProfiles: NutritionProfile[] = [
     composite: true,
     nutrientsPer100g: nutrientBand([180, 260], [6, 10], [22, 32], [5, 12]),
     gramsPerUnit: { g: 1, piece: 25 },
-    source: curatedRangeSource("generic:dumpling", "組合點心通用範圍（非單一配方）", "2026-09"),
+    source: curatedRangeSource(
+      "generic:dumpling",
+      "組合點心通用範圍（非單一配方）",
+      "2026-09"
+    ),
     dataNotice: LOCAL_DATA_NOTICE,
     densityBasis: "餡料、皮厚及煎／烚差異很大，只提供保守範圍。",
   },
@@ -428,7 +461,11 @@ const baseNutritionProfiles: NutritionProfile[] = [
     composite: true,
     nutrientsPer100g: nutrientBand([170, 300], [4, 12], [20, 42], [5, 20]),
     gramsPerUnit: { g: 1, bowl: 250, cup: 198 },
-    source: curatedRangeSource("generic:hong-kong-fried-rice", "港式炒飯組合菜式保守範圍", "2026-09"),
+    source: curatedRangeSource(
+      "generic:hong-kong-fried-rice",
+      "港式炒飯組合菜式保守範圍",
+      "2026-09"
+    ),
     dataNotice: LOCAL_DATA_NOTICE,
     densityBasis:
       "米飯含水量、蛋／肉／海鮮配料及炒製用油差異很大，因此使用寬範圍；不是某間餐廳的配方。",
@@ -439,11 +476,21 @@ const baseNutritionProfiles: NutritionProfile[] = [
     canonicalName: "fried-noodles",
     category: "mixed",
     preparations: ["stir_fried", "cooked", "unknown"],
-    aliases: ["fried noodles", "stir-fried noodles", "chow mein", "炒麵", "撈麵"],
+    aliases: [
+      "fried noodles",
+      "stir-fried noodles",
+      "chow mein",
+      "炒麵",
+      "撈麵",
+    ],
     composite: true,
     nutrientsPer100g: nutrientBand([160, 320], [4, 14], [20, 45], [4, 22]),
     gramsPerUnit: { g: 1, bowl: 250, cup: 180 },
-    source: curatedRangeSource("generic:hong-kong-fried-noodles", "港式炒麵組合菜式保守範圍", "2026-09"),
+    source: curatedRangeSource(
+      "generic:hong-kong-fried-noodles",
+      "港式炒麵組合菜式保守範圍",
+      "2026-09"
+    ),
     dataNotice: LOCAL_DATA_NOTICE,
     densityBasis:
       "麵條含水量、配料、醬汁及炒製用油差異很大，因此使用寬範圍；不是某間餐廳的配方。",
@@ -458,7 +505,11 @@ const baseNutritionProfiles: NutritionProfile[] = [
     composite: true,
     nutrientsPer100g: nutrientBand([150, 330], [4, 18], [18, 45], [4, 24]),
     gramsPerUnit: { g: 1, bowl: 300, cup: 230 },
-    source: curatedRangeSource("generic:hong-kong-curry-rice", "港式咖喱飯組合菜式保守範圍", "2026-09"),
+    source: curatedRangeSource(
+      "generic:hong-kong-curry-rice",
+      "港式咖喱飯組合菜式保守範圍",
+      "2026-09"
+    ),
     dataNotice: LOCAL_DATA_NOTICE,
     densityBasis:
       "咖喱汁的油脂／椰奶／麵粉、配料及飯量不能由相片確定，因此使用寬範圍；不是某間餐廳的配方。",
@@ -473,7 +524,11 @@ const baseNutritionProfiles: NutritionProfile[] = [
     composite: true,
     nutrientsPer100g: nutrientBand([150, 320], [5, 20], [18, 45], [4, 24]),
     gramsPerUnit: { g: 1, bowl: 300, cup: 230 },
-    source: curatedRangeSource("generic:hong-kong-braised-rice", "港式燴飯組合菜式保守範圍", "2026-09"),
+    source: curatedRangeSource(
+      "generic:hong-kong-braised-rice",
+      "港式燴飯組合菜式保守範圍",
+      "2026-09"
+    ),
     dataNotice: LOCAL_DATA_NOTICE,
     densityBasis:
       "燴汁濃度、肉類／海鮮配料、飯量及勾芡用油差異很大，因此使用寬範圍；不是某間餐廳的配方。",
@@ -488,7 +543,11 @@ const baseNutritionProfiles: NutritionProfile[] = [
     composite: true,
     nutrientsPer100g: nutrientBand([170, 360], [6, 22], [18, 45], [5, 26]),
     gramsPerUnit: { g: 1, bowl: 300, cup: 230 },
-    source: curatedRangeSource("generic:hong-kong-baked-rice", "港式焗飯組合菜式保守範圍", "2026-09"),
+    source: curatedRangeSource(
+      "generic:hong-kong-baked-rice",
+      "港式焗飯組合菜式保守範圍",
+      "2026-09"
+    ),
     dataNotice: LOCAL_DATA_NOTICE,
     densityBasis:
       "芝士／白汁／番茄汁、飯量及焗製用油差異很大，因此使用寬範圍；不是某間餐廳的配方。",
@@ -527,7 +586,15 @@ const baseNutritionProfiles: NutritionProfile[] = [
     canonicalName: "milk",
     category: "dairy",
     preparations: ["raw", "unknown"],
-    aliases: ["whole milk", "fresh milk", "milk", "牛奶", "鮮奶", "全脂奶", "全脂牛奶"],
+    aliases: [
+      "whole milk",
+      "fresh milk",
+      "milk",
+      "牛奶",
+      "鮮奶",
+      "全脂奶",
+      "全脂牛奶",
+    ],
     composite: false,
     nutrientsPer100g: pointMacros(61, 3.2, 4.8, 3.3),
     gramsPerUnit: { g: 1, ml: 1.03, cup: 244 },
@@ -557,7 +624,12 @@ const baseNutritionProfiles: NutritionProfile[] = [
     // USDA SR Legacy (2018-04, CC0):
     // - FDC 173441 (Milk, fluid, 1% fat): 42 kcal, 3.37 g protein, 4.99 g carbs, 0.97 g fat / 100 g
     // - FDC 171267 (Milk, reduced fat, fluid, 2% milkfat): 50 kcal, 3.30 g protein, 4.80 g carbs, 1.98 g fat / 100 g
-    nutrientsPer100g: nutrientBand([42, 50], [3.3, 3.4], [4.8, 5.0], [0.97, 1.98]),
+    nutrientsPer100g: nutrientBand(
+      [42, 50],
+      [3.3, 3.4],
+      [4.8, 5.0],
+      [0.97, 1.98]
+    ),
     // FDC household portion: 1 US cup = 244 g; 1 US cup = 236.5882365 ml (NIST SI Guide, Appendix B.9).
     gramsPerUnit: { g: 1, ml: 244 / 236.5882365, cup: 244 },
     source: usdaSource("fdc:173441+171267", "低脂／減脂奶（1%–2% 乳脂範圍）"),
@@ -640,7 +712,7 @@ const baseNutritionProfiles: NutritionProfile[] = [
     source: curatedRangeSource(
       "generic:hong-kong-siu-mei-rice",
       "港式燒味／叉燒飯組合菜式保守範圍",
-      "2026-10",
+      "2026-10"
     ),
     dataNotice: LOCAL_DATA_NOTICE,
     densityBasis:
@@ -659,7 +731,7 @@ const baseNutritionProfiles: NutritionProfile[] = [
     source: curatedRangeSource(
       "generic:hong-kong-claypot-rice",
       "港式煲仔飯組合菜式保守範圍",
-      "2026-09",
+      "2026-09"
     ),
     dataNotice: LOCAL_DATA_NOTICE,
     densityBasis:
@@ -671,18 +743,14 @@ const baseNutritionProfiles: NutritionProfile[] = [
     canonicalName: "noodle-soup",
     category: "mixed",
     preparations: ["boiled", "cooked", "unknown"],
-    aliases: [
-      "noodle soup",
-      "湯麵",
-      "清湯麵",
-    ],
+    aliases: ["noodle soup", "湯麵", "清湯麵"],
     composite: true,
     nutrientsPer100g: nutrientBand([70, 160], [4, 12], [10, 26], [1.5, 8]),
     gramsPerUnit: { g: 1, bowl: 400 },
     source: curatedRangeSource(
       "generic:hong-kong-noodle-soup",
       "港式湯麵組合菜式保守範圍",
-      "2026-09",
+      "2026-09"
     ),
     dataNotice: LOCAL_DATA_NOTICE,
     densityBasis:
@@ -705,7 +773,11 @@ const baseNutritionProfiles: NutritionProfile[] = [
     composite: true,
     nutrientsPer100g: nutrientBand([40, 110], [1, 7], [7, 16], [0.3, 5]),
     gramsPerUnit: { g: 1, bowl: 350 },
-    source: curatedRangeSource("generic:hong-kong-congee", "港式白粥／配料粥保守範圍", "2026-09"),
+    source: curatedRangeSource(
+      "generic:hong-kong-congee",
+      "港式白粥／配料粥保守範圍",
+      "2026-09"
+    ),
     dataNotice: LOCAL_DATA_NOTICE,
     densityBasis:
       "白粥含水很高；皮蛋瘦肉粥的肉量與油花差異大。範圍覆蓋稀粥到較稠配料粥，不是某一碗的化驗值。",
@@ -723,7 +795,7 @@ const baseNutritionProfiles: NutritionProfile[] = [
     source: curatedRangeSource(
       "generic:hong-kong-rice-noodle-roll",
       "港式腸粉組合菜式保守範圍",
-      "2026-09",
+      "2026-09"
     ),
     dataNotice: LOCAL_DATA_NOTICE,
     densityBasis:
@@ -742,7 +814,7 @@ const baseNutritionProfiles: NutritionProfile[] = [
     source: curatedRangeSource(
       "generic:hong-kong-milk-tea",
       "港式奶茶保守範圍（茶、淡奶／煉奶及糖）",
-      "2026-09",
+      "2026-09"
     ),
     dataNotice: LOCAL_DATA_NOTICE,
     densityBasis:
@@ -772,7 +844,7 @@ const baseNutritionProfiles: NutritionProfile[] = [
     source: curatedRangeSource(
       "generic:protein-vegetable-salad",
       "燒烤蛋白質配雜菜沙律組合菜式保守範圍",
-      "2026-10",
+      "2026-10"
     ),
     dataNotice: LOCAL_DATA_NOTICE,
     densityBasis:
@@ -807,7 +879,8 @@ const baseNutritionProfiles: NutritionProfile[] = [
     source: {
       provider: "kcalcue-reference",
       sourceId: "fdc:2706818+2709591+2708932+2708947+2707182",
-      sourceName: "高脂沙律組合菜式保守範圍（USDA FoodData Central FNDDS 2026-10）",
+      sourceName:
+        "高脂沙律組合菜式保守範圍（USDA FoodData Central FNDDS 2026-10）",
       retrievedAt: "2026-10-08",
       attribution: USDA_ATTRIBUTION,
     },
@@ -821,13 +894,21 @@ const baseNutritionProfiles: NutritionProfile[] = [
     canonicalName: "broccoli",
     category: "vegetable",
     preparations: ["steamed", "boiled", "cooked", "stir_fried", "unknown"],
-    aliases: ["broccoli", "cooked broccoli", "steamed broccoli", "西蘭花", "西兰花", "花椰菜"],
+    aliases: [
+      "broccoli",
+      "cooked broccoli",
+      "steamed broccoli",
+      "西蘭花",
+      "西兰花",
+      "花椰菜",
+    ],
     composite: false,
     nutrientsPer100g: nutrientBand([35, 85], [2.2, 2.8], [6.5, 8], [0.4, 5.5]),
     gramsPerUnit: { g: 1, bowl: 160, cup: 156 },
     source: usdaSource("fdc:168510", "熟西蘭花＋炒製吸油範圍"),
     dataNotice: LOCAL_DATA_NOTICE,
-    densityBasis: "白烚／清蒸西蘭花 35 kcal（FDC 168510）；上限加入清炒食油差異。",
+    densityBasis:
+      "白烚／清蒸西蘭花 35 kcal（FDC 168510）；上限加入清炒食油差異。",
   },
   {
     id: "avocado-raw",
@@ -848,28 +929,65 @@ const baseNutritionProfiles: NutritionProfile[] = [
     displayName: "蝦仁",
     canonicalName: "shrimp",
     category: "seafood",
-    preparations: ["steamed", "boiled", "cooked", "stir_fried", "pan_fried", "grilled", "unknown"],
-    aliases: ["shrimp", "cooked shrimp", "prawn", "prawns", "蝦仁", "虾仁", "鮮蝦", "大蝦", "蝦"],
+    preparations: [
+      "steamed",
+      "boiled",
+      "cooked",
+      "stir_fried",
+      "pan_fried",
+      "grilled",
+      "unknown",
+    ],
+    aliases: [
+      "shrimp",
+      "cooked shrimp",
+      "prawn",
+      "prawns",
+      "蝦仁",
+      "虾仁",
+      "鮮蝦",
+      "大蝦",
+      "蝦",
+    ],
     composite: false,
     nutrientsPer100g: nutrientBand([99, 155], [22, 25], [0.2, 1.5], [0.3, 6.5]),
     gramsPerUnit: { g: 1, piece: 15 },
     source: usdaSource("fdc:175180", "熟蝦仁＋煎炒吸油範圍"),
     dataNotice: LOCAL_DATA_NOTICE,
-    densityBasis: "白烚／清蒸熟蝦 99 kcal（FDC 175180）；上限加入香煎或炒製用油。",
+    densityBasis:
+      "白烚／清蒸熟蝦 99 kcal（FDC 175180）；上限加入香煎或炒製用油。",
   },
   {
     id: "steamed-fish",
     displayName: "蒸魚",
     canonicalName: "white-fish",
     category: "seafood",
-    preparations: ["steamed", "boiled", "grilled", "pan_fried", "cooked", "unknown"],
-    aliases: ["steamed fish", "white fish", "sea bass", "fish fillet", "蒸魚", "蒸鱼", "清蒸魚", "魚柳", "白肉魚"],
+    preparations: [
+      "steamed",
+      "boiled",
+      "grilled",
+      "pan_fried",
+      "cooked",
+      "unknown",
+    ],
+    aliases: [
+      "steamed fish",
+      "white fish",
+      "sea bass",
+      "fish fillet",
+      "蒸魚",
+      "蒸鱼",
+      "清蒸魚",
+      "魚柳",
+      "白肉魚",
+    ],
     composite: false,
     nutrientsPer100g: nutrientBand([105, 175], [20, 25], [0, 2], [2, 8.5]),
     gramsPerUnit: { g: 1, piece: 150 },
     source: usdaSource("fdc:173694", "熟海鱸魚＋淋油豉油範圍"),
     dataNotice: LOCAL_DATA_NOTICE,
-    densityBasis: "清蒸白肉魚（海鱸 124 kcal，FDC 173694）為中位；上限反映魚皮油脂及蒸魚淋熟油差異。",
+    densityBasis:
+      "清蒸白肉魚（海鱸 124 kcal，FDC 173694）為中位；上限反映魚皮油脂及蒸魚淋熟油差異。",
   },
   {
     id: "fried-fish",
@@ -896,7 +1014,12 @@ const baseNutritionProfiles: NutritionProfile[] = [
       "炸鱼",
     ],
     composite: false,
-    nutrientsPer100g: nutrientBand([210, 275], [13.5, 19], [7.5, 19], [11.5, 17]),
+    nutrientsPer100g: nutrientBand(
+      [210, 275],
+      [13.5, 19],
+      [7.5, 19],
+      [11.5, 17]
+    ),
     gramsPerUnit: { g: 1, piece: 140 },
     source: usdaSource("fdc:171957+169024", "裹粉／脆漿炸魚柳參考範圍"),
     dataNotice: LOCAL_DATA_NOTICE,
@@ -908,14 +1031,30 @@ const baseNutritionProfiles: NutritionProfile[] = [
     displayName: "雞翼",
     canonicalName: "chicken-wings",
     category: "poultry",
-    preparations: ["grilled", "pan_fried", "deep_fried", "cooked", "sauced", "unknown"],
-    aliases: ["chicken wing", "chicken wings", "roasted chicken wings", "雞翼", "鸡翼", "雞翅", "鸡翅"],
+    preparations: [
+      "grilled",
+      "pan_fried",
+      "deep_fried",
+      "cooked",
+      "sauced",
+      "unknown",
+    ],
+    aliases: [
+      "chicken wing",
+      "chicken wings",
+      "roasted chicken wings",
+      "雞翼",
+      "鸡翼",
+      "雞翅",
+      "鸡翅",
+    ],
     composite: false,
     nutrientsPer100g: nutrientBand([220, 320], [21, 26], [0, 6], [14, 23]),
     gramsPerUnit: { g: 1, piece: 40 },
     source: usdaSource("fdc:173630", "烤雞翼（連皮）＋滷／炸差異範圍"),
     dataNotice: LOCAL_DATA_NOTICE,
-    densityBasis: "烤熟連皮雞翼 254 kcal（FDC 173630）；上限涵蓋油炸、蜜汁或滷水調味。",
+    densityBasis:
+      "烤熟連皮雞翼 254 kcal（FDC 173630）；上限涵蓋油炸、蜜汁或滷水調味。",
   },
   {
     id: "luncheon-meat",
@@ -925,7 +1064,12 @@ const baseNutritionProfiles: NutritionProfile[] = [
     preparations: ["pan_fried", "cooked", "unknown"],
     aliases: ["luncheon meat", "spam", "午餐肉"],
     composite: false,
-    nutrientsPer100g: nutrientBand([310, 370], [11.5, 14], [1.5, 3.5], [27, 34]),
+    nutrientsPer100g: nutrientBand(
+      [310, 370],
+      [11.5, 14],
+      [1.5, 3.5],
+      [27, 34]
+    ),
     gramsPerUnit: { g: 1, piece: 40 },
     source: usdaSource("fdc:174571", "罐裝豬肉午餐肉＋香煎用油範圍"),
     dataNotice: LOCAL_DATA_NOTICE,
@@ -943,7 +1087,8 @@ const baseNutritionProfiles: NutritionProfile[] = [
     gramsPerUnit: { g: 1, piece: 20 },
     source: usdaSource("fdc:167735+170899", "水牛芝士到車打芝士範圍"),
     dataNotice: LOCAL_DATA_NOTICE,
-    densityBasis: "下限為低鈉水牛芝士 280 kcal（FDC 167735）；上限為車打芝士 410 kcal（FDC 170899）。",
+    densityBasis:
+      "下限為低鈉水牛芝士 280 kcal（FDC 167735）；上限為車打芝士 410 kcal（FDC 170899）。",
   },
   {
     id: "yogurt",
@@ -951,13 +1096,28 @@ const baseNutritionProfiles: NutritionProfile[] = [
     canonicalName: "yogurt",
     category: "dairy",
     preparations: ["raw", "unknown"],
-    aliases: ["yogurt", "yoghurt", "greek yogurt", "plain yogurt", "乳酪", "希臘乳酪", "酸奶", "優格"],
+    aliases: [
+      "yogurt",
+      "yoghurt",
+      "greek yogurt",
+      "plain yogurt",
+      "乳酪",
+      "希臘乳酪",
+      "酸奶",
+      "優格",
+    ],
     composite: false,
-    nutrientsPer100g: nutrientBand([61, 105], [3.4, 9.5], [3.8, 12], [2.5, 5.5]),
+    nutrientsPer100g: nutrientBand(
+      [61, 105],
+      [3.4, 9.5],
+      [3.8, 12],
+      [2.5, 5.5]
+    ),
     gramsPerUnit: { g: 1, ml: 1.03, cup: 245 },
     source: usdaSource("fdc:171284+171304", "原味全脂乳酪到希臘乳酪範圍"),
     dataNotice: LOCAL_DATA_NOTICE,
-    densityBasis: "下限為原味全脂乳酪 61 kcal（FDC 171284）；上限涵蓋希臘乳酪 97 kcal（FDC 171304）及微甜版本。",
+    densityBasis:
+      "下限為原味全脂乳酪 61 kcal（FDC 171284）；上限涵蓋希臘乳酪 97 kcal（FDC 171304）及微甜版本。",
   },
   {
     id: "youtiao",
@@ -965,13 +1125,21 @@ const baseNutritionProfiles: NutritionProfile[] = [
     canonicalName: "youtiao",
     category: "fried",
     preparations: ["deep_fried", "cooked", "unknown"],
-    aliases: ["youtiao", "fried dough stick", "chinese cruller", "油條", "油条", "油炸鬼"],
+    aliases: [
+      "youtiao",
+      "fried dough stick",
+      "chinese cruller",
+      "油條",
+      "油条",
+      "油炸鬼",
+    ],
     composite: false,
     nutrientsPer100g: nutrientBand([330, 430], [6, 8], [46, 52], [12, 24]),
     gramsPerUnit: { g: 1, piece: 60 },
     source: usdaSource("fdc:167635+172758", "油炸麵團參考範圍"),
     dataNotice: LOCAL_DATA_NOTICE,
-    densityBasis: "以 USDA 油炸麵包 330 kcal（FDC 167635）到發酵炸麵圈 421 kcal（FDC 172758）包絡吸油差異。",
+    densityBasis:
+      "以 USDA 油炸麵包 330 kcal（FDC 167635）到發酵炸麵圈 421 kcal（FDC 172758）包絡吸油差異。",
   },
   {
     id: "iced-lemon-tea",
@@ -979,13 +1147,22 @@ const baseNutritionProfiles: NutritionProfile[] = [
     canonicalName: "iced-lemon-tea",
     category: "fruit",
     preparations: ["raw", "unknown"],
-    aliases: ["iced lemon tea", "lemon tea", "凍檸茶", "冻柠茶", "熱檸茶", "檸檬茶", "檸茶"],
+    aliases: [
+      "iced lemon tea",
+      "lemon tea",
+      "凍檸茶",
+      "冻柠茶",
+      "熱檸茶",
+      "檸檬茶",
+      "檸茶",
+    ],
     composite: false,
     nutrientsPer100g: nutrientBand([20, 45], [0, 0.2], [5, 11], [0, 0.1]),
     gramsPerUnit: { g: 1, ml: 1.01, cup: 300 },
     source: usdaSource("fdc:174847", "即飲檸檬茶參考範圍"),
     dataNotice: LOCAL_DATA_NOTICE,
-    densityBasis: "即飲檸檬茶 36 kcal（FDC 174847）為中位；少甜或正常糖漿差異以範圍表達，未包含無糖走甜版本。",
+    densityBasis:
+      "即飲檸檬茶 36 kcal（FDC 174847）為中位；少甜或正常糖漿差異以範圍表達，未包含無糖走甜版本。",
   },
   {
     id: "fruit-juice",
@@ -993,13 +1170,21 @@ const baseNutritionProfiles: NutritionProfile[] = [
     canonicalName: "fruit-juice",
     category: "fruit",
     preparations: ["raw", "unknown"],
-    aliases: ["fruit juice", "orange juice", "apple juice", "果汁", "橙汁", "蘋果汁"],
+    aliases: [
+      "fruit juice",
+      "orange juice",
+      "apple juice",
+      "果汁",
+      "橙汁",
+      "蘋果汁",
+    ],
     composite: false,
     nutrientsPer100g: nutrientBand([42, 60], [0.2, 0.9], [10, 14.5], [0, 0.3]),
     gramsPerUnit: { g: 1, ml: 1.04, cup: 248 },
     source: usdaSource("fdc:169098", "鮮榨橙汁等純果汁參考範圍"),
     dataNotice: LOCAL_DATA_NOTICE,
-    densityBasis: "鮮榨橙汁 45 kcal（FDC 169098）；上限預留不同水果糖度差異，不含額外厚糖漿飲品。",
+    densityBasis:
+      "鮮榨橙汁 45 kcal（FDC 169098）；上限預留不同水果糖度差異，不含額外厚糖漿飲品。",
   },
   {
     id: "mushrooms-cooked",
@@ -1007,13 +1192,25 @@ const baseNutritionProfiles: NutritionProfile[] = [
     canonicalName: "mushrooms",
     category: "vegetable",
     preparations: ["boiled", "steamed", "stir_fried", "cooked", "unknown"],
-    aliases: ["mushrooms", "mushroom", "cooked mushrooms", "shiitake", "菇類", "蘑菇", "冬菇", "鮮菇", "雜菇", "金針菇"],
+    aliases: [
+      "mushrooms",
+      "mushroom",
+      "cooked mushrooms",
+      "shiitake",
+      "菇類",
+      "蘑菇",
+      "冬菇",
+      "鮮菇",
+      "雜菇",
+      "金針菇",
+    ],
     composite: false,
     nutrientsPer100g: nutrientBand([28, 70], [1.5, 2.5], [5, 14.5], [0.2, 3.5]),
     gramsPerUnit: { g: 1, bowl: 150, cup: 156 },
     source: usdaSource("fdc:169252+170097", "熟白蘑菇到熟冬菇範圍"),
     dataNotice: LOCAL_DATA_NOTICE,
-    densityBasis: "下限為熟白蘑菇 28 kcal（FDC 169252）；上限涵蓋熟冬菇 56 kcal（FDC 170097）及少量炒油。",
+    densityBasis:
+      "下限為熟白蘑菇 28 kcal（FDC 169252）；上限涵蓋熟冬菇 56 kcal（FDC 170097）及少量炒油。",
   },
   {
     id: "clear-soup",
@@ -1045,7 +1242,8 @@ const baseNutritionProfiles: NutritionProfile[] = [
     gramsPerUnit: { g: 1, ml: 1, bowl: 300, cup: 240 },
     source: usdaSource("fdc:174536+169252", "清雞湯到蔬菜／蘑菇清湯範圍"),
     dataNotice: LOCAL_DATA_NOTICE,
-    densityBasis: "下限為清雞湯 6 kcal（FDC 174536）；上限涵蓋含菇類、冬瓜或蔬菜的清湯，不含忌廉湯或濃湯。",
+    densityBasis:
+      "下限為清雞湯 6 kcal（FDC 174536）；上限涵蓋含菇類、冬瓜或蔬菜的清湯，不含忌廉湯或濃湯。",
   },
   {
     id: "ham-sliced",
@@ -1059,7 +1257,8 @@ const baseNutritionProfiles: NutritionProfile[] = [
     gramsPerUnit: { g: 1, piece: 30 },
     source: usdaSource("fdc:173864", "熟火腿片"),
     dataNotice: LOCAL_DATA_NOTICE,
-    densityBasis: "常規火腿片 164 kcal（FDC 173864）；上下限反映瘦切及香煎用油差異。",
+    densityBasis:
+      "常規火腿片 164 kcal（FDC 173864）；上下限反映瘦切及香煎用油差異。",
   },
   {
     id: "sausage-cooked",
@@ -1067,13 +1266,27 @@ const baseNutritionProfiles: NutritionProfile[] = [
     canonicalName: "sausage",
     category: "pork",
     preparations: ["boiled", "pan_fried", "grilled", "cooked", "unknown"],
-    aliases: ["sausage", "frankfurter", "pork sausage", "香腸", "香肠", "腸仔", "肠仔"],
+    aliases: [
+      "sausage",
+      "frankfurter",
+      "pork sausage",
+      "香腸",
+      "香肠",
+      "腸仔",
+      "肠仔",
+    ],
     composite: false,
-    nutrientsPer100g: nutrientBand([250, 330], [11.5, 14], [0.3, 2.5], [22, 30]),
+    nutrientsPer100g: nutrientBand(
+      [250, 330],
+      [11.5, 14],
+      [0.3, 2.5],
+      [22, 30]
+    ),
     gramsPerUnit: { g: 1, piece: 45 },
     source: usdaSource("fdc:172964+174584", "豬肉腸到煙燻香腸範圍"),
     dataNotice: LOCAL_DATA_NOTICE,
-    densityBasis: "豬肉法蘭克福腸 269 kcal（FDC 172964）到煙燻豬肉腸 309 kcal（FDC 174584），含煎烤用油範圍。",
+    densityBasis:
+      "豬肉法蘭克福腸 269 kcal（FDC 172964）到煙燻豬肉腸 309 kcal（FDC 174584），含煎烤用油範圍。",
   },
   {
     id: "cabbage-cooked",
@@ -1101,7 +1314,8 @@ const baseNutritionProfiles: NutritionProfile[] = [
     gramsPerUnit: { g: 1, bowl: 150, cup: 150 },
     source: usdaSource("fdc:169352", "熟茄子＋炒燜吸油範圍"),
     dataNotice: LOCAL_DATA_NOTICE,
-    densityBasis: "蒸／烚茄子 33 kcal（FDC 169352）；茄子易吸油，炒或燜製上限拉闊。",
+    densityBasis:
+      "蒸／烚茄子 33 kcal（FDC 169352）；茄子易吸油，炒或燜製上限拉闊。",
   },
   {
     id: "potato-cooked",
@@ -1109,13 +1323,23 @@ const baseNutritionProfiles: NutritionProfile[] = [
     canonicalName: "potato",
     category: "vegetable",
     preparations: ["boiled", "steamed", "grilled", "cooked", "unknown"],
-    aliases: ["potato", "potatoes", "boiled potato", "baked potato", "薯仔", "馬鈴薯", "马铃薯", "土豆"],
+    aliases: [
+      "potato",
+      "potatoes",
+      "boiled potato",
+      "baked potato",
+      "薯仔",
+      "馬鈴薯",
+      "马铃薯",
+      "土豆",
+    ],
     composite: false,
     nutrientsPer100g: nutrientBand([77, 115], [1.6, 2.4], [18, 25], [0.1, 1.5]),
     gramsPerUnit: { g: 1, piece: 150, cup: 156 },
     source: usdaSource("fdc:170440", "熟薯仔"),
     dataNotice: LOCAL_DATA_NOTICE,
-    densityBasis: "烚薯仔 86 kcal（FDC 170440）；上限涵蓋烤焗失水及少量用油，不含炸薯條或厚牛油薯蓉。",
+    densityBasis:
+      "烚薯仔 86 kcal（FDC 170440）；上限涵蓋烤焗失水及少量用油，不含炸薯條或厚牛油薯蓉。",
   },
   {
     id: "sweet-potato-cooked",
@@ -1125,11 +1349,17 @@ const baseNutritionProfiles: NutritionProfile[] = [
     preparations: ["boiled", "steamed", "grilled", "cooked", "unknown"],
     aliases: ["sweet potato", "sweet potatoes", "蕃薯", "番薯", "地瓜", "紅薯"],
     composite: false,
-    nutrientsPer100g: nutrientBand([76, 105], [1.4, 2.2], [17.5, 24], [0.1, 0.4]),
+    nutrientsPer100g: nutrientBand(
+      [76, 105],
+      [1.4, 2.2],
+      [17.5, 24],
+      [0.1, 0.4]
+    ),
     gramsPerUnit: { g: 1, piece: 130, cup: 200 },
     source: usdaSource("fdc:168483", "烤熟蕃薯"),
     dataNotice: LOCAL_DATA_NOTICE,
-    densityBasis: "烤蕃薯 90 kcal（FDC 168483）；上下限反映烚／蒸與烤焗含水量差異。",
+    densityBasis:
+      "烤蕃薯 90 kcal（FDC 168483）；上下限反映烚／蒸與烤焗含水量差異。",
   },
   {
     id: "corn-cooked",
@@ -1150,14 +1380,22 @@ const baseNutritionProfiles: NutritionProfile[] = [
     displayName: "紅蘿蔔",
     canonicalName: "carrot",
     category: "vegetable",
-    preparations: ["raw", "boiled", "steamed", "stir_fried", "cooked", "unknown"],
+    preparations: [
+      "raw",
+      "boiled",
+      "steamed",
+      "stir_fried",
+      "cooked",
+      "unknown",
+    ],
     aliases: ["carrot", "carrots", "紅蘿蔔", "红萝卜", "甘筍", "胡蘿蔔"],
     composite: false,
     nutrientsPer100g: nutrientBand([30, 55], [0.7, 1.1], [7.5, 10], [0.1, 2]),
     gramsPerUnit: { g: 1, cup: 156, piece: 60 },
     source: usdaSource("fdc:170394", "熟紅蘿蔔"),
     dataNotice: LOCAL_DATA_NOTICE,
-    densityBasis: "烚紅蘿蔔 35 kcal（FDC 170394）；上限涵蓋生食濃縮度或少量炒油。",
+    densityBasis:
+      "烚紅蘿蔔 35 kcal（FDC 170394）；上限涵蓋生食濃縮度或少量炒油。",
   },
   {
     id: "cucumber-raw",
@@ -1179,7 +1417,14 @@ const baseNutritionProfiles: NutritionProfile[] = [
     canonicalName: "lettuce",
     category: "vegetable",
     preparations: ["raw", "boiled", "cooked", "unknown"],
-    aliases: ["lettuce", "iceberg lettuce", "romaine lettuce", "生菜", "西生菜", "羅馬生菜"],
+    aliases: [
+      "lettuce",
+      "iceberg lettuce",
+      "romaine lettuce",
+      "生菜",
+      "西生菜",
+      "羅馬生菜",
+    ],
     composite: false,
     nutrientsPer100g: nutrientBand([14, 25], [0.9, 1.5], [2.8, 4], [0.1, 0.5]),
     gramsPerUnit: { g: 1, bowl: 80, cup: 55 },

@@ -10,7 +10,11 @@ import { DISH_IDENTITIES } from "./dish-identity";
 import { LocalNutritionProvider } from "./local-provider";
 import type { FoodEstimate } from "@/lib/domain/food-analysis";
 
-function food(displayName: string, normalizedName: string, identityLevel: FoodEstimate["identityLevel"] = "dish"): FoodEstimate {
+function food(
+  displayName: string,
+  normalizedName: string,
+  identityLevel: FoodEstimate["identityLevel"] = "dish"
+): FoodEstimate {
   return {
     displayName,
     normalizedName,
@@ -32,17 +36,26 @@ describe("curated dish identities", () => {
     for (const identity of DISH_IDENTITIES) {
       expect(identity.aliases.length).toBeGreaterThan(0);
       const scripts = new Set(identity.aliases.map((alias) => alias.script));
-      expect(scripts.has("english") || identity.aliases.some((alias) => /[a-z]/i.test(alias.text))).toBe(true);
+      expect(
+        scripts.has("english") ||
+          identity.aliases.some((alias) => /[a-z]/i.test(alias.text))
+      ).toBe(true);
       for (const alias of identity.aliases) {
         const key = normalizeFoodName(alias.text);
         const owner = owners.get(key);
-        expect(owner === undefined || owner === identity.id, `${key} 同時屬於 ${owner} 與 ${identity.id}`).toBe(true);
+        expect(
+          owner === undefined || owner === identity.id,
+          `${key} 同時屬於 ${owner} 與 ${identity.id}`
+        ).toBe(true);
         owners.set(key, identity.id);
       }
     }
 
     const ids = APPENDIX_A_DISHES.map((name) => {
-      const resolved = resolveCuratedDishIdentity({ displayName: name, normalizedName: name });
+      const resolved = resolveCuratedDishIdentity({
+        displayName: name,
+        normalizedName: name,
+      });
       expect(resolved.status, name).toBe("matched");
       if (resolved.status !== "matched") return "";
       return resolved.identity.id;
@@ -51,15 +64,30 @@ describe("curated dish identities", () => {
   });
 
   it("accepts simplified Chinese and the rice-plate spellings", () => {
-    expect(resolveCuratedDishIdentity({ displayName: "叉烧碟头饭", normalizedName: "叉烧碟头饭" })).toMatchObject({
+    expect(
+      resolveCuratedDishIdentity({
+        displayName: "叉烧碟头饭",
+        normalizedName: "叉烧碟头饭",
+      })
+    ).toMatchObject({
       status: "matched",
       identity: { id: "char-siu-rice-plate", familyId: "rice-plate" },
     });
-    expect(resolveCuratedDishIdentity({ displayName: "碗頭飯", normalizedName: "碗頭飯" })).toMatchObject({
+    expect(
+      resolveCuratedDishIdentity({
+        displayName: "碗頭飯",
+        normalizedName: "碗頭飯",
+      })
+    ).toMatchObject({
       status: "matched",
       identity: { id: "rice-plate", familyId: "rice-plate" },
     });
-    expect(resolveCuratedDishIdentity({ displayName: "阳春面", normalizedName: "阳春面" })).toMatchObject({
+    expect(
+      resolveCuratedDishIdentity({
+        displayName: "阳春面",
+        normalizedName: "阳春面",
+      })
+    ).toMatchObject({
       status: "matched",
       identity: { id: "plain-noodle-soup", familyId: "cha-chaan-teng-noodles" },
     });
@@ -81,7 +109,9 @@ describe("curated dish identities", () => {
     expect(plate.identity.hasNutritionProfile).toBe(true);
     expect(plate).not.toHaveProperty("coverageReason");
 
-    const englishPlate = provider.resolve(food("char siu rice plate", "char siu rice plate"));
+    const englishPlate = provider.resolve(
+      food("char siu rice plate", "char siu rice plate")
+    );
     expect(englishPlate.profile?.id).not.toBe("siu-mei-rice");
     expect(englishPlate.identity.familyId).toBe("rice-plate");
   });
@@ -126,7 +156,9 @@ describe("curated dish identities", () => {
   });
 
   it("keeps congee on its existing profile and completes dim sum and macaroni through templates", () => {
-    expect(canonicalizeFood(food("白粥", "congee")).hasNutritionProfile).toBe(true);
+    expect(canonicalizeFood(food("白粥", "congee")).hasNutritionProfile).toBe(
+      true
+    );
     const siuMai = provider.resolve(food("燒賣", "siu mai"));
     expect(siuMai.identity).toMatchObject({
       dishId: "siu-mai",
@@ -197,25 +229,37 @@ describe("curated dish identities", () => {
       expect(match.profile?.composite, displayName).toBe(true);
     }
 
-    const mushroomClearSoup = provider.resolve(food("蘑菇清湯", "clear mushroom soup", "ingredient"));
+    const mushroomClearSoup = provider.resolve(
+      food("蘑菇清湯", "clear mushroom soup", "ingredient")
+    );
     expect(mushroomClearSoup.includedInTotal).toBe(true);
     expect(mushroomClearSoup.profile?.id).toBe("clear-soup");
 
-    const creamMushroomSoup = provider.resolve(food("忌廉蘑菇湯", "cream of mushroom soup", "ingredient"));
+    const creamMushroomSoup = provider.resolve(
+      food("忌廉蘑菇湯", "cream of mushroom soup", "ingredient")
+    );
     expect(creamMushroomSoup.includedInTotal).toBe(false);
     expect(creamMushroomSoup.profile).toBeNull();
 
-    const setWithMacaroni = provider.resolve(food("茶餐廳常餐（火腿通粉）", "cha chaan teng set with ham macaroni"));
+    const setWithMacaroni = provider.resolve(
+      food("茶餐廳常餐（火腿通粉）", "cha chaan teng set with ham macaroni")
+    );
     expect(setWithMacaroni.includedInTotal).toBe(false);
     expect(setWithMacaroni.identity.dishId).toBe("cha-chaan-teng-set");
 
-    const stirFriedHoFun = provider.resolve(food("炒河粉", "stir-fried ho fun"));
+    const stirFriedHoFun = provider.resolve(
+      food("炒河粉", "stir-fried ho fun")
+    );
     expect(stirFriedHoFun.profile?.id).not.toBe("template:ho-fun");
 
-    const tartCrust = provider.resolve(food("蛋撻皮", "egg tart crust", "ingredient"));
+    const tartCrust = provider.resolve(
+      food("蛋撻皮", "egg tart crust", "ingredient")
+    );
     expect(tartCrust.profile?.id).not.toBe("template:egg-tart");
 
-    const mixedDishes = provider.resolve(food("叉燒飯拼燒鵝飯", "char siu and roast goose rice"));
+    const mixedDishes = provider.resolve(
+      food("叉燒飯拼燒鵝飯", "char siu and roast goose rice")
+    );
     expect(mixedDishes.includedInTotal).toBe(false);
     expect(mixedDishes.coverageReason).toBe("AMBIGUOUS_MATCH");
   });
@@ -229,11 +273,18 @@ describe("curated dish identities", () => {
     ] as const) {
       const match = provider.resolve(food(displayName, normalizedName));
       expect(match.includedInTotal, displayName).toBe(true);
-      expect(match.identity.dishId, displayName).toBe("scrambled-egg-beef-rice");
-      expect(match.profile?.id, displayName).toBe("template:scrambled-egg-beef-rice");
+      expect(match.identity.dishId, displayName).toBe(
+        "scrambled-egg-beef-rice"
+      );
+      expect(match.profile?.id, displayName).toBe(
+        "template:scrambled-egg-beef-rice"
+      );
       expect(match.profile?.gramsPerUnit, displayName).toEqual({ g: 1 });
       expect(match.profile?.gramsPerUnit.bowl, displayName).toBeUndefined();
-      expect(match.profile?.nutrientsPerUnit?.bowl, displayName).toBeUndefined();
+      expect(
+        match.profile?.nutrientsPerUnit?.bowl,
+        displayName
+      ).toBeUndefined();
     }
 
     const beefRice = provider.resolve(food("牛肉飯", "beef rice bowl"));

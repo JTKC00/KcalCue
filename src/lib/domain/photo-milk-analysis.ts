@@ -5,7 +5,8 @@ import { normalizeFoodName } from "@/lib/nutrition/canonical";
 export const PLANT_MILK_PHOTO_NOTICE = "包裝顯示植物奶，請核對種類及份量。";
 
 const PACKAGING_LABEL = /紙盒|紙包|利樂|包裝|標籤|標示|盒裝|carton|label/;
-const PLANT_MILK_LABEL = /燕麥(?:奶|飲品)|燕麦(?:奶|饮品)|豆漿|豆奶|杏仁奶|椰奶|植物奶|(?:oat|soy|soya|almond|coconut) (?:milk|drink|beverage)|plant milk/;
+const PLANT_MILK_LABEL =
+  /燕麥(?:奶|飲品)|燕麦(?:奶|饮品)|豆漿|豆奶|杏仁奶|椰奶|植物奶|(?:oat|soy|soya|almond|coconut) (?:milk|drink|beverage)|plant milk/;
 
 function withoutUnknownMilkQuestion(text: string): string {
   return text
@@ -33,12 +34,17 @@ function withoutNegatedOrGuessedPlantCue(text: string): string {
 
 /** The notice claims the package shows plant milk, so a bare name is not enough. */
 export function packagingShowsPlantMilk(text: string): boolean {
-  const readable = withoutNegatedOrGuessedPlantCue(withoutUnknownMilkQuestion(text));
+  const readable = withoutNegatedOrGuessedPlantCue(
+    withoutUnknownMilkQuestion(text)
+  );
   const normalized = normalizeFoodName(readable);
   return PACKAGING_LABEL.test(normalized) && PLANT_MILK_LABEL.test(normalized);
 }
 
-function plantPackagingStatements(food: ObservedFood, analysis: FoodAnalysis): string[] {
+function plantPackagingStatements(
+  food: ObservedFood,
+  analysis: FoodAnalysis
+): string[] {
   return [
     food.displayName,
     food.normalizedName,
@@ -66,11 +72,16 @@ export function preparePhotoMilkAnalysis(analysis: FoodAnalysis): FoodAnalysis {
   const deduped = dedupeIdenticalContainerMilk(analysis);
   return {
     ...deduped,
-    foods: deduped.foods.map(food => {
+    foods: deduped.foods.map((food) => {
       if (!isMilkDrink(food)) return food;
-      const labelled = plantPackagingStatements(food, deduped).some(packagingShowsPlantMilk);
+      const labelled = plantPackagingStatements(food, deduped).some(
+        packagingShowsPlantMilk
+      );
       if (!labelled) return withoutPlantPackagingNotice(food);
-      return { ...food, otherMilkNotice: food.otherMilkNotice ?? PLANT_MILK_PHOTO_NOTICE };
+      return {
+        ...food,
+        otherMilkNotice: food.otherMilkNotice ?? PLANT_MILK_PHOTO_NOTICE,
+      };
     }),
   };
 }

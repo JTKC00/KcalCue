@@ -6,7 +6,10 @@ import type { FoodAnalysis, ObservedFood } from "@/lib/domain/food-analysis";
  * guard did not fire. Portions were empty until the user entered 250 ml on
  * each row, and each row then mapped to USDA whole milk.
  */
-function milkItem(uncertainty: string, recognitionConfidence: number): ObservedFood {
+function milkItem(
+  uncertainty: string,
+  recognitionConfidence: number
+): ObservedFood {
   return {
     displayName: "牛奶",
     normalizedName: "milk",

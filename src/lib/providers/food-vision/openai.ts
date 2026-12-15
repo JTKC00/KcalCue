@@ -4,7 +4,10 @@ import OpenAI, {
   APIError,
   APIUserAbortError,
 } from "openai";
-import { boundedModelName, FOOD_VISION_ANALYSIS_VERSION } from "@/lib/domain/analysis-provenance";
+import {
+  boundedModelName,
+  FOOD_VISION_ANALYSIS_VERSION,
+} from "@/lib/domain/analysis-provenance";
 import {
   foodAnalysisJsonSchema,
   foodAnalysisSchema,
@@ -54,15 +57,19 @@ function mapOpenAIError(error: unknown): FoodVisionError {
     const status = error.status;
 
     if (status === 401 || status === 403) {
-      return new FoodVisionError("invalid_key", "OpenAI authentication failed.", {
-        cause: error,
-      });
+      return new FoodVisionError(
+        "invalid_key",
+        "OpenAI authentication failed.",
+        {
+          cause: error,
+        }
+      );
     }
     if (status === 404) {
       return new FoodVisionError(
         "model_unavailable",
         "The configured OpenAI model is unavailable.",
-        { cause: error },
+        { cause: error }
       );
     }
     if (status === 429) {
@@ -71,52 +78,68 @@ function mapOpenAIError(error: unknown): FoodVisionError {
       });
     }
     if (status === 408 || status === 504) {
-      return new FoodVisionError("network_timeout", "OpenAI request timed out.", {
-        cause: error,
-      });
+      return new FoodVisionError(
+        "network_timeout",
+        "OpenAI request timed out.",
+        {
+          cause: error,
+        }
+      );
     }
     if (status === 413 || status === 415 || status === 422) {
-      return new FoodVisionError("image_rejected", "OpenAI rejected the image.", {
-        cause: error,
-      });
+      return new FoodVisionError(
+        "image_rejected",
+        "OpenAI rejected the image.",
+        {
+          cause: error,
+        }
+      );
     }
     if (
       status === 400 &&
       /(api[_ -]?key|credential|authentication|unauthorized|permission)/i.test(
-        message,
+        message
       )
     ) {
-      return new FoodVisionError("invalid_key", "OpenAI authentication failed.", {
-        cause: error,
-      });
+      return new FoodVisionError(
+        "invalid_key",
+        "OpenAI authentication failed.",
+        {
+          cause: error,
+        }
+      );
     }
     if (
       status === 400 &&
       /(model).*(not found|not supported|unavailable|invalid|exist)|unknown model/i.test(
-        message,
+        message
       )
     ) {
       return new FoodVisionError(
         "model_unavailable",
         "The configured OpenAI model is unavailable.",
-        { cause: error },
+        { cause: error }
       );
     }
     if (
       status === 400 &&
       /(image|image_url|mime|media|unsupported file|content type|file format)/i.test(
-        message,
+        message
       )
     ) {
-      return new FoodVisionError("image_rejected", "OpenAI rejected the image.", {
-        cause: error,
-      });
+      return new FoodVisionError(
+        "image_rejected",
+        "OpenAI rejected the image.",
+        {
+          cause: error,
+        }
+      );
     }
     if (typeof status === "number" && status >= 500) {
       return new FoodVisionError(
         "service_unavailable",
         "OpenAI is temporarily unavailable.",
-        { cause: error },
+        { cause: error }
       );
     }
   }
@@ -125,7 +148,7 @@ function mapOpenAIError(error: unknown): FoodVisionError {
     return new FoodVisionError(
       "service_unavailable",
       "OpenAI is temporarily unavailable.",
-      { cause: error },
+      { cause: error }
     );
   }
 
@@ -139,8 +162,11 @@ function stripOptionalNulls(value: unknown): unknown {
   if (value && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value)
-        .filter(([key, nested]) => nested !== null || key === "portionMin" || key === "portionMax")
-        .map(([key, nested]) => [key, stripOptionalNulls(nested)]),
+        .filter(
+          ([key, nested]) =>
+            nested !== null || key === "portionMin" || key === "portionMax"
+        )
+        .map(([key, nested]) => [key, stripOptionalNulls(nested)])
     );
   }
   return value;
@@ -154,14 +180,14 @@ function diagnosticFor(
     imageMimeType: string;
     imageByteSize: number;
     foodVisionMs: number;
-  },
+  }
 ): FoodVisionDiagnostic {
   if (error instanceof FoodVisionError && error.diagnostic) {
     return error.diagnostic;
   }
 
   const details = extractOpenAIErrorDetails(
-    error instanceof FoodVisionError ? (error.cause ?? error) : error,
+    error instanceof FoodVisionError ? (error.cause ?? error) : error
   );
 
   return {
@@ -188,7 +214,7 @@ export class OpenAIFoodVisionProvider implements FoodVisionProvider {
 
   async analyzeImage(
     image: FoodImageInput,
-    options?: FoodVisionAnalyzeOptions,
+    options?: FoodVisionAnalyzeOptions
   ): Promise<FoodAnalysis> {
     const startedAt = performance.now();
     const context = {
@@ -201,7 +227,10 @@ export class OpenAIFoodVisionProvider implements FoodVisionProvider {
 
     try {
       options?.signal?.throwIfAborted();
-      const preparedImage = await prepareImageOneAtATime(image, options?.signal);
+      const preparedImage = await prepareImageOneAtATime(
+        image,
+        options?.signal
+      );
       options?.signal?.throwIfAborted();
       stage = "openai_request";
       const response = await this.client.responses.create(
@@ -239,7 +268,7 @@ export class OpenAIFoodVisionProvider implements FoodVisionProvider {
             AbortSignal.timeout(OPENAI_ABORT_TIMEOUT_MS),
             ...(options?.signal ? [options.signal] : []),
           ]),
-        },
+        }
       );
 
       // A provider response may incur usage even if its JSON later fails validation.
@@ -255,7 +284,10 @@ export class OpenAIFoodVisionProvider implements FoodVisionProvider {
 
       if (!response.output_text.trim()) {
         stage = "empty_response";
-        throw new FoodVisionError("invalid_response", "OpenAI returned an empty response.");
+        throw new FoodVisionError(
+          "invalid_response",
+          "OpenAI returned an empty response."
+        );
       }
 
       let parsed: unknown;
@@ -266,7 +298,7 @@ export class OpenAIFoodVisionProvider implements FoodVisionProvider {
         throw new FoodVisionError(
           "invalid_response",
           "OpenAI returned malformed JSON.",
-          { cause: error },
+          { cause: error }
         );
       }
 
@@ -276,7 +308,7 @@ export class OpenAIFoodVisionProvider implements FoodVisionProvider {
         throw new FoodVisionError(
           "invalid_response",
           "OpenAI returned data that failed server validation.",
-          { cause: validated.error },
+          { cause: validated.error }
         );
       }
 
@@ -293,7 +325,7 @@ export class OpenAIFoodVisionProvider implements FoodVisionProvider {
       const mapped = mapOpenAIError(error);
       context.foodVisionMs = Math.max(
         0,
-        Math.round(performance.now() - startedAt),
+        Math.round(performance.now() - startedAt)
       );
       const diagnostic = diagnosticFor(error, stage, context);
       logFoodVisionDiagnostic(diagnostic);

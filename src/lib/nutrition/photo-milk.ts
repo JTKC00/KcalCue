@@ -84,7 +84,16 @@ export const PHOTO_MILK_CHOICES = [
     normalizedName: "soy milk",
     canonicalName: "soy-milk",
     profileId: "unsweetened-soy-milk",
-    matchLabels: ["豆漿", "豆浆", "豆奶", "無糖豆漿", "无糖豆浆", "soy milk", "soya milk", "unsweetened soy milk"],
+    matchLabels: [
+      "豆漿",
+      "豆浆",
+      "豆奶",
+      "無糖豆漿",
+      "无糖豆浆",
+      "soy milk",
+      "soya milk",
+      "unsweetened soy milk",
+    ],
   },
   { id: "other", label: "其他" },
 ] as const;
@@ -109,9 +118,12 @@ export function isMilkTypeUncertainty(reason: string): boolean {
 }
 
 const CLAUSE_SPLIT_RE = /([，,；;。！？!?\n]+|(?<!\d)\.(?!\d))/u;
-const CLAUSE_CONJUNCTION_RE = /(\s*(?:而且|並且|且|同時|但|但是|不過)\s*|\s+\b(?:and|but|while)\b\s+)/iu;
-const LEADING_JOINER_RE = /^(?:[，,；;。！？!?\s]+|(?:而且|並且|且|同時|但|但是|不過)\s*|(?:and|but|while)\s+)/iu;
-const TRAILING_JOINER_RE = /(?:[，,；;\s]+|\s*(?:而且|並且|且|同時|但|但是|不過)|\s+(?:and|but|while))$/iu;
+const CLAUSE_CONJUNCTION_RE =
+  /(\s*(?:而且|並且|且|同時|但|但是|不過)\s*|\s+\b(?:and|but|while)\b\s+)/iu;
+const LEADING_JOINER_RE =
+  /^(?:[，,；;。！？!?\s]+|(?:而且|並且|且|同時|但|但是|不過)\s*|(?:and|but|while)\s+)/iu;
+const TRAILING_JOINER_RE =
+  /(?:[，,；;\s]+|\s*(?:而且|並且|且|同時|但|但是|不過)|\s+(?:and|but|while))$/iu;
 
 function stripMilkTypeFromClause(clause: string): string {
   const trimmed = clause.trim();
@@ -136,7 +148,9 @@ function stripMilkTypeFromClause(clause: string): string {
  * uncertainty reason), keeping valid portion, occlusion, or angle notes intact.
  * Example: "可能是燕麥奶，杯中份量被遮擋" -> "杯中份量被遮擋".
  */
-export function stripMilkTypeUncertaintyText(text: string | undefined): string | undefined {
+export function stripMilkTypeUncertaintyText(
+  text: string | undefined
+): string | undefined {
   if (!text) return undefined;
   const trimmed = text.trim();
   if (!trimmed) return undefined;
@@ -175,7 +189,7 @@ export function stripMilkTypeUncertaintyText(text: string | undefined): string |
 
 export function stripMilkTypeUncertaintyReasons(
   reasons: readonly string[],
-  excludeExact?: string,
+  excludeExact?: string
 ): string[] {
   const next: string[] = [];
   for (const reason of reasons) {
@@ -189,23 +203,27 @@ export function stripMilkTypeUncertaintyReasons(
 }
 
 export function photoMilkChoiceById(
-  choiceId: UserMilkTypeChoice | undefined,
+  choiceId: UserMilkTypeChoice | undefined
 ): ExplicitPhotoMilkChoice | null {
   if (!choiceId || choiceId === "other") return null;
   const choice = PHOTO_MILK_CHOICES.find((item) => item.id === choiceId);
   return choice && choice.id !== "other" ? choice : null;
 }
 
-const MILK_CHOICE_TEMP_PREFIX = /^(?:(?:熱|热|凍|冻|冰|暖|冷)\s*|(?:hot|iced|cold|warm)\s+)/;
+const MILK_CHOICE_TEMP_PREFIX =
+  /^(?:(?:熱|热|凍|冻|冰|暖|冷)\s*|(?:hot|iced|cold|warm)\s+)/;
 
-export function photoMilkChoiceByLabel(name: string): ExplicitPhotoMilkChoice | null {
+export function photoMilkChoiceByLabel(
+  name: string
+): ExplicitPhotoMilkChoice | null {
   const normalized = normalizeFoodName(name);
   if (!normalized) return null;
   const text = normalized.replace(MILK_CHOICE_TEMP_PREFIX, "").trim();
   if (!text) return null;
   const choice = PHOTO_MILK_CHOICES.find(
     (item): item is ExplicitPhotoMilkChoice =>
-      item.id !== "other" && item.matchLabels.some((label) => normalizeFoodName(label) === text),
+      item.id !== "other" &&
+      item.matchLabels.some((label) => normalizeFoodName(label) === text)
   );
   return choice ?? null;
 }
@@ -235,19 +253,26 @@ export function milkResolveSubject<T extends MilkSubject>(food: T): T {
     const matchedLabel = photoMilkChoiceByLabel(food.displayName);
     return {
       ...food,
-      displayName: matchedLabel?.id === choice.id ? food.displayName : choice.displayName,
+      displayName:
+        matchedLabel?.id === choice.id ? food.displayName : choice.displayName,
       normalizedName: choice.normalizedName,
       identityLevel: "ingredient",
       preparationMethod: undefined,
       visibleIngredients: undefined,
       notes: stripMilkTypeUncertaintyText(food.notes),
-      uncertaintyReasons: stripMilkTypeUncertaintyReasons(food.uncertaintyReasons),
+      uncertaintyReasons: stripMilkTypeUncertaintyReasons(
+        food.uncertaintyReasons
+      ),
     };
   }
   if (food.identityLevel !== "dish") return food;
   if (!isDairyMilkSubjectText(food)) return food;
   if (genericMilkLabel(food.displayName)) return food;
-  if (contradictoryDairyMilkLabel(food) || uncertainDairyFatMilk(food) || explicitSkimMilk(food)) {
+  if (
+    contradictoryDairyMilkLabel(food) ||
+    uncertainDairyFatMilk(food) ||
+    explicitSkimMilk(food)
+  ) {
     return food;
   }
   if (explicitLowFatMilk(food)) {
@@ -261,7 +286,8 @@ export function milkResolveSubject<T extends MilkSubject>(food: T): T {
     };
   }
   const named = normalizeFoodName(`${food.displayName} ${food.normalizedName}`);
-  const explicitWhole = /全脂|鮮奶|鲜奶|(?:^|\s)(?:whole milk|fresh milk)(?:$|\s)/.test(named);
+  const explicitWhole =
+    /全脂|鮮奶|鲜奶|(?:^|\s)(?:whole milk|fresh milk)(?:$|\s)/.test(named);
   if (!explicitWhole) return food;
   return {
     ...food,

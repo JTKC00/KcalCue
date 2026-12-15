@@ -7,8 +7,14 @@ import {
   portionAnchorSchema,
   type FoodAnalysis,
 } from "@/lib/domain/food-analysis";
-import type { EditableFoodItem, UnitPortionMemory } from "@/lib/domain/editable-meal";
-import { analysisProvenanceMetadataSchema, type AnalysisProvenance } from "@/lib/domain/analysis-provenance";
+import type {
+  EditableFoodItem,
+  UnitPortionMemory,
+} from "@/lib/domain/editable-meal";
+import {
+  analysisProvenanceMetadataSchema,
+  type AnalysisProvenance,
+} from "@/lib/domain/analysis-provenance";
 import { NutritionService } from "@/lib/nutrition/service";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
 import {
@@ -17,7 +23,10 @@ import {
   isValidNutrientRange,
   roundRange,
 } from "@/lib/nutrition/calculation";
-import { calorieCorrectionInputSchema, type MealCalorieCorrection } from "./calories";
+import {
+  calorieCorrectionInputSchema,
+  type MealCalorieCorrection,
+} from "./calories";
 import { journalNoteInputSchema } from "./journal-note";
 export type { MealCalorieCorrection } from "./calories";
 
@@ -41,7 +50,11 @@ export const photoRefSchema = z.strictObject({
   contentType: z.literal("image/jpeg"),
   width: z.number().int().min(1).max(1600),
   height: z.number().int().min(1).max(1600),
-  byteSize: z.number().int().min(1).max(2 * 1024 * 1024),
+  byteSize: z
+    .number()
+    .int()
+    .min(1)
+    .max(2 * 1024 * 1024),
 });
 export type PhotoRef = z.infer<typeof photoRefSchema>;
 export const photoActionSchema = z.discriminatedUnion("kind", [
@@ -79,7 +92,16 @@ export interface MealDraft {
   removePhoto?: boolean;
   pendingMutation?: { id: string; fingerprint: string; uploadId?: string };
 }
-export interface MealRecord extends Omit<MealDraft, "photo" | "savePhoto" | "removePhoto" | "calorieInput" | "originalEnrichmentContext" | "unitPortionMemory" | "pendingNutritionItemIds"> {
+export interface MealRecord extends Omit<
+  MealDraft,
+  | "photo"
+  | "savePhoto"
+  | "removePhoto"
+  | "calorieInput"
+  | "originalEnrichmentContext"
+  | "unitPortionMemory"
+  | "pendingNutritionItemIds"
+> {
   userId: string;
   updatedAt: string;
   mutationId: string;
@@ -137,25 +159,55 @@ export const mealInputSchema = z.object({
   journalNote: journalNoteInputSchema.optional(),
   items: z
     .array(
-      observedFoodSchema.safeExtend({
-        id: z.string().min(1).max(180),
-        originalPortionMin: z.number().finite().positive().max(5000).transform(normalizePortionNumber).nullable(),
-        originalPortionMax: z.number().finite().positive().max(5000).transform(normalizePortionNumber).nullable(),
-        portionAnchor: portionAnchorSchema.optional(),
-        entrySource: z.enum(["photo", "manual"]).optional(),
-        userMilkTypeChoice: z.enum(["whole", "low-fat", "oat", "soy", "other"]).optional(),
-        otherMilkNotice: z.string().trim().min(1).max(180).optional(),
-      }).refine(item => (item.originalPortionMin === null) === (item.originalPortionMax === null), {
-        message: "original portions must both be null or both be numbers",
-        path: ["originalPortionMax"],
-      }).refine(item => item.originalPortionMin === null || item.originalPortionMax === null ||
-        item.originalPortionMax >= item.originalPortionMin, {
-        message: "originalPortionMax must be greater than or equal to originalPortionMin",
-        path: ["originalPortionMax"],
-      }).refine(item => isPortionAnchorConsistentWithDisplay(item), {
-        message: "portionAnchor must be consistent with displayed portions and absent when portion is unknown",
-        path: ["portionAnchor"],
-      }),
+      observedFoodSchema
+        .safeExtend({
+          id: z.string().min(1).max(180),
+          originalPortionMin: z
+            .number()
+            .finite()
+            .positive()
+            .max(5000)
+            .transform(normalizePortionNumber)
+            .nullable(),
+          originalPortionMax: z
+            .number()
+            .finite()
+            .positive()
+            .max(5000)
+            .transform(normalizePortionNumber)
+            .nullable(),
+          portionAnchor: portionAnchorSchema.optional(),
+          entrySource: z.enum(["photo", "manual"]).optional(),
+          userMilkTypeChoice: z
+            .enum(["whole", "low-fat", "oat", "soy", "other"])
+            .optional(),
+          otherMilkNotice: z.string().trim().min(1).max(180).optional(),
+        })
+        .refine(
+          (item) =>
+            (item.originalPortionMin === null) ===
+            (item.originalPortionMax === null),
+          {
+            message: "original portions must both be null or both be numbers",
+            path: ["originalPortionMax"],
+          }
+        )
+        .refine(
+          (item) =>
+            item.originalPortionMin === null ||
+            item.originalPortionMax === null ||
+            item.originalPortionMax >= item.originalPortionMin,
+          {
+            message:
+              "originalPortionMax must be greater than or equal to originalPortionMin",
+            path: ["originalPortionMax"],
+          }
+        )
+        .refine((item) => isPortionAnchorConsistentWithDisplay(item), {
+          message:
+            "portionAnchor must be consistent with displayed portions and absent when portion is unknown",
+          path: ["portionAnchor"],
+        })
     )
     .min(1)
     .max(12),
@@ -228,7 +280,10 @@ export function dayNutrition(records: MealRecord[]) {
     foods,
     totals,
     midpointCalories: (totals.calories.min + totals.calories.max) / 2,
-    coverage: hasPendingDuplicate && confirmedCoverage === "complete" ? "partial" : confirmedCoverage,
+    coverage:
+      hasPendingDuplicate && confirmedCoverage === "complete"
+        ? "partial"
+        : confirmedCoverage,
     includedCount,
     uncalculatedCount: foods.length - includedCount,
     totalCount: foods.length,

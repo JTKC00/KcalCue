@@ -2,7 +2,15 @@
 version: 1
 slug: "src-app-page-tsx"
 primary_target: "src/app/page.tsx"
-related_targets: ["src/components/meal-journal.tsx","src/components/kcalcue-app.tsx","src/components/result-view.tsx","src/components/food-editor.tsx","src/components/image-input.tsx","src/app/globals.css"]
+related_targets:
+  [
+    "src/components/meal-journal.tsx",
+    "src/components/kcalcue-app.tsx",
+    "src/components/result-view.tsx",
+    "src/components/food-editor.tsx",
+    "src/components/image-input.tsx",
+    "src/app/globals.css",
+  ]
 ---
 
 ## Scope

@@ -9,7 +9,9 @@ import { copy } from "@/content/zh-HK";
 import { createEditableFoodItems } from "@/lib/domain/editable-meal";
 import { foodAnalysisSchema } from "@/lib/domain/food-analysis";
 import { SUSPECTED_DUPLICATE_MILK_NOTICE } from "@/lib/domain/milk-dedupe";
+import { mealPlantMilkContext } from "@/lib/nutrition/canonical";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
+import { PLANT_MILK_CONTRADICTION_REASON } from "@/lib/nutrition/negative-rules";
 import { ResultView } from "./result-view";
 
 const noop = vi.fn();
@@ -17,7 +19,7 @@ const noop = vi.fn();
 function food(
   displayName: string,
   normalizedName: string,
-  identityLevel: "dish" | "ingredient" = "ingredient",
+  identityLevel: "dish" | "ingredient" = "ingredient"
 ) {
   return {
     displayName,
@@ -34,11 +36,47 @@ function food(
 
 describe("ResultView coverage copy", () => {
   it("renders both milk notices after the analyze response crosses the shared schema", () => {
-    const analysis = foodAnalysisSchema.parse({ analysisStatus: "success", foods: [{ ...food("牛奶", "milk"), otherMilkNotice: "包裝顯示植物奶，請核對種類及份量。", duplicateMilkNotice: "已合併重複嘅牛奶項目，如果係兩杯可以再加返" }], uncertaintyReasons: [], visibleEvidence: [], estimatedInformation: [], unknownInformation: [] });
-    const items = createEditableFoodItems(analysis.foods).map(item => ({ ...item, entrySource: "photo" as const }));
-    render(<ResultView analysis={analysis} items={items} mode="live" previewUrl={null} previewFailed={false} isHeic={false} onNameChange={noop} onPortionChange={noop} onUnitChange={noop} onPreset={noop} onDelete={noop} onAdd={noop} onReset={noop} />);
-    expect(screen.getByText("包裝顯示植物奶，請核對種類及份量。")).toBeInTheDocument();
-    expect(screen.getByText("已合併重複嘅牛奶項目，如果係兩杯可以再加返")).toBeInTheDocument();
+    const analysis = foodAnalysisSchema.parse({
+      analysisStatus: "success",
+      foods: [
+        {
+          ...food("牛奶", "milk"),
+          otherMilkNotice: "包裝顯示植物奶，請核對種類及份量。",
+          duplicateMilkNotice: "已合併重複嘅牛奶項目，如果係兩杯可以再加返",
+        },
+      ],
+      uncertaintyReasons: [],
+      visibleEvidence: [],
+      estimatedInformation: [],
+      unknownInformation: [],
+    });
+    const items = createEditableFoodItems(analysis.foods).map((item) => ({
+      ...item,
+      entrySource: "photo" as const,
+    }));
+    render(
+      <ResultView
+        analysis={analysis}
+        items={items}
+        mode="live"
+        previewUrl={null}
+        previewFailed={false}
+        isHeic={false}
+        onNameChange={noop}
+        onPortionChange={noop}
+        onUnitChange={noop}
+        onPreset={noop}
+        onDelete={noop}
+        onAdd={noop}
+        onReset={noop}
+      />
+    );
+    expect(
+      screen.getByText("包裝顯示植物奶，請核對種類及份量。")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("已合併重複嘅牛奶項目，如果係兩杯可以再加返")
+    ).toBeInTheDocument();
   });
 
   it("asks before counting a suspected duplicate milk row", async () => {
@@ -48,8 +86,19 @@ describe("ResultView coverage copy", () => {
     const analysis = foodAnalysisSchema.parse({
       analysisStatus: "success",
       foods: [
-        { ...food("燕麥奶", "oat milk"), unit: "ml" as const, portionMin: 250, portionMax: 250 },
-        { ...food("燕麥奶", "oat milk"), unit: "ml" as const, portionMin: 250, portionMax: 250, suspectedDuplicateMilk: true },
+        {
+          ...food("燕麥奶", "oat milk"),
+          unit: "ml" as const,
+          portionMin: 250,
+          portionMax: 250,
+        },
+        {
+          ...food("燕麥奶", "oat milk"),
+          unit: "ml" as const,
+          portionMin: 250,
+          portionMax: 250,
+          suspectedDuplicateMilk: true,
+        },
       ],
       uncertaintyReasons: [],
       visibleEvidence: [],
@@ -57,20 +106,51 @@ describe("ResultView coverage copy", () => {
       unknownInformation: [],
     });
     const provider = new LocalNutritionProvider();
-    const items = createEditableFoodItems(analysis.foods, analysis.foods.map(item => {
-      if (item.portionMin === null || item.portionMax === null) throw new Error("portion");
-      return provider.resolve({
-        ...item,
-        portionMin: item.portionMin,
-        portionMax: item.portionMax,
-        entrySource: "photo",
-        userMilkTypeChoice: "oat",
-      });
-    })).map(item => ({ ...item, entrySource: "photo" as const, userMilkTypeChoice: "oat" as const }));
-    render(<ResultView analysis={analysis} items={items} mode="live" previewUrl={null} previewFailed={false} isHeic={false} onNameChange={noop} onPortionChange={noop} onUnitChange={noop} onPreset={noop} onDelete={remove} onConfirmSeparateMilk={confirm} onAdd={noop} onReset={noop} />);
-    expect(screen.getAllByText(SUSPECTED_DUPLICATE_MILK_NOTICE).length).toBeGreaterThan(0);
-    expect(screen.getByRole("heading", { name: "已確認項目合計：約 115–120 kcal" })).toBeInTheDocument();
-    expect(screen.getByText(/有 1 項飲品可能重複，尚待你確認/)).toBeInTheDocument();
+    const items = createEditableFoodItems(
+      analysis.foods,
+      analysis.foods.map((item) => {
+        if (item.portionMin === null || item.portionMax === null)
+          throw new Error("portion");
+        return provider.resolve({
+          ...item,
+          portionMin: item.portionMin,
+          portionMax: item.portionMax,
+          entrySource: "photo",
+          userMilkTypeChoice: "oat",
+        });
+      })
+    ).map((item) => ({
+      ...item,
+      entrySource: "photo" as const,
+      userMilkTypeChoice: "oat" as const,
+    }));
+    render(
+      <ResultView
+        analysis={analysis}
+        items={items}
+        mode="live"
+        previewUrl={null}
+        previewFailed={false}
+        isHeic={false}
+        onNameChange={noop}
+        onPortionChange={noop}
+        onUnitChange={noop}
+        onPreset={noop}
+        onDelete={remove}
+        onConfirmSeparateMilk={confirm}
+        onAdd={noop}
+        onReset={noop}
+      />
+    );
+    expect(
+      screen.getAllByText(SUSPECTED_DUPLICATE_MILK_NOTICE).length
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getByRole("heading", { name: "已確認項目合計：約 115–120 kcal" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/有 1 項飲品可能重複，尚待你確認/)
+    ).toBeInTheDocument();
     expect(screen.getByText(/營養參考只包括 1 \/ 2 項/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "係另一份，計入" }));
     expect(confirm).toHaveBeenCalledOnce();
@@ -81,29 +161,80 @@ describe("ResultView coverage copy", () => {
   it("does not substitute reference calories for an invalid saved correction", () => {
     const provider = new LocalNutritionProvider();
     const foods = [food("白飯", "cooked white rice")];
-    const items = createEditableFoodItems(foods, foods.map((item) => provider.resolve(item)));
-    render(<ResultView analysis={null} items={items} mode="manual" calorieCorrection={{ kcal: 650, source: "ai" } as never} previewUrl={null} previewFailed={false} isHeic={false} onNameChange={noop} onPortionChange={noop} onUnitChange={noop} onPreset={noop} onDelete={noop} onAdd={noop} onReset={noop} />);
-    expect(screen.getByRole("heading", { name: "暫未能計算" })).toBeInTheDocument();
+    const items = createEditableFoodItems(
+      foods,
+      foods.map((item) => provider.resolve(item))
+    );
+    render(
+      <ResultView
+        analysis={null}
+        items={items}
+        mode="manual"
+        calorieCorrection={{ kcal: 650, source: "ai" } as never}
+        previewUrl={null}
+        previewFailed={false}
+        isHeic={false}
+        onNameChange={noop}
+        onPortionChange={noop}
+        onUnitChange={noop}
+        onPreset={noop}
+        onDelete={noop}
+        onAdd={noop}
+        onReset={noop}
+      />
+    );
+    expect(
+      screen.getByRole("heading", { name: "暫未能計算" })
+    ).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("已存的手動卡路里無效");
     expect(screen.getByLabelText("主要營養素估算範圍")).toBeInTheDocument();
   });
 
-  it.each([0, 650])("shows user kcal %s without inventing macros for an unknown food", (kcal) => {
-    const provider = new LocalNutritionProvider();
-    const foods = [food("自訂測試餐", "unknown custom meal", "dish")];
-    const items = createEditableFoodItems(foods, foods.map((item) => provider.resolve(item)));
-    render(<ResultView analysis={null} items={items} mode="manual" calorieCorrection={{ kcal, source: "user" }} previewUrl={null} previewFailed={false} isHeic={false} onNameChange={noop} onPortionChange={noop} onUnitChange={noop} onPreset={noop} onDelete={noop} onAdd={noop} onReset={noop} />);
-    expect(screen.getByRole("heading", { name: `手動記錄：${kcal} kcal` })).toBeInTheDocument();
-    expect(screen.queryByLabelText("主要營養素估算範圍")).not.toBeInTheDocument();
-    expect(screen.getByText("營養參考不足；手動卡路里不代表營養素已確認。")).toBeInTheDocument();
-  });
+  it.each([0, 650])(
+    "shows user kcal %s without inventing macros for an unknown food",
+    (kcal) => {
+      const provider = new LocalNutritionProvider();
+      const foods = [food("自訂測試餐", "unknown custom meal", "dish")];
+      const items = createEditableFoodItems(
+        foods,
+        foods.map((item) => provider.resolve(item))
+      );
+      render(
+        <ResultView
+          analysis={null}
+          items={items}
+          mode="manual"
+          calorieCorrection={{ kcal, source: "user" }}
+          previewUrl={null}
+          previewFailed={false}
+          isHeic={false}
+          onNameChange={noop}
+          onPortionChange={noop}
+          onUnitChange={noop}
+          onPreset={noop}
+          onDelete={noop}
+          onAdd={noop}
+          onReset={noop}
+        />
+      );
+      expect(
+        screen.getByRole("heading", { name: `手動記錄：${kcal} kcal` })
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByLabelText("主要營養素估算範圍")
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByText("營養參考不足；手動卡路里不代表營養素已確認。")
+      ).toBeInTheDocument();
+    }
+  );
 
   it("keeps HEIC fallback actions on the result sidebar", () => {
     const provider = new LocalNutritionProvider();
     const foods = [food("白飯", "cooked white rice")];
     const items = createEditableFoodItems(
       foods,
-      foods.map((item) => provider.resolve(item)),
+      foods.map((item) => provider.resolve(item))
     );
 
     render(
@@ -121,11 +252,13 @@ describe("ResultView coverage copy", () => {
         onDelete={noop}
         onAdd={noop}
         onReset={noop}
-      />,
+      />
     );
 
     expect(screen.getByText("HEIC 相片已選擇")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "記另一餐" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "記另一餐" })
+    ).toBeInTheDocument();
   });
 
   it("explains partial coverage instead of hiding the meal total", () => {
@@ -138,7 +271,7 @@ describe("ResultView coverage copy", () => {
     ];
     const items = createEditableFoodItems(
       foods,
-      foods.map((item) => provider.resolve(item)),
+      foods.map((item) => provider.resolve(item))
     );
 
     render(
@@ -156,7 +289,7 @@ describe("ResultView coverage copy", () => {
         onDelete={noop}
         onAdd={noop}
         onReset={noop}
-      />,
+      />
     );
 
     expect(screen.getByRole("heading", { name: /kcal/i })).toBeInTheDocument();
@@ -169,7 +302,7 @@ describe("ResultView coverage copy", () => {
     const foods = [food("香蕉", "banana"), food("pizza", "pizza", "dish")];
     const items = createEditableFoodItems(
       foods,
-      foods.map((item) => provider.resolve(item)),
+      foods.map((item) => provider.resolve(item))
     );
 
     render(
@@ -187,17 +320,22 @@ describe("ResultView coverage copy", () => {
         onDelete={noop}
         onAdd={noop}
         onReset={noop}
-      />,
+      />
     );
 
-    expect(screen.getByRole("heading", { name: "暫未能計算" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "暫未能計算" })
+    ).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("1 / 2");
   });
 
   it("shows the cart-noodle follow-up at the default 100–150 g portion", () => {
     const provider = new LocalNutritionProvider();
     const foods = [food("車仔麵", "車仔麵", "dish")];
-    const items = createEditableFoodItems(foods, foods.map((item) => provider.resolve(item)));
+    const items = createEditableFoodItems(
+      foods,
+      foods.map((item) => provider.resolve(item))
+    );
     render(
       <ResultView
         analysis={null}
@@ -213,16 +351,21 @@ describe("ResultView coverage copy", () => {
         onDelete={noop}
         onAdd={noop}
         onReset={noop}
-      />,
+      />
     );
-    expect(screen.getByRole("status")).toHaveTextContent(copy.nutritionRangeFollowUp);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      copy.nutritionRangeFollowUp
+    );
     expect(screen.getByText(/約 45–185 kcal/)).toBeInTheDocument();
   });
 
   it("renders main#main-content and h1 when standalone, and div and h2 when embedded", () => {
     const provider = new LocalNutritionProvider();
     const foods = [food("白飯", "white rice", "dish")];
-    const items = createEditableFoodItems(foods, foods.map((item) => provider.resolve(item)));
+    const items = createEditableFoodItems(
+      foods,
+      foods.map((item) => provider.resolve(item))
+    );
     const { container, rerender } = render(
       <ResultView
         analysis={null}
@@ -238,12 +381,18 @@ describe("ResultView coverage copy", () => {
         onDelete={noop}
         onAdd={noop}
         onReset={noop}
-      />,
+      />
     );
 
     expect(container.querySelectorAll("main")).toHaveLength(1);
-    expect(container.querySelector("main#main-content")).toHaveAttribute("tabindex", "-1");
-    expect(screen.getByRole("heading", { level: 1 })).toHaveAttribute("id", "result-title");
+    expect(container.querySelector("main#main-content")).toHaveAttribute(
+      "tabindex",
+      "-1"
+    );
+    expect(screen.getByRole("heading", { level: 1 })).toHaveAttribute(
+      "id",
+      "result-title"
+    );
 
     rerender(
       <ResultView
@@ -261,12 +410,139 @@ describe("ResultView coverage copy", () => {
         onDelete={noop}
         onAdd={noop}
         onReset={noop}
-      />,
+      />
     );
 
     expect(container.querySelectorAll("main")).toHaveLength(0);
     expect(container.querySelector("#main-content")).toBeNull();
     expect(container.querySelectorAll("h1")).toHaveLength(0);
     expect(container.querySelector("h2#result-title")).toBeInTheDocument();
+  });
+
+  it("uses passed plantMilkContext for milk chooser visibility and unit classification", () => {
+    const provider = new LocalNutritionProvider();
+    const milkFood = {
+      ...food("鮮奶", "fresh milk"),
+      unit: "ml" as const,
+      portionMin: 250,
+      portionMax: 250,
+    };
+    const plantMilkContext = mealPlantMilkContext({
+      analysis: null,
+      mealNote: "其實係燕麥奶",
+    });
+    const items = createEditableFoodItems(
+      [milkFood],
+      [provider.resolve(milkFood, plantMilkContext)]
+    );
+
+    render(
+      <ResultView
+        analysis={null}
+        plantMilkContext={plantMilkContext}
+        items={items}
+        mode="manual"
+        previewUrl={null}
+        previewFailed={false}
+        isHeic={false}
+        onNameChange={noop}
+        onPortionChange={noop}
+        onUnitChange={noop}
+        onPreset={noop}
+        onDelete={noop}
+        onMilkChoice={noop}
+        onAdd={noop}
+        onReset={noop}
+      />
+    );
+
+    expect(
+      screen.getByText(PLANT_MILK_CONTRADICTION_REASON)
+    ).toBeInTheDocument();
+    expect(screen.getByText("請選擇這杯飲品的種類")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "燕麥奶" })).toBeInTheDocument();
+
+    const unitSelect = screen.getByLabelText("單位");
+    const autoGroup = unitSelect.querySelector('optgroup[label="可自動換算"]');
+    const manualGroup = unitSelect.querySelector(
+      'optgroup[label="需手動填寫份量"]'
+    );
+    expect(
+      Array.from(autoGroup?.querySelectorAll("option") ?? []).map((opt) =>
+        opt.getAttribute("value")
+      )
+    ).toEqual(["ml"]);
+    expect(
+      Array.from(manualGroup?.querySelectorAll("option") ?? []).map((opt) =>
+        opt.getAttribute("value")
+      )
+    ).toEqual(expect.arrayContaining(["g", "cup"]));
+  });
+
+  it("falls back to mealPlantMilkContext({ analysis }) when plantMilkContext is omitted", () => {
+    const provider = new LocalNutritionProvider();
+    const analysis = foodAnalysisSchema.parse({
+      analysisStatus: "success",
+      foods: [
+        {
+          ...food("全脂牛奶", "whole milk"),
+          unit: "ml" as const,
+          portionMin: 250,
+          portionMax: 250,
+        },
+      ],
+      uncertaintyReasons: [],
+      visibleEvidence: ["紙盒包裝印有 Oatly 燕麥奶"],
+      estimatedInformation: [],
+      unknownInformation: [],
+    });
+    const fallbackContext = mealPlantMilkContext({ analysis });
+    const items = createEditableFoodItems(
+      analysis.foods,
+      analysis.foods.map((item) => {
+        if (item.portionMin === null || item.portionMax === null)
+          throw new Error("portion");
+        return provider.resolve(
+          { ...item, portionMin: item.portionMin, portionMax: item.portionMax },
+          fallbackContext
+        );
+      })
+    );
+
+    render(
+      <ResultView
+        analysis={analysis}
+        items={items}
+        mode="live"
+        previewUrl={null}
+        previewFailed={false}
+        isHeic={false}
+        onNameChange={noop}
+        onPortionChange={noop}
+        onUnitChange={noop}
+        onPreset={noop}
+        onDelete={noop}
+        onMilkChoice={noop}
+        onAdd={noop}
+        onReset={noop}
+      />
+    );
+
+    expect(
+      screen.getByText(PLANT_MILK_CONTRADICTION_REASON)
+    ).toBeInTheDocument();
+    expect(screen.getByText("請選擇這杯飲品的種類")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "燕麥奶" })).toBeInTheDocument();
+    const unitSelect = screen.getByLabelText("單位");
+    expect(
+      Array.from(
+        unitSelect.querySelectorAll('optgroup[label="可自動換算"] option')
+      ).map((opt) => opt.getAttribute("value"))
+    ).toEqual(["ml"]);
+    expect(
+      Array.from(
+        unitSelect.querySelectorAll('optgroup[label="需手動填寫份量"] option')
+      ).map((opt) => opt.getAttribute("value"))
+    ).toEqual(expect.arrayContaining(["g", "cup"]));
   });
 });

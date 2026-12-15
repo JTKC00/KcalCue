@@ -8,12 +8,12 @@ This change counts actual streamed bytes before multipart or JSON parsing. It st
 
 Independent review found that retaining each source chunk in an array could amplify memory usage even within the payload cap. The final reader discards empty chunks and copies bytes into one buffer that grows on demand up to the cap. It also handles sources that reuse their chunk buffer without corrupting earlier bytes.
 
-| Endpoint | Request-byte cap | Existing validation retained |
-|---|---|---|
-| `/api/analyze` | 10 MiB + 512 KiB | 10 MiB file, MIME/magic-byte checks, demo/live selection, live authentication |
-| `/api/meals/photo` | 11 MiB | Authentication, 10 MiB file, image decoding/pixel limits and EXIF stripping |
-| `/api/meals` | 450,000 bytes | Authentication, 150,000 UTF-16 code units after decoding, schema, server nutrition resolution and transaction ownership/version checks |
-| `/api/nutrition/resolve` | 150,000 bytes | Food-count/schema validation, existing provider and rate-limit behavior |
+| Endpoint                 | Request-byte cap | Existing validation retained                                                                                                           |
+| ------------------------ | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `/api/analyze`           | 10 MiB + 512 KiB | 10 MiB file, MIME/magic-byte checks, demo/live selection, live authentication                                                          |
+| `/api/meals/photo`       | 11 MiB           | Authentication, 10 MiB file, image decoding/pixel limits and EXIF stripping                                                            |
+| `/api/meals`             | 450,000 bytes    | Authentication, 150,000 UTF-16 code units after decoding, schema, server nutrition resolution and transaction ownership/version checks |
+| `/api/nutrition/resolve` | 150,000 bytes    | Food-count/schema validation, existing provider and rate-limit behavior                                                                |
 
 The meals byte limit preserves valid Chinese JSON at the existing character limit: a UTF-16 code unit needs at most three UTF-8 bytes. Unsupported/malformed or interrupted request bodies return controlled 400 responses; oversized bodies return 413. No source error detail or body content is returned.
 

@@ -31,7 +31,8 @@ export function readGeminiServerConfig(): GeminiConfigRead {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) return { status: "missing_key" };
   const requested = process.env.GEMINI_MODEL?.trim();
-  if (requested && requested !== GEMINI_RC_MODEL) return { status: "rejected_model" };
+  if (requested && requested !== GEMINI_RC_MODEL)
+    return { status: "rejected_model" };
   return { status: "ready", config: { apiKey, model: GEMINI_RC_MODEL } };
 }
 

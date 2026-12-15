@@ -13,10 +13,11 @@ export function createUserWorkAdmission(config: RateLimitConfig) {
   // Keep verified-user quotas separate from the public IP limiter's eviction.
   const users = new Map<string, UserBucket>();
   const { limit, windowMs } = config;
-  const availableTokens = (bucket: UserBucket, now: number) => Math.min(
-    limit,
-    bucket.tokens + Math.max(0, now - bucket.updatedAt) * limit / windowMs,
-  );
+  const availableTokens = (bucket: UserBucket, now: number) =>
+    Math.min(
+      limit,
+      bucket.tokens + (Math.max(0, now - bucket.updatedAt) * limit) / windowMs
+    );
 
   // Call only with a verified UID. Live analysis does so after image
   // validation; photo preparation does so before reading the body.
@@ -28,7 +29,10 @@ export function createUserWorkAdmission(config: RateLimitConfig) {
     if (!bucket) {
       if (users.size >= MAX_USERS) {
         for (const [key, candidate] of users) {
-          if (!candidate.inFlight && availableTokens(candidate, now) === limit) {
+          if (
+            !candidate.inFlight &&
+            availableTokens(candidate, now) === limit
+          ) {
             users.delete(key);
           }
         }
