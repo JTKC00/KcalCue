@@ -830,6 +830,9 @@ test("whole-meal user calories survive reload without inventing nutrition, and c
   await page.getByRole("button", { name: "儲存餐點", exact: true }).click();
   await expect.poll(() => [...backend.records.values()][0].version).toBe(3);
   expect([...backend.records.values()][0].calorieCorrection).toBeNull();
+  // The server has version 3; wait until the client acknowledges the save
+  // and leaves the editor before reloading.
+  await expect(page).toHaveURL(/#today$/);
   await page.reload();
   await expect(total).toHaveText("未知");
   await expect(page.locator(".meal-calories")).toHaveText("卡路里未知");
@@ -960,6 +963,9 @@ test("correcting an AI dish to banana survives cloud save, reload and history ed
   expect(corrected).not.toHaveProperty("visibleIngredients");
   expect(corrected).not.toHaveProperty("notes");
 
+  // Let the pre-reload page finish its post-save refresh so the readback
+  // below can only match the reloaded page's request.
+  await expect(page).toHaveURL(/#today$/);
   const readback = page.waitForResponse(
     (response) =>
       new URL(response.url()).pathname === "/api/meals" &&
