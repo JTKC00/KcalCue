@@ -2,6 +2,10 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
+  useFocusHandoff,
+  type FocusHandoffTarget,
+} from "@/lib/a11y/use-focus-handoff";
+import {
   firebaseAuth,
   onAuthStateChanged,
   signOut,
@@ -639,6 +643,10 @@ export function MealJournal({
   const [savedDraftBaseline, setSavedDraftBaseline] = useState<string | null>(
     null
   );
+  const removeSavedPhotoButtonRef = useRef<HTMLButtonElement | null>(null);
+  const keepSavedPhotoButtonRef = useRef<HTMLButtonElement | null>(null);
+  const photoPickerButtonRef = useRef<HTMLButtonElement | null>(null);
+  const { queueFocus: queueEditorFocus } = useFocusHandoff();
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(
     null
   );
@@ -1335,6 +1343,18 @@ export function MealJournal({
     setEditorKey((key) => key + 1);
     setConflict(false);
     go("new");
+  }
+  function updateDraftPhoto(
+    updater: (currentDraft: MealDraft) => MealDraft,
+    focusTargets: readonly FocusHandoffTarget[]
+  ) {
+    photoGeneration.current++;
+    preparedFile.current = null;
+    preparingRef.current = false;
+    setPreparing(false);
+    setPhotoFailure(null);
+    setDraft((value) => (value ? updater(value) : value));
+    queueEditorFocus(focusTargets);
   }
   function start(isManual = false) {
     if (activeUnsavedDraft) {
@@ -2737,18 +2757,22 @@ export function MealJournal({
                         此餐已附有私人縮圖。
                       </p>
                       <button
+                        ref={removeSavedPhotoButtonRef}
                         className="button button-secondary"
                         type="button"
                         disabled={busy}
                         onClick={() =>
-                          openDraft(
-                            {
-                              ...draft,
+                          updateDraftPhoto(
+                            (value) => ({
+                              ...value,
                               removePhoto: true,
                               savePhoto: false,
-                            },
-                            false,
-                            savedDraftBaseline
+                            }),
+                            [
+                              keepSavedPhotoButtonRef,
+                              photoPickerButtonRef,
+                              "#meal-journal-note",
+                            ]
                           )
                         }
                       >
@@ -2762,17 +2786,21 @@ export function MealJournal({
                       儲存後將移除此餐附圖。
                     </p>
                     <button
+                      ref={keepSavedPhotoButtonRef}
                       className="button button-secondary"
                       type="button"
                       disabled={busy}
                       onClick={() =>
-                        openDraft(
-                          {
-                            ...draft,
+                        updateDraftPhoto(
+                          (value) => ({
+                            ...value,
                             removePhoto: false,
-                          },
-                          false,
-                          savedDraftBaseline
+                          }),
+                          [
+                            removeSavedPhotoButtonRef,
+                            photoPickerButtonRef,
+                            "#meal-journal-note",
+                          ]
                         )
                       }
                     >
@@ -2784,6 +2812,7 @@ export function MealJournal({
                   draft.version > 0 &&
                   draft.mode !== "demo" && (
                     <FilePickerButton
+                      buttonRef={photoPickerButtonRef}
                       className="button button-secondary"
                       accept="image/*"
                       disabled={busy || preparing}
@@ -2811,14 +2840,23 @@ export function MealJournal({
                 {(draft.photo || draft.photoPath || photoFailure) && (
                   <button
                     className="button button-secondary"
+                    type="button"
                     disabled={busy}
                     onClick={() => {
-                      openDraft({
-                        ...draft,
-                        photo: undefined,
-                        photoPath: null,
-                        savePhoto: false,
-                      });
+                      updateDraftPhoto(
+                        (value) => ({
+                          ...value,
+                          photo: undefined,
+                          photoPath: null,
+                          savePhoto: false,
+                        }),
+                        [
+                          removeSavedPhotoButtonRef,
+                          keepSavedPhotoButtonRef,
+                          photoPickerButtonRef,
+                          "#meal-journal-note",
+                        ]
+                      );
                       setNotice("已移除草稿圖片。");
                     }}
                   >
