@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import type { FoodEstimate } from "@/lib/domain/food-analysis";
 import {
   dedupeIdenticalContainerMilk,
   MERGED_DUPLICATE_MILK_NOTICE,
