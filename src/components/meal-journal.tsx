@@ -2573,6 +2573,7 @@ export function MealJournal({
                   <div className="metadata-date">
                     <label htmlFor={mealDateId}>日期</label>
                     <DateInput
+                      key={editorKey}
                       id={mealDateId}
                       required
                       disabled={busy}
