@@ -167,11 +167,48 @@ async function installMockBackend(
         body: Buffer.from(jpegBytes),
       });
     }
+    const uploadMatch = /^\/api\/meals\/([^/]+)\/photo-uploads\/([^/]+)$/.exec(
+      url.pathname
+    );
+    if (uploadMatch && req.method() === "POST") {
+      return route.fulfill({
+        status: 200,
+        json: {
+          uploadId: uploadMatch[2],
+          state: "staged",
+          photoRef: {
+            attachmentId: uploadMatch[2],
+            generation: "1",
+            contentType: "image/jpeg",
+            width: 80,
+            height: 60,
+            byteSize: jpegBytes.byteLength,
+          },
+          expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+        },
+      });
+    }
     if (req.method() === "GET") {
       return route.fulfill({ json: { records: [...records.values()] } });
     }
     if (req.method() === "POST") {
       const input = req.postDataJSON() as StoredRecord;
+      const existing = records.get(input.id);
+      const photoAction = input.photoAction as
+        { kind?: string; uploadId?: string } | undefined;
+      const photoRef =
+        photoAction?.kind === "attach"
+          ? {
+              attachmentId: photoAction.uploadId ?? "att-1",
+              generation: "1",
+              contentType: "image/jpeg",
+              width: 80,
+              height: 60,
+              byteSize: jpegBytes.byteLength,
+            }
+          : photoAction?.kind === "remove"
+            ? null
+            : (existing?.photoRef ?? null);
       const saved: StoredRecord = {
         ...input,
         userId,
@@ -180,7 +217,7 @@ async function installMockBackend(
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         originalItems: input.items,
-        photoRef: null,
+        photoRef,
       };
       records.set(input.id, saved);
       return route.fulfill({ json: { record: saved } });
@@ -528,5 +565,358 @@ for (const viewport of [
         path: `${screenshotDir}/a11y-manual-editor-focus-${viewport.name}.png`,
       });
     }
+  });
+
+  test(`preserves focus on inline toggles, photo toggles, and draws inset .segment-control focus rings at ${viewport.name} (${viewport.width}x${viewport.height})`, async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({
+      width: viewport.width,
+      height: viewport.height,
+    });
+    const jpeg = await sharp({
+      create: { width: 80, height: 60, channels: 3, background: "green" },
+    })
+      .jpeg()
+      .toBuffer();
+
+    const interactiveAnalysis: FoodAnalysis = foodAnalysisSchema.parse({
+      analysisStatus: "success",
+      foods: [
+        {
+          displayName: "白飯",
+          normalizedName: "cooked white rice",
+          identityLevel: "ingredient",
+          portionMin: 150,
+          portionMax: 200,
+          unit: "g",
+          recognitionConfidence: 0.94,
+          portionConfidence: 0.72,
+          uncertaintyReasons: [],
+          preparationMethod: "熟",
+          visibleIngredients: ["白飯"],
+        },
+        {
+          displayName: "牛奶",
+          normalizedName: "milk",
+          identityLevel: "ingredient",
+          portionMin: 250,
+          portionMax: 250,
+          unit: "ml",
+          recognitionConfidence: 0.9,
+          portionConfidence: 0.75,
+          uncertaintyReasons: [],
+          visibleIngredients: ["牛奶"],
+        },
+        {
+          displayName: "燕麥奶",
+          normalizedName: "oat milk",
+          identityLevel: "ingredient",
+          portionMin: 250,
+          portionMax: 250,
+          unit: "ml",
+          recognitionConfidence: 0.9,
+          portionConfidence: 0.75,
+          uncertaintyReasons: [],
+          visibleIngredients: ["燕麥奶"],
+          suspectedDuplicateMilk: true,
+        },
+      ],
+      uncertaintyReasons: [],
+      visibleEvidence: ["白飯", "牛奶", "燕麥奶"],
+      estimatedInformation: ["估計份量"],
+      unknownInformation: [],
+    });
+
+    await installMockBackend(context, jpeg);
+    await context.route("**/api/analyze", (route) =>
+      route.fulfill({ json: { mode: "live", analysis: interactiveAnalysis } })
+    );
+    await context.route("**/api/nutrition/resolve", (route) =>
+      route.fulfill({
+        json: {
+          provider: "kcalcue-reference",
+          matches: createEditableFoodItems(interactiveAnalysis.foods).map(
+            (item) => item.nutritionMatch
+          ),
+        },
+      })
+    );
+
+    await page.goto("/");
+    await login(page);
+
+    // Open AI analysis editor with rice + ambiguous milk + suspected duplicate milk.
+    await page.getByRole("button", { name: /^AI 相片辨識/ }).click();
+    await page
+      .locator('input[type="file"]')
+      .nth(1)
+      .setInputFiles({
+        name: "meal.jpg",
+        mimeType: "image/jpeg",
+        buffer: Buffer.from(jpeg),
+      });
+    await page.getByRole("button", { name: "開始分析", exact: true }).click();
+    await expect(page.locator(".segment-control").first()).toBeVisible();
+
+    // 1. Verify .segment-control button:focus-visible draws unclipped two-color inset ring.
+    const firstFoodName = page
+      .getByRole("combobox", { name: "食物名稱", exact: true })
+      .first();
+    await firstFoodName.focus();
+    const regularPresetBtn = page
+      .locator(".segment-control")
+      .first()
+      .getByRole("button", { name: "普通", exact: true });
+    let focusedSegment = false;
+    for (let i = 0; i < 10; i++) {
+      await page.keyboard.press("Tab");
+      if (
+        await regularPresetBtn.evaluate((el) => document.activeElement === el)
+      ) {
+        focusedSegment = true;
+        break;
+      }
+    }
+    expect(focusedSegment).toBe(true);
+
+    const segmentFocusStyles = await regularPresetBtn.evaluate((el) => {
+      const style = getComputedStyle(el);
+      const containerStyle = getComputedStyle(el.parentElement!);
+      return {
+        focusVisible: el.matches(":focus-visible"),
+        outlineStyle: style.outlineStyle,
+        outlineWidth: style.outlineWidth,
+        outlineOffset: style.outlineOffset,
+        outlineColor: style.outlineColor,
+        boxShadow: style.boxShadow,
+        containerOverflow: containerStyle.overflow,
+      };
+    });
+    expect(segmentFocusStyles).toEqual({
+      focusVisible: true,
+      outlineStyle: "solid",
+      outlineWidth: "3px",
+      outlineOffset: "-5px",
+      outlineColor: "rgb(30, 27, 24)",
+      boxShadow: "rgb(255, 210, 63) 0px 0px 0px 2px inset",
+      containerOverflow: "hidden",
+    });
+
+    const screenshotDir = process.env.A11Y_SCREENSHOT_DIR;
+    if (screenshotDir) {
+      await regularPresetBtn.scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: `${screenshotDir}/a11y-segment-focus-${viewport.name}.png`,
+      });
+    }
+
+    // 2. Manual calorie toggle: 自行填寫本餐卡路里 <-> 恢復參考估算.
+    const openManualCalorieBtn = page.getByRole("button", {
+      name: "自行填寫本餐卡路里",
+      exact: true,
+    });
+    await openManualCalorieBtn.focus();
+    await page.keyboard.press("Enter");
+    const manualCalorieInput = page.getByRole("spinbutton", {
+      name: "手動卡路里（整餐 kcal）",
+      exact: true,
+    });
+    await expect(manualCalorieInput).toBeFocused();
+
+    const restoreCalorieBtn = page.getByRole("button", {
+      name: "恢復參考估算",
+      exact: true,
+    });
+    await restoreCalorieBtn.focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("button", { name: "自行填寫本餐卡路里", exact: true })
+    ).toBeFocused();
+
+    // 3. Milk chooser: select -> 重新選擇飲品種類 -> open -> first choice -> 取消 -> 重新選擇飲品種類.
+    const oatMilkBtn = page.getByRole("button", {
+      name: "燕麥奶",
+      exact: true,
+    });
+    await oatMilkBtn.focus();
+    await page.keyboard.press("Enter");
+    const rechooseMilkBtn = page.getByRole("button", {
+      name: "重新選擇飲品種類",
+      exact: true,
+    });
+    await expect(rechooseMilkBtn).toBeFocused();
+
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("button", { name: "全脂牛奶", exact: true })
+    ).toBeFocused();
+
+    const cancelMilkBtn = page.getByRole("button", {
+      name: "取消",
+      exact: true,
+    });
+    await cancelMilkBtn.focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("button", { name: "重新選擇飲品種類", exact: true })
+    ).toBeFocused();
+
+    // 4. Unconvertible unit restore -> focuses unit <select>.
+    const firstUnitSelect = page.getByLabel("單位").first();
+    await firstUnitSelect.selectOption("piece");
+    const restoreUnitBtn = page.getByRole("button", {
+      name: /切回「.*」還原份量/,
+    });
+    await restoreUnitBtn.focus();
+    await page.keyboard.press("Enter");
+    await expect(firstUnitSelect).toBeFocused();
+
+    // 5. Suspected duplicate milk confirmation -> focuses that card's food name input.
+    const suspectedMilkCard = page
+      .locator(".food-card")
+      .filter({
+        has: page.getByRole("button", { name: "係另一份，計入", exact: true }),
+      })
+      .first();
+    const suspectedMilkNameId = await suspectedMilkCard
+      .getByRole("combobox", { name: "食物名稱", exact: true })
+      .getAttribute("id");
+    expect(suspectedMilkNameId).toBeTruthy();
+    const confirmSeparateMilkBtn = suspectedMilkCard.getByRole("button", {
+      name: "係另一份，計入",
+      exact: true,
+    });
+    await confirmSeparateMilkBtn.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(`#${suspectedMilkNameId}`)).toBeFocused();
+
+    // 6. Food card deletion: middle -> next, last -> prev, only -> 新增食物.
+    const deleteSecondBtn = page
+      .locator(".food-card")
+      .nth(1)
+      .locator("button.icon-button.danger");
+    await deleteSecondBtn.focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("combobox", { name: "食物名稱", exact: true }).nth(1)
+    ).toBeFocused();
+
+    const deleteLastBtn = page
+      .locator(".food-card")
+      .nth(1)
+      .locator("button.icon-button.danger");
+    await deleteLastBtn.focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("combobox", { name: "食物名稱", exact: true }).nth(0)
+    ).toBeFocused();
+
+    const deleteOnlyBtn = page
+      .locator(".food-card")
+      .nth(0)
+      .locator("button.icon-button.danger");
+    await deleteOnlyBtn.focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("button", { name: "新增食物", exact: true })
+    ).toBeFocused();
+
+    // 7. 移除草稿圖片 on an unsaved draft remounts KcalCueApp (clearing its selected file) and focuses #meal-journal-note.
+    await page.evaluate(() => {
+      const editorRoot = document.querySelector(".editor-fields > *");
+      if (editorRoot) {
+        (editorRoot as HTMLElement & { __mountToken?: string }).__mountToken =
+          "alive-draft";
+      }
+    });
+    const removeDraftPhotoBtn = page.getByRole("button", {
+      name: "移除草稿圖片",
+      exact: true,
+    });
+    await removeDraftPhotoBtn.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#meal-journal-note")).toBeFocused();
+    const draftMountAlive = await page.evaluate(() => {
+      const editorRoot = document.querySelector(".editor-fields > *") as
+        (HTMLElement & { __mountToken?: string }) | null;
+      return editorRoot?.__mountToken === "alive-draft";
+    });
+    expect(draftMountAlive).toBe(false);
+    // With no foods left, the remounted editor is back on the photo picker.
+    await expect(
+      page.getByRole("heading", { name: "影相或者揀相", exact: true })
+    ).toBeVisible();
+
+    // 8. Save a meal with a saved photo, reopen it, and verify 移除已保存圖片 <-> 保留原附圖 stay in place.
+    await page
+      .getByRole("button", { name: "手動加入食物", exact: true })
+      .click();
+    await page
+      .getByRole("combobox", { name: "食物名稱", exact: true })
+      .fill("白飯");
+    await page.getByRole("button", { name: "儲存餐點", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "今日飲食", exact: true })
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "查看／修正", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "附設餐點縮圖", exact: true })
+    ).toBeVisible();
+    await page.locator(".journal-actions input[type='file']").setInputFiles({
+      name: "saved.jpg",
+      mimeType: "image/jpeg",
+      buffer: Buffer.from(jpeg),
+    });
+    await expect(
+      page.getByRole("button", { name: "移除草稿圖片", exact: true })
+    ).toBeVisible();
+    await page.getByRole("button", { name: "儲存餐點", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "今日飲食", exact: true })
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "查看／修正", exact: true }).click();
+    const removeSavedPhotoBtn = page.getByRole("button", {
+      name: "移除已保存圖片",
+      exact: true,
+    });
+    await expect(removeSavedPhotoBtn).toBeVisible();
+    await page.evaluate(() => {
+      const editorRoot = document.querySelector(".editor-fields > *");
+      if (editorRoot) {
+        (editorRoot as HTMLElement & { __mountToken?: string }).__mountToken =
+          "alive-saved";
+      }
+    });
+
+    await removeSavedPhotoBtn.focus();
+    await page.keyboard.press("Enter");
+    const keepSavedPhotoBtn = page.getByRole("button", {
+      name: "保留原附圖",
+      exact: true,
+    });
+    await expect(keepSavedPhotoBtn).toBeFocused();
+    expect(
+      await page.evaluate(() => {
+        const editorRoot = document.querySelector(".editor-fields > *") as
+          (HTMLElement & { __mountToken?: string }) | null;
+        return editorRoot?.__mountToken === "alive-saved";
+      })
+    ).toBe(true);
+
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("button", { name: "移除已保存圖片", exact: true })
+    ).toBeFocused();
+    expect(
+      await page.evaluate(() => {
+        const editorRoot = document.querySelector(".editor-fields > *") as
+          (HTMLElement & { __mountToken?: string }) | null;
+        return editorRoot?.__mountToken === "alive-saved";
+      })
+    ).toBe(true);
   });
 }

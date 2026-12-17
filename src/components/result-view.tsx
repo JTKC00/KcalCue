@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
+import { useFocusHandoff } from "@/lib/a11y/use-focus-handoff";
 import { confidenceCopy, copy } from "@/content/zh-HK";
 import { collectActiveUncertaintyReasons } from "@/lib/domain/confidence";
 import {
@@ -175,6 +176,8 @@ export function ResultView({
   onAdd,
   onReset,
 }: ResultViewProps) {
+  const addFoodButtonRef = useRef<HTMLButtonElement | null>(null);
+  const { queueFocus } = useFocusHandoff();
   const provider = useMemo(() => new LocalNutritionProvider(), []);
   const service = useMemo(() => new NutritionService(provider), [provider]);
   const mealContext = useMemo(
@@ -449,7 +452,30 @@ export function ResultView({
                     }
                     onUnitChange={(unit) => onUnitChange(item.id, unit)}
                     onPreset={(preset) => onPreset(item.id, preset)}
-                    onDelete={() => onDelete(item.id)}
+                    onDelete={() => {
+                      const nextItem = items[index + 1];
+                      const prevItem = items[index - 1];
+                      queueFocus([
+                        ...(nextItem
+                          ? [
+                              () =>
+                                document.getElementById(
+                                  `food-${nextItem.id}-name`
+                                ),
+                            ]
+                          : []),
+                        ...(prevItem
+                          ? [
+                              () =>
+                                document.getElementById(
+                                  `food-${prevItem.id}-name`
+                                ),
+                            ]
+                          : []),
+                        addFoodButtonRef,
+                      ]);
+                      onDelete(item.id);
+                    }}
                     onMilkChoice={(choice) => onMilkChoice?.(item.id, choice)}
                     onConfirmSeparateMilk={() =>
                       onConfirmSeparateMilk?.(item.id)
@@ -460,6 +486,7 @@ export function ResultView({
             </div>
 
             <button
+              ref={addFoodButtonRef}
               className="button add-food-button"
               type="button"
               onClick={onAdd}

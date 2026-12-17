@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 
+import { useFocusHandoff } from "@/lib/a11y/use-focus-handoff";
 import { PLANT_MILK_PHOTO_NOTICE } from "@/lib/domain/photo-milk-analysis";
 
 import { confidenceCopy, copy, unitCopy } from "@/content/zh-HK";
@@ -273,6 +274,11 @@ export function FoodEditor({
 }: FoodEditorProps) {
   const [reselectingMilk, setReselectingMilk] = useState(false);
   const [portionResetVersion, setPortionResetVersion] = useState(0);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const unitSelectRef = useRef<HTMLSelectElement | null>(null);
+  const firstMilkChoiceRef = useRef<HTMLButtonElement | null>(null);
+  const rechooseMilkButtonRef = useRef<HTMLButtonElement | null>(null);
+  const { queueFocus } = useFocusHandoff();
   const nutrition = calculation.match;
   const fieldId = `food-${item.id}`;
   const choseOther =
@@ -328,6 +334,7 @@ export function FoodEditor({
         <div className="food-title-wrap">
           <label htmlFor={`${fieldId}-name`}>食物名稱</label>
           <input
+            ref={nameInputRef}
             id={`${fieldId}-name`}
             className="food-name-input"
             list="supported-foods"
@@ -372,11 +379,13 @@ export function FoodEditor({
         <fieldset className="preset-fieldset">
           <legend>請選擇這杯飲品的種類</legend>
           <div className="milk-choice-control">
-            {PHOTO_MILK_CHOICES.map((choice) => (
+            {PHOTO_MILK_CHOICES.map((choice, index) => (
               <button
                 key={choice.id}
+                ref={index === 0 ? firstMilkChoiceRef : undefined}
                 type="button"
                 onClick={() => {
+                  queueFocus([rechooseMilkButtonRef, nameInputRef]);
                   setReselectingMilk(false);
                   onMilkChoice?.(choice.id);
                 }}
@@ -385,7 +394,13 @@ export function FoodEditor({
               </button>
             ))}
             {reselectingMilk && !confirmMilk ? (
-              <button type="button" onClick={() => setReselectingMilk(false)}>
+              <button
+                type="button"
+                onClick={() => {
+                  queueFocus([rechooseMilkButtonRef, nameInputRef]);
+                  setReselectingMilk(false);
+                }}
+              >
                 取消
               </button>
             ) : null}
@@ -393,7 +408,14 @@ export function FoodEditor({
         </fieldset>
       ) : canRechooseMilk ? (
         <div className="milk-choice-control">
-          <button type="button" onClick={() => setReselectingMilk(true)}>
+          <button
+            ref={rechooseMilkButtonRef}
+            type="button"
+            onClick={() => {
+              queueFocus([firstMilkChoiceRef, nameInputRef]);
+              setReselectingMilk(true);
+            }}
+          >
             重新選擇飲品種類
           </button>
         </div>
@@ -457,6 +479,7 @@ export function FoodEditor({
         <div className="field-group unit-field">
           <label htmlFor={`${fieldId}-unit`}>單位</label>
           <select
+            ref={unitSelectRef}
             id={`${fieldId}-unit`}
             value={item.unit}
             onChange={(event) =>
@@ -520,9 +543,10 @@ export function FoodEditor({
               <div className="milk-choice-control">
                 <button
                   type="button"
-                  onClick={() =>
-                    onUnitChange(resolvedUnitClassification.restoreUnit!)
-                  }
+                  onClick={() => {
+                    queueFocus([unitSelectRef, nameInputRef]);
+                    onUnitChange(resolvedUnitClassification.restoreUnit!);
+                  }}
                 >
                   切回「{unitCopy[resolvedUnitClassification.restoreUnit]}
                   」還原份量
@@ -574,7 +598,13 @@ export function FoodEditor({
         <fieldset className="preset-fieldset">
           <legend>{SUSPECTED_DUPLICATE_MILK_NOTICE}</legend>
           <div className="milk-choice-control">
-            <button type="button" onClick={() => onConfirmSeparateMilk?.()}>
+            <button
+              type="button"
+              onClick={() => {
+                queueFocus(nameInputRef);
+                onConfirmSeparateMilk?.();
+              }}
+            >
               係另一份，計入
             </button>
             <button type="button" onClick={onDelete}>

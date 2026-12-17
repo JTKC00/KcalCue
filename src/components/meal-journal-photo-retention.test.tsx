@@ -405,3 +405,76 @@ it("renders saved meal photo picker as a native button and tracks --save-bar-hei
     vi.unstubAllGlobals();
   }
 });
+
+it("updates saved and draft photo flags in place without remounting KcalCueApp and transfers focus", async () => {
+  const savedRecord: MealRecord = {
+    ...newDraft(),
+    userId: "a",
+    version: 1,
+    mutationId: crypto.randomUUID(),
+    updatedAt: new Date().toISOString(),
+    items: createEditableFoodItems(demoFoodAnalysis.foods),
+    photoRef: {
+      attachmentId: crypto.randomUUID(),
+      generation: "1",
+      contentType: "image/jpeg",
+      width: 80,
+      height: 60,
+      byteSize: 100,
+    },
+  };
+  fixture.state.mockResolvedValue({
+    remote: [savedRecord],
+    jobs: [],
+    syncedAt: new Date().toISOString(),
+  });
+
+  render(
+    <MealJournal initialProviderMode="live" initialPhotoUploadsEnabled={true} />
+  );
+  await act(async () => {
+    fixture.callback?.({ uid: "a", email: "a@example.com" });
+  });
+
+  fireEvent.click(await screen.findByRole("button", { name: "查看／修正" }));
+  const editorProbe = await screen.findByRole("button", {
+    name: "模擬AI起草並選圖",
+  });
+
+  const removeSavedBtn = screen.getByRole("button", {
+    name: "移除已保存圖片",
+  });
+  removeSavedBtn.focus();
+  fireEvent.click(removeSavedBtn);
+
+  const keepSavedBtn = screen.getByRole("button", { name: "保留原附圖" });
+  expect(document.activeElement).toBe(keepSavedBtn);
+  expect(screen.getByRole("button", { name: "模擬AI起草並選圖" })).toBe(
+    editorProbe
+  );
+
+  fireEvent.click(keepSavedBtn);
+  const restoredRemoveSavedBtn = screen.getByRole("button", {
+    name: "移除已保存圖片",
+  });
+  expect(document.activeElement).toBe(restoredRemoveSavedBtn);
+  expect(screen.getByRole("button", { name: "模擬AI起草並選圖" })).toBe(
+    editorProbe
+  );
+
+  // Removing a draft photo remounts KcalCueApp (it holds the selected file)
+  // and still hands focus to the saved-photo toggle.
+  fireEvent.click(editorProbe);
+  const removeDraftBtn = await screen.findByRole("button", {
+    name: "移除草稿圖片",
+  });
+  removeDraftBtn.focus();
+  fireEvent.click(removeDraftBtn);
+
+  expect(document.activeElement).toBe(
+    screen.getByRole("button", { name: "移除已保存圖片" })
+  );
+  expect(screen.getByRole("button", { name: "模擬AI起草並選圖" })).not.toBe(
+    editorProbe
+  );
+});

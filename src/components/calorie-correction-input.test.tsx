@@ -43,6 +43,7 @@ describe("whole-meal calorie input", () => {
     const field = screen.getByRole("spinbutton", {
       name: "手動卡路里（整餐 kcal）",
     });
+    expect(document.activeElement).toBe(field);
     expect(field).toBeInvalid();
     expect(screen.getByLabelText("目前手動值")).toHaveTextContent("未知");
     fireEvent.change(field, { target: { value: "0" } });
@@ -55,6 +56,9 @@ describe("whole-meal calorie input", () => {
     expect(screen.getByLabelText("目前手動值")).toHaveTextContent("未知");
     fireEvent.click(screen.getByRole("button", { name: "恢復參考估算" }));
     expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "自行填寫本餐卡路里" })
+    );
     expect(screen.getByLabelText("目前手動值")).toHaveTextContent("未知");
   });
 

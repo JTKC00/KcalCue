@@ -21,6 +21,7 @@
 !src/components/
 !src/content/
 !src/lib/
+!src/lib/a11y/
 !src/lib/client/
 !src/lib/domain/
 !src/lib/evaluation/
