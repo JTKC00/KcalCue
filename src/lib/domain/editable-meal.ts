@@ -42,6 +42,8 @@ export {
 
 export type PortionPreset = "small" | "regular" | "large";
 
+const MAX_PORTION = 5000;
+
 export interface UnitPortionSnapshot {
   unit: PortionUnit;
   portionMin: number;
@@ -174,6 +176,20 @@ export function renameFoodItem(
 
 function roundPortion(value: number, unit: PortionUnit): number {
   return roundDisplayPortion(value, unit);
+}
+
+function scaledPortionsWithinCeiling(
+  portions: Pick<PortionAnchor, "portionMax" | "originalPortionMax">,
+  scale: number,
+  targetUnit: PortionUnit
+): boolean {
+  if (!Number.isFinite(scale) || scale <= 0) return false;
+  const nextMax = roundPortion(portions.portionMax * scale, targetUnit);
+  const nextOrigMax = roundPortion(
+    portions.originalPortionMax * scale,
+    targetUnit
+  );
+  return nextMax <= MAX_PORTION && nextOrigMax <= MAX_PORTION;
 }
 
 function anchorMatchesDisplayAtScale(
@@ -428,7 +444,7 @@ export function reconcilePortionAnchorWithProfile<T extends EditableFoodItem>(
     anchor.originalPortionMax * authoritativeScale,
     item.unit
   );
-  if (nextMax > 5000 || nextOrigMax > 5000) {
+  if (nextMax > MAX_PORTION || nextOrigMax > MAX_PORTION) {
     if (profileSupportsAnchorUnit(profile, anchor.unit)) {
       return {
         item: projectItemToAnchorUnit(item, anchor),
@@ -656,13 +672,6 @@ export function applyPortionPreset(
     originalPortionMax: food.originalPortionMax,
     unitScale: 1,
   };
-  const nextAnchorMin = normalizePortionNumber(
-    anchor.originalPortionMin * minFactor
-  );
-  const nextAnchorMax = normalizePortionNumber(
-    anchor.originalPortionMax * maxFactor
-  );
-
   const effectiveProfile = profile ?? food.nutritionMatch?.profile ?? null;
   let scale = 1;
   if (anchor.unit !== food.unit) {
@@ -679,8 +688,22 @@ export function applyPortionPreset(
     }
   }
 
-  const portionMin = roundPortion(nextAnchorMin * scale, food.unit);
-  const portionMax = roundPortion(nextAnchorMax * scale, food.unit);
+  const maxAnchorPortion = Math.min(MAX_PORTION, MAX_PORTION / scale);
+  const nextAnchorMin = normalizePortionNumber(
+    Math.min(anchor.originalPortionMin * minFactor, maxAnchorPortion)
+  );
+  const nextAnchorMax = normalizePortionNumber(
+    Math.min(anchor.originalPortionMax * maxFactor, maxAnchorPortion)
+  );
+
+  const portionMin = Math.min(
+    MAX_PORTION,
+    roundPortion(nextAnchorMin * scale, food.unit)
+  );
+  const portionMax = Math.min(
+    MAX_PORTION,
+    roundPortion(nextAnchorMax * scale, food.unit)
+  );
   const nextAnchor: PortionAnchor = {
     unit: anchor.unit,
     portionMin: nextAnchorMin,
@@ -695,7 +718,16 @@ export function applyPortionPreset(
     portionMin,
     portionMax,
   };
-  if (!isRedundantAnchor(next, nextAnchor)) {
+  if (
+    !isRedundantAnchor(next, nextAnchor) &&
+    isValidPortionAnchor(nextAnchor) &&
+    nextAnchor.portionMax <= MAX_PORTION &&
+    nextAnchor.originalPortionMax <= MAX_PORTION &&
+    isPortionAnchorConsistentWithDisplay({
+      ...next,
+      portionAnchor: nextAnchor,
+    })
+  ) {
     next.portionAnchor = nextAnchor;
   }
   return next;
@@ -715,10 +747,10 @@ function isValidUnitPortionSnapshot(
     !Number.isFinite(snapshot.originalPortionMax) ||
     snapshot.portionMin <= 0 ||
     snapshot.portionMax < snapshot.portionMin ||
-    snapshot.portionMax > 5000 ||
+    snapshot.portionMax > MAX_PORTION ||
     snapshot.originalPortionMin <= 0 ||
     snapshot.originalPortionMax < snapshot.originalPortionMin ||
-    snapshot.originalPortionMax > 5000
+    snapshot.originalPortionMax > MAX_PORTION
   ) {
     return false;
   }
@@ -1000,6 +1032,51 @@ function originalItemFallbackSnapshot(
   return isValidUnitPortionSnapshot(snap, nextUnit) ? snap : null;
 }
 
+function canScaleSnapshotToUnit(
+  snap: UnitPortionSnapshot,
+  nextUnit: PortionUnit,
+  profile: NutritionProfile | null
+): boolean {
+  if (!profile) return false;
+  const snapScale = profileConversionScale(profile, snap.unit, nextUnit);
+  if (snapScale === null) return false;
+  if (snap.portionAnchor && isValidPortionAnchor(snap.portionAnchor)) {
+    if (snap.portionAnchor.unit === snap.unit) {
+      return scaledPortionsWithinCeiling(
+        snap.portionAnchor,
+        snapScale,
+        nextUnit
+      );
+    }
+    const snapAnchorScale = profileConversionScale(
+      profile,
+      snap.portionAnchor.unit,
+      snap.unit
+    );
+    if (
+      snapAnchorScale !== null &&
+      anchorMatchesDisplayAtScale(snap, snap.portionAnchor, snapAnchorScale)
+    ) {
+      if (snap.portionAnchor.unit === nextUnit) {
+        return scaledPortionsWithinCeiling(snap.portionAnchor, 1, nextUnit);
+      }
+      const anchorToNextScale = profileConversionScale(
+        profile,
+        snap.portionAnchor.unit,
+        nextUnit
+      );
+      if (anchorToNextScale !== null) {
+        return scaledPortionsWithinCeiling(
+          snap.portionAnchor,
+          anchorToNextScale,
+          nextUnit
+        );
+      }
+    }
+  }
+  return scaledPortionsWithinCeiling(snap, snapScale, nextUnit);
+}
+
 function findConvertibleRememberedSnapshot(
   byUnit: Partial<Record<PortionUnit, UnitPortionSnapshot>>,
   nextUnit: PortionUnit,
@@ -1010,7 +1087,7 @@ function findConvertibleRememberedSnapshot(
   for (const unit of priority) {
     const snap = byUnit[unit];
     if (!isValidUnitPortionSnapshot(snap, unit)) continue;
-    if (profileConversionScale(profile, unit, nextUnit) !== null) {
+    if (canScaleSnapshotToUnit(snap, nextUnit, profile)) {
       return snap;
     }
   }
@@ -1157,8 +1234,6 @@ export function convertPortionUnitWithMemory(
     unitScale: 1,
   };
 
-  const anchorFactor = profile?.gramsPerUnit[anchor.unit];
-  const nextFactor = profile?.gramsPerUnit[nextUnit];
   const returningToAnchor =
     nextUnit === anchor.unit &&
     isValidPortionAnchor(food.portionAnchor) &&
@@ -1166,7 +1241,13 @@ export function convertPortionUnitWithMemory(
       Boolean(
         profile.gramsPerUnit[nextUnit] || profile.nutrientsPerUnit?.[nextUnit]
       ));
-  if (!returningToAnchor && (!anchorFactor || !nextFactor)) {
+  const conversionScale = returningToAnchor
+    ? 1
+    : profileConversionScale(profile, anchor.unit, nextUnit);
+  const canConvertWithinCeiling =
+    conversionScale !== null &&
+    scaledPortionsWithinCeiling(anchor, conversionScale, nextUnit);
+  if (!canConvertWithinCeiling) {
     const recorded = recordItemUnitSnapshots(memory, food);
     const remembered = recorded.byUnit[nextUnit];
     if (isValidUnitPortionSnapshot(remembered, nextUnit)) {
@@ -1224,8 +1305,12 @@ export function convertPortionUnitWithMemory(
     };
   }
 
-  const scale = returningToAnchor ? 1 : anchorFactor! / nextFactor!;
-  const next = convertKnownItemUsingScale(food, anchor, nextUnit, scale);
+  const next = convertKnownItemUsingScale(
+    food,
+    anchor,
+    nextUnit,
+    conversionScale
+  );
   return {
     item: next,
     memory: pruneConvertibleUnitMemory(memory, nextUnit, profile),
@@ -1297,11 +1382,25 @@ export function classifyPortionUnits(
         continue;
       }
       const anchorUnit = anchor?.unit ?? food.unit;
+      const returningToAnchor =
+        unit === anchorUnit &&
+        isValidPortionAnchor(food.portionAnchor) &&
+        (!profile || profileSupportsAnchorUnit(profile, unit));
+      const scale = returningToAnchor
+        ? 1
+        : profileConversionScale(profile, anchorUnit, unit);
+      const scaleSource =
+        anchor ??
+        (food.portionMax !== null
+          ? {
+              portionMax: food.portionMax,
+              originalPortionMax: food.originalPortionMax ?? food.portionMax,
+            }
+          : null);
       const canScale =
-        (unit === anchorUnit &&
-          isValidPortionAnchor(food.portionAnchor) &&
-          (!profile || profileSupportsAnchorUnit(profile, unit))) ||
-        profileConversionScale(profile, anchorUnit, unit) !== null;
+        scale !== null &&
+        scaleSource !== null &&
+        scaledPortionsWithinCeiling(scaleSource, scale, unit);
       const hasRemembered =
         isValidUnitPortionSnapshot(memory?.byUnit[unit], unit) ||
         (memory

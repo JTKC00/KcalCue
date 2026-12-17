@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { mealInputSchema } from "@/lib/meals/types";
 import {
   collectUncertaintyReasons,
   confidenceLevel,
@@ -484,6 +485,259 @@ describe("portion adjustment", () => {
       portionMin: 200,
       portionMax: 400,
     });
+  });
+
+  it("clamps large preset scaling to 5000 for same-unit and cross-unit anchors while keeping mealInputSchema valid", () => {
+    const makeMealPayload = (item: ReturnType<typeof applyPortionPreset>) => ({
+      id: "11111111-1111-4111-8111-111111111111",
+      mutationId: "22222222-2222-4222-8222-222222222222",
+      version: 0,
+      date: "2026-12-16",
+      time: "12:30",
+      timezone: "Asia/Hong_Kong",
+      mealType: "lunch" as const,
+      mode: "manual" as const,
+      analysis: null,
+      items: [item],
+      photoPath: null,
+    });
+
+    // Same-unit preset near 5000 ceiling
+    const [largeGram] = createEditableFoodItems([
+      makeFood({ portionMin: 4000, portionMax: 4500, unit: "g" }),
+    ]);
+    const clampedSameUnit = applyPortionPreset(largeGram, "large");
+    expect(clampedSameUnit).toMatchObject({
+      unit: "g",
+      portionMin: 5000,
+      portionMax: 5000,
+      originalPortionMin: 4000,
+      originalPortionMax: 4500,
+    });
+    expect(clampedSameUnit.portionAnchor).toBeUndefined();
+    expect(
+      mealInputSchema.safeParse(makeMealPayload(clampedSameUnit)).success
+    ).toBe(true);
+    expect(applyPortionPreset(clampedSameUnit, "regular")).toMatchObject({
+      portionMin: 4000,
+      portionMax: 4500,
+    });
+
+    // Cross-unit anchor preset (bowl anchor displayed in g at 200 g/bowl)
+    const riceProfile = {
+      id: "white-rice-cooked",
+      displayName: "白飯",
+      canonicalName: "rice",
+      category: "rice" as const,
+      preparations: ["cooked" as const],
+      aliases: ["白飯"],
+      composite: false,
+      nutrientsPer100g: {
+        calories: { min: 130, max: 130 },
+        protein: { min: 2.7, max: 2.7 },
+        carbs: { min: 28.2, max: 28.2 },
+        fat: { min: 0.3, max: 0.3 },
+      },
+      gramsPerUnit: { g: 1, bowl: 200, cup: 300 },
+      source: {
+        provider: "demo" as const,
+        sourceName: "test",
+        attribution: "test",
+      },
+      dataNotice: "test",
+      densityBasis: "test",
+    };
+
+    const [largeBowl] = createEditableFoodItems([
+      makeFood({ portionMin: 20, portionMax: 24, unit: "bowl" }),
+    ]);
+    const bowlInGrams = convertPortionUnit(largeBowl, "g", riceProfile);
+    expect(bowlInGrams).toMatchObject({
+      unit: "g",
+      portionMin: 4000,
+      portionMax: 4800,
+      portionAnchor: {
+        unit: "bowl",
+        portionMin: 20,
+        portionMax: 24,
+      },
+    });
+
+    const clampedCrossUnit = applyPortionPreset(
+      bowlInGrams,
+      "large",
+      riceProfile
+    );
+    expect(clampedCrossUnit).toMatchObject({
+      unit: "g",
+      portionMin: 5000,
+      portionMax: 5000,
+      originalPortionMin: 4000,
+      originalPortionMax: 4800,
+      portionAnchor: {
+        unit: "bowl",
+        portionMin: 25,
+        portionMax: 25,
+        originalPortionMin: 20,
+        originalPortionMax: 24,
+        unitScale: 200,
+      },
+    });
+    expect(
+      mealInputSchema.safeParse(makeMealPayload(clampedCrossUnit)).success
+    ).toBe(true);
+    expect(
+      applyPortionPreset(clampedCrossUnit, "regular", riceProfile)
+    ).toMatchObject({
+      unit: "g",
+      portionMin: 4000,
+      portionMax: 4800,
+      portionAnchor: {
+        unit: "bowl",
+        portionMin: 20,
+        portionMax: 24,
+      },
+    });
+
+    // Cross-unit anchor with non-terminating division (5000 / 300)
+    const [largeCup] = createEditableFoodItems([
+      makeFood({ portionMin: 13, portionMax: 15, unit: "cup" }),
+    ]);
+    const cupInGrams = convertPortionUnit(largeCup, "g", riceProfile);
+    const clampedCup = applyPortionPreset(cupInGrams, "large", riceProfile);
+    expect(clampedCup.portionMin).toBeLessThanOrEqual(5000);
+    expect(clampedCup.portionMax).toBe(5000);
+    expect(mealInputSchema.safeParse(makeMealPayload(clampedCup)).success).toBe(
+      true
+    );
+  });
+
+  it("treats overflowed unit conversions as unconvertible switches with memory recovery and manualEntry classification", () => {
+    const riceProfile = {
+      id: "white-rice-cooked",
+      displayName: "白飯",
+      canonicalName: "rice",
+      category: "rice" as const,
+      preparations: ["cooked" as const],
+      aliases: ["白飯"],
+      composite: false,
+      nutrientsPer100g: {
+        calories: { min: 130, max: 130 },
+        protein: { min: 2.7, max: 2.7 },
+        carbs: { min: 28.2, max: 28.2 },
+        fat: { min: 0.3, max: 0.3 },
+      },
+      gramsPerUnit: { g: 1, bowl: 200, cup: 186 },
+      source: {
+        provider: "demo" as const,
+        sourceName: "test",
+        attribution: "test",
+      },
+      dataNotice: "test",
+      densityBasis: "test",
+    };
+
+    const [bigBowls] = createEditableFoodItems([
+      makeFood({ portionMin: 20, portionMax: 30, unit: "bowl" }),
+    ]);
+
+    // 30 bowls * 200 g/bowl = 6000 g > 5000 -> g must classify under manualEntry
+    expect(classifyPortionUnits(bigBowls, riceProfile)).toEqual({
+      autoConvertible: ["bowl", "cup"],
+      manualEntry: ["g", "ml", "piece"],
+      restoreUnit: null,
+      isUnconvertibleSwitch: false,
+    });
+
+    // Converting 20-30 bowl to g routes through unconvertible switch
+    const toGrams = convertPortionUnitWithMemory(bigBowls, "g", riceProfile);
+    expect(toGrams.item).toMatchObject({
+      unit: "g",
+      portionMin: null,
+      portionMax: null,
+      originalPortionMin: null,
+      originalPortionMax: null,
+    });
+    expect(toGrams.item.portionAnchor).toBeUndefined();
+    expect(toGrams.memory?.unknownReason).toBe("unconvertible_switch");
+    expect(toGrams.memory?.lastKnownUnit).toBe("bowl");
+    expect(toGrams.memory?.byUnit.bowl).toMatchObject({
+      unit: "bowl",
+      portionMin: 20,
+      portionMax: 30,
+      originalPortionMin: 20,
+      originalPortionMax: 30,
+    });
+
+    // Stateless convertPortionUnit also refuses to emit > 5000
+    expect(convertPortionUnit(bigBowls, "g", riceProfile)).toMatchObject({
+      unit: "g",
+      portionMin: null,
+      portionMax: null,
+    });
+
+    // While in unknown g state, g remains manualEntry and restoreUnit points to bowl
+    expect(
+      classifyPortionUnits(toGrams.item, riceProfile, {
+        memory: toGrams.memory,
+      })
+    ).toEqual({
+      autoConvertible: ["bowl", "cup"],
+      manualEntry: ["g", "ml", "piece"],
+      restoreUnit: "bowl",
+      isUnconvertibleSwitch: true,
+    });
+
+    // Multi-hop through piece back to g still stays unknown (does not overflow from bowl memory)
+    const toPiece = convertPortionUnitWithMemory(
+      toGrams.item,
+      "piece",
+      riceProfile,
+      { memory: toGrams.memory }
+    );
+    const backToGrams = convertPortionUnitWithMemory(
+      toPiece.item,
+      "g",
+      riceProfile,
+      { memory: toPiece.memory }
+    );
+    expect(backToGrams.item).toMatchObject({
+      unit: "g",
+      portionMin: null,
+      portionMax: null,
+    });
+
+    // Switching from unknown g to cup converts cleanly from remembered 20-30 bowl
+    const toCup = convertPortionUnitWithMemory(
+      toGrams.item,
+      "cup",
+      riceProfile,
+      { memory: toGrams.memory }
+    );
+    expect(toCup.item.unit).toBe("cup");
+    expect(toCup.item.portionMax).not.toBeNull();
+    expect(toCup.item.portionMax!).toBeLessThanOrEqual(5000);
+    expect(toCup.item.portionAnchor).toMatchObject({
+      unit: "bowl",
+      portionMin: 20,
+      portionMax: 30,
+    });
+
+    // Round-trip back to bowl restores exact 20-30 bowl baseline
+    const backToBowl = convertPortionUnitWithMemory(
+      toGrams.item,
+      "bowl",
+      riceProfile,
+      { memory: toGrams.memory }
+    );
+    expect(backToBowl.item).toMatchObject({
+      unit: "bowl",
+      portionMin: 20,
+      portionMax: 30,
+      originalPortionMin: 20,
+      originalPortionMax: 30,
+    });
+    expect(backToBowl.memory?.unknownReason).toBeUndefined();
   });
 });
 
