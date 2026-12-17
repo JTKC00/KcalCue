@@ -1437,4 +1437,17 @@ describe("Cloud Run status.imageDigest normalization", () => {
     expect(result.stdout).toContain(`image ${digest}`);
     expect(trafficChanged(calls)).toBe(false);
   });
+
+  it("enables verified Cloud Build provenance in deploy/cloudbuild.yaml", () => {
+    const cloudbuild = readFileSync(
+      path.resolve(process.cwd(), "deploy/cloudbuild.yaml"),
+      "utf8"
+    );
+    expect(cloudbuild).toMatch(
+      /name:\s+gcr\.io\/cloud-builders\/docker@sha256:[0-9a-f]{64}/
+    );
+    expect(cloudbuild).toMatch(
+      /options:\r?\n\s+logging:\s+CLOUD_LOGGING_ONLY\r?\n\s+requestedVerifyOption:\s+VERIFIED/
+    );
+  });
 });

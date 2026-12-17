@@ -929,8 +929,8 @@ describe("POST /api/nutrition/resolve", () => {
 
   it("skips USDA live lookup for a contradictory dairy label and still looks up other foods", async () => {
     vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
-      Response.json({ foods: [] })
+    const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(
+      async () => Response.json({ foods: [] })
     );
     vi.stubGlobal("fetch", fetchMock);
 
@@ -982,8 +982,8 @@ describe("POST /api/nutrition/resolve", () => {
 
   it("does not send 熱牛奶 with an oat-milk note to USDA live", async () => {
     vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
-      Response.json({ foods: [] })
+    const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(
+      async () => Response.json({ foods: [] })
     );
     vi.stubGlobal("fetch", fetchMock);
 
@@ -1011,8 +1011,8 @@ describe("POST /api/nutrition/resolve", () => {
 
   it("does not send photo-labelled 牛奶 to USDA when the meal saw oat milk", async () => {
     vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
-      Response.json({ foods: [] })
+    const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(
+      async () => Response.json({ foods: [] })
     );
     vi.stubGlobal("fetch", fetchMock);
     const drink = oatMilkCartonPhotoAnalysis.foods[0];
@@ -1046,8 +1046,8 @@ describe("POST /api/nutrition/resolve", () => {
 
   it("resolves 鮮奶 and 低脂奶 locally and still looks up skim milk", async () => {
     vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
-      Response.json({ foods: [] })
+    const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(
+      async () => Response.json({ foods: [] })
     );
     vi.stubGlobal("fetch", fetchMock);
 
@@ -1108,8 +1108,8 @@ describe("POST /api/nutrition/resolve", () => {
 
   it("does not look up USDA for a photo labelled only 牛奶", async () => {
     vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
-      Response.json({ foods: [] })
+    const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(
+      async () => Response.json({ foods: [] })
     );
     vi.stubGlobal("fetch", fetchMock);
     const response = await POST(

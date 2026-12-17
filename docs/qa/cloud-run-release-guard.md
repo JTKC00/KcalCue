@@ -9,7 +9,7 @@ This change is source tooling only. It does not run Cloud Build, create a Cloud 
 1. `npm run trial:cloud -- preflight --config /absolute/private/config.json`  
    Read-only check of the project label, billing, required APIs, the selected OpenAI secret version, and, when `nutritionSecretVersion` is set, that `kcalcue-nutrition` version. A missing or non-`ENABLED` nutrition version stops preflight.
 2. `npm run trial:cloud -- build --config /absolute/private/config.json --tag <immutable-tag>`  
-   Submits Cloud Build for that tag. `latest` is rejected.
+   Submits Cloud Build (`deploy/cloudbuild.yaml` with `requestedVerifyOption: VERIFIED`) for that tag and records verified SLSA build provenance in Artifact Registry. `latest` is rejected. Inspect the verified provenance metadata on the digest-pinned image before staging (see **Build provenance verification** below).
 3. `npm run trial:cloud -- stage --config /absolute/private/config.json --tag <verified-tag> --smoke-tag <cloud-run-tag>`  
    Creates one candidate revision at zero normal production traffic and assigns the explicit Cloud Run traffic tag. `stage` does not call `update-traffic`. The smoke tag must be supplied; it is not derived from the image tag. It must be a lowercase Cloud Run tag: it starts with a letter, contains only letters, numbers, and hyphens, does not end with a hyphen, and is at most 63 characters. `latest` is rejected. Malformed tags fail before any `gcloud` call.
 4. Hosted smoke on the tagged URL printed by `stage`. That URL reaches the candidate only. The candidate still has 0% normal production traffic, and the previous production revision still has 100%. A traffic tag is not promotion authorization.  
@@ -23,6 +23,18 @@ This change is source tooling only. It does not run Cloud Build, create a Cloud 
 9. `npm run trial:cloud -- rollback --config /absolute/private/config.json --revision <previous-revision>` if the smoke fails.
 
 After `stage` creates the candidate, the CLI reads that revision and the service traffic back. Success requires the previous checks plus all of the following: the previous production revision is still the only revision at 100% normal traffic, or the service is new and nothing has normal traffic; the candidate has 0% normal traffic; exactly one traffic entry uses the requested smoke tag and it names the candidate; no other revision uses that tag; and the entry URL is exactly the origin formed by prefixing `<smoke-tag>---` to the hostname of this service's `status.url`. That hostname's Cloud Run service identifier is opaque and is not parsed for region or project. Other tags are ignored. If any of this cannot be proven, `stage` stops without `update-traffic`. The unverified revision and tag may remain for `untag`; the CLI does not delete revisions as error recovery.
+
+## Build provenance verification
+
+`deploy/cloudbuild.yaml` sets `options.requestedVerifyOption: VERIFIED` alongside `options.logging: CLOUD_LOGGING_ONLY` so Cloud Build attaches verified SLSA build provenance metadata to each pushed image in Artifact Registry. Before staging or promoting a digest-pinned image, inspect its provenance metadata:
+
+```sh
+gcloud artifacts docker images describe \
+  "asia-east1-docker.pkg.dev/<project>/kcalcue/web@sha256:<digest>" \
+  --show-provenance
+```
+
+Confirm that `provenance_summary` is present and references the expected Cloud Build invocation and `deploy/cloudbuild.yaml` build configuration.
 
 ## Allowlist-only transition
 

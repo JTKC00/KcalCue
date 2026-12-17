@@ -841,8 +841,8 @@ describe("POST /api/meals bounded input", () => {
   it("does not send a contradictory dairy label to USDA when saving a live meal", async () => {
     clearUsdaCache();
     vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
-      Response.json({ foods: [] })
+    const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(
+      async () => Response.json({ foods: [] })
     );
     vi.stubGlobal("fetch", fetchMock);
     const dairy = {
@@ -904,8 +904,8 @@ describe("POST /api/meals bounded input", () => {
   it("does not send 熱牛奶 with an oat-milk note to USDA when saving a live meal", async () => {
     clearUsdaCache();
     vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
-      Response.json({ foods: [] })
+    const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(
+      async () => Response.json({ foods: [] })
     );
     vi.stubGlobal("fetch", fetchMock);
     const hotMilk = {
@@ -956,8 +956,8 @@ describe("POST /api/meals bounded input", () => {
   it("uses the meal note as plant-milk evidence when 熱牛奶 has no item note", async () => {
     clearUsdaCache();
     vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
-      Response.json({ foods: [] })
+    const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(
+      async () => Response.json({ foods: [] })
     );
     vi.stubGlobal("fetch", fetchMock);
     const hotMilk = {
@@ -998,8 +998,8 @@ describe("POST /api/meals bounded input", () => {
   it("blocks dairy milk from an oat-milk photo even though the item is named 牛奶", async () => {
     clearUsdaCache();
     vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
-      Response.json({ foods: [] })
+    const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(
+      async () => Response.json({ foods: [] })
     );
     vi.stubGlobal("fetch", fetchMock);
     const drink = oatMilkCartonPhotoAnalysis.foods[0];
@@ -1033,8 +1033,8 @@ describe("POST /api/meals bounded input", () => {
   it("does not send a photo labelled only 牛奶 to USDA whole milk", async () => {
     clearUsdaCache();
     vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
-      Response.json({ foods: [] })
+    const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(
+      async () => Response.json({ foods: [] })
     );
     vi.stubGlobal("fetch", fetchMock);
     const response = await POST(
@@ -1129,8 +1129,8 @@ describe("POST /api/meals bounded input", () => {
   it("counts an explicit 全脂牛奶 choice when the model filed the drink as a dish", async () => {
     clearUsdaCache();
     vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
-      Response.json({ foods: [] })
+    const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(
+      async () => Response.json({ foods: [] })
     );
     vi.stubGlobal("fetch", fetchMock);
     const response = await POST(
@@ -1167,8 +1167,8 @@ describe("POST /api/meals bounded input", () => {
   it("counts 全脂牛奶 at 250 ml for the production glass even when the model left it a dish", async () => {
     clearUsdaCache();
     vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
-      Response.json({ foods: [] })
+    const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(
+      async () => Response.json({ foods: [] })
     );
     vi.stubGlobal("fetch", fetchMock);
     const source = productionGlassMilkUnknownAnalysis.foods[0];
@@ -1214,8 +1214,8 @@ describe("POST /api/meals bounded input", () => {
   it("keeps a model 全脂牛奶 label blocked when the carton says oat milk", async () => {
     clearUsdaCache();
     vi.mocked(getNutritionApiKey).mockReturnValue("test-only-key");
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
-      Response.json({ foods: [] })
+    const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(
+      async () => Response.json({ foods: [] })
     );
     vi.stubGlobal("fetch", fetchMock);
     const response = await POST(
