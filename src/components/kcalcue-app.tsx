@@ -161,6 +161,7 @@ interface KcalCueAppProps {
   enrichRestoredOnMount?: boolean;
   calorieCorrection?: MealDraft["calorieCorrection"];
   mealNote?: string | null;
+  validationAttempt?: number;
   onDraftChange?: (
     change: Pick<
       MealDraft,
@@ -586,6 +587,7 @@ export function KcalCueApp({
   enrichRestoredOnMount = false,
   calorieCorrection,
   mealNote,
+  validationAttempt = 0,
   onDraftChange,
   onNutritionPendingChange,
   flushEditorRef,
@@ -2854,6 +2856,7 @@ export function KcalCueApp({
           mode={activeMode}
           nutritionPending={effectiveNutritionPending}
           calorieCorrection={calorieCorrection}
+          validationAttempt={validationAttempt}
           previewUrl={previewUrl}
           previewFailed={previewFailed}
           isHeic={isHeicFile(file?.name ?? "", file?.type)}

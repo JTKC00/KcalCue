@@ -58,6 +58,12 @@ import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
 import { NutritionService } from "@/lib/nutrition/service";
 import { KcalCueApp, type EditorFlushResult } from "./kcalcue-app";
 import { PwaControls, type PwaControlsState } from "./pwa-controls";
+import {
+  fieldErrorAria,
+  fieldErrorId,
+  FormFieldError,
+} from "./form-field-error";
+import { LiveRegion } from "./live-region";
 import { CalorieCorrectionInput } from "./calorie-correction-input";
 import { PrivateMealPhoto } from "./private-meal-photo";
 import {
@@ -390,6 +396,7 @@ function parseDisplayDate(raw: string): string | null {
 
 const DATE_REQUIRED_ERROR = "請輸入日期（日/月/年，例如 29/11/2026）";
 const DATE_INVALID_ERROR = "請輸入有效日期（日/月/年，例如 29/11/2026）";
+const TIME_REQUIRED_ERROR = "請輸入時間。";
 
 function DateInput({
   id,
@@ -398,6 +405,7 @@ function DateInput({
   required,
   disabled,
   placeholder = "日/月/年",
+  validationAttempt = 0,
 }: {
   id: string;
   value: string;
@@ -405,6 +413,7 @@ function DateInput({
   required?: boolean;
   disabled?: boolean;
   placeholder?: string;
+  validationAttempt?: number;
 }) {
   const textInputRef = useRef<HTMLInputElement | null>(null);
   const [editing, setEditing] = useState<{
@@ -429,8 +438,13 @@ function DateInput({
       : value
         ? formatDisplayDate(value)
         : "";
-  const activeError = error && error.baseValue === value ? error.message : "";
-  const errorId = `${id}-error`;
+  const activeError =
+    error && error.baseValue === value
+      ? error.message
+      : required && !shown.trim() && validationAttempt > 0
+        ? DATE_REQUIRED_ERROR
+        : "";
+  const errorId = fieldErrorId(id);
   return (
     <span className="date-input-field">
       <span
@@ -530,11 +544,12 @@ function DateInput({
           />
         </span>
       </span>
-      {activeError && (
-        <span id={errorId} className="date-input-error" role="alert">
-          {activeError}
-        </span>
-      )}
+      <FormFieldError
+        as="span"
+        id={errorId}
+        className="date-input-error"
+        message={activeError}
+      />
     </span>
   );
 }
@@ -707,7 +722,10 @@ export function MealJournal({
   const photoGeneration = useRef(0);
   const refreshGeneration = useRef(0);
   const mealDateId = useId();
+  const mealTimeId = useId();
   const filterDateId = useId();
+  const [validationAttempt, setValidationAttempt] = useState(0);
+  const [timeBlurred, setTimeBlurred] = useState(false);
   const editorFlushRef = useRef<(() => EditorFlushResult) | null>(null);
   const saveBarRef = useRef<HTMLDivElement>(null);
   const pwaStateRef = useRef<PwaControlsState | null>(null);
@@ -1341,6 +1359,8 @@ export function MealJournal({
     setEnrichRestoredOnMount(enrichOnMount);
     setManual(isManual);
     setEditorKey((key) => key + 1);
+    setValidationAttempt(0);
+    setTimeBlurred(false);
     setConflict(false);
     go("new");
   }
@@ -1552,10 +1572,10 @@ export function MealJournal({
     if (!draft || busyRef.current || preparingRef.current || preparing) return;
     const flushed = editorFlushRef.current?.();
     if (flushed?.invalidPortion) {
+      setValidationAttempt((attempt) => attempt + 1);
       const invalidPortion = document.querySelector<HTMLInputElement>(
         ".journal-editor .portion-fields input:invalid, .journal-editor .portion-fields input[aria-invalid='true']"
       );
-      invalidPortion?.reportValidity();
       invalidPortion?.focus();
       return;
     }
@@ -1601,14 +1621,28 @@ export function MealJournal({
         ?.focus();
       return;
     }
-    const invalid = document.querySelector<
+    const invalidControls: Array<HTMLInputElement | HTMLTextAreaElement> = [];
+    const firstNativeInvalid = document.querySelector<
       HTMLInputElement | HTMLTextAreaElement
     >(
       ".journal-editor input:invalid, .journal-editor textarea:invalid, .journal-editor .portion-fields input[aria-invalid='true']"
     );
-    if (invalid) {
-      invalid.reportValidity();
-      invalid.focus();
+    if (firstNativeInvalid) invalidControls.push(firstNativeInvalid);
+    const blankFood = source.items.find((item) => !item.displayName.trim());
+    if (blankFood) {
+      const blankNameInput = document.getElementById(
+        `food-${blankFood.id}-name`
+      ) as HTMLInputElement | null;
+      if (blankNameInput && !invalidControls.includes(blankNameInput)) {
+        invalidControls.push(blankNameInput);
+      }
+    }
+    if (invalidControls.length > 0) {
+      invalidControls.sort((a, b) =>
+        a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
+      );
+      setValidationAttempt((attempt) => attempt + 1);
+      invalidControls[0]!.focus();
       return;
     }
     if (source.mode === "demo") {
@@ -1795,6 +1829,8 @@ export function MealJournal({
     setDraft(null);
     setSavedDraftBaseline(null);
     setInitialDraft(undefined);
+    setValidationAttempt(0);
+    setTimeBlurred(false);
     await writes.current;
     if (!scope.isCurrent()) return;
     await localMeals.write(
@@ -2180,6 +2216,30 @@ export function MealJournal({
     ? journalNoteCodePoints(normalizeJournalNote(draft.journalNote ?? "") ?? "")
     : 0;
   const journalNoteTooLong = journalNoteLength > MAX_JOURNAL_NOTE_CODE_POINTS;
+  const mealTimeError =
+    draft && !draft.time.trim() && (timeBlurred || validationAttempt > 0)
+      ? TIME_REQUIRED_ERROR
+      : "";
+  const failedPendingJobs = ready
+    ? pending.filter(
+        (job, index, jobs) =>
+          job.error &&
+          jobs.findIndex(
+            (other) => other.record.id === job.record.id && other.error
+          ) === index
+      )
+    : [];
+  const syncErrorAnnouncement =
+    failedPendingJobs.length === 0
+      ? ""
+      : failedPendingJobs
+          .map(
+            (job) =>
+              `${job.record.items.map((item) => item.displayName).join("、")}${
+                job.photoUpload ? "（含待同步附圖）" : ""
+              }：${messages[job.error!] ?? "同步未完成，修改仍保留於本機。"}`
+          )
+          .join("；");
   const todayLabel = journalDateLabel(today);
   const hasPending = ready && pending.length > 0;
   const syncTone = !online
@@ -2277,14 +2337,37 @@ export function MealJournal({
             </span>
           </div>
         </header>
-        {displayedNotice && (
-          <section aria-label="系統通知">
-            <div
-              className="journal-notice"
-              role={blockedSaveNotice ? "alert" : "status"}
-            >
-              <span>{displayedNotice}</span>
-              {blockedSaveNotice && (
+        <section aria-label="系統通知">
+          <LiveRegion
+            politeness="polite"
+            empty={!displayedNotice || Boolean(blockedSaveNotice)}
+          >
+            {displayedNotice && !blockedSaveNotice && (
+              <div className="journal-notice">
+                <span>{displayedNotice}</span>
+                <button
+                  className="journal-notice-close"
+                  aria-label="關閉訊息"
+                  onClick={() => {
+                    setNotice("");
+                    setSyncNotice("");
+                  }}
+                >
+                  <CloseIcon />
+                </button>
+              </div>
+            )}
+          </LiveRegion>
+          <LiveRegion
+            politeness="assertive"
+            empty={!blockedSaveNotice && !syncErrorAnnouncement}
+            visuallyHidden={
+              !blockedSaveNotice && Boolean(syncErrorAnnouncement)
+            }
+          >
+            {blockedSaveNotice ? (
+              <div className="journal-notice is-alert">
+                <span>{blockedSaveNotice}</span>
                 <button
                   className="button button-secondary"
                   type="button"
@@ -2293,20 +2376,22 @@ export function MealJournal({
                 >
                   重試儲存
                 </button>
-              )}
-              <button
-                className="journal-notice-close"
-                aria-label="關閉訊息"
-                onClick={() => {
-                  setNotice("");
-                  setSyncNotice("");
-                }}
-              >
-                <CloseIcon />
-              </button>
-            </div>
-          </section>
-        )}
+                <button
+                  className="journal-notice-close"
+                  aria-label="關閉訊息"
+                  onClick={() => {
+                    setNotice("");
+                    setSyncNotice("");
+                  }}
+                >
+                  <CloseIcon />
+                </button>
+              </div>
+            ) : syncErrorAnnouncement ? (
+              syncErrorAnnouncement
+            ) : null}
+          </LiveRegion>
+        </section>
         {ready && otherDrafts.length > 0 && (
           <section className="journal-card" aria-label="其他未儲存草稿">
             <p>此裝置另有 {otherDrafts.length} 份未儲存草稿。</p>
@@ -2338,65 +2423,55 @@ export function MealJournal({
             >
               重試同步
             </button>
-            {pending
-              .filter(
-                (job, index, jobs) =>
-                  job.error &&
-                  jobs.findIndex(
-                    (other) => other.record.id === job.record.id && other.error
-                  ) === index
-              )
-              .map((job) => (
-                <div key={job.id}>
-                  <p>
-                    {job.record.items
-                      .map((item) => item.displayName)
-                      .join("、")}
-                    {job.photoUpload ? "（含待同步附圖）" : ""}：
-                    {messages[job.error!] ?? "同步未完成，修改仍保留於本機。"}
-                  </p>
-                  {job.kind === "save" &&
-                    job.photoUpload?.status === "staged" &&
-                    job.error === "photo_not_staged" && (
-                      <button
-                        className="button button-secondary"
-                        disabled={busy || syncing}
-                        onClick={() => void retryExpiredPhoto(job)}
-                      >
-                        重新上傳附圖
-                      </button>
-                    )}
-                  {job.kind === "save" &&
-                    job.photoUpload &&
-                    (job.photoUpload.status === "pending" ||
-                      (job.photoUpload.status === "staged" &&
-                        job.error === "photo_not_staged")) && (
-                      <button
-                        className="button button-secondary"
-                        disabled={busy || syncing}
-                        onClick={() => void saveWithoutPhoto(job)}
-                      >
-                        不附圖儲存餐點
-                      </button>
-                    )}
-                  {job.kind === "save" && (
+            {failedPendingJobs.map((job) => (
+              <div key={job.id}>
+                <p>
+                  {job.record.items.map((item) => item.displayName).join("、")}
+                  {job.photoUpload ? "（含待同步附圖）" : ""}：
+                  {messages[job.error!] ?? "同步未完成，修改仍保留於本機。"}
+                </p>
+                {job.kind === "save" &&
+                  job.photoUpload?.status === "staged" &&
+                  job.error === "photo_not_staged" && (
                     <button
                       className="button button-secondary"
                       disabled={busy || syncing}
-                      onClick={() => void resolvePending(job, true)}
+                      onClick={() => void retryExpiredPhoto(job)}
                     >
-                      保留修改為新餐點草稿
+                      重新上傳附圖
                     </button>
                   )}
+                {job.kind === "save" &&
+                  job.photoUpload &&
+                  (job.photoUpload.status === "pending" ||
+                    (job.photoUpload.status === "staged" &&
+                      job.error === "photo_not_staged")) && (
+                    <button
+                      className="button button-secondary"
+                      disabled={busy || syncing}
+                      onClick={() => void saveWithoutPhoto(job)}
+                    >
+                      不附圖儲存餐點
+                    </button>
+                  )}
+                {job.kind === "save" && (
                   <button
-                    className="button button-ghost"
+                    className="button button-secondary"
                     disabled={busy || syncing}
-                    onClick={() => void resolvePending(job, false)}
+                    onClick={() => void resolvePending(job, true)}
                   >
-                    放棄待同步修改
+                    保留修改為新餐點草稿
                   </button>
-                </div>
-              ))}
+                )}
+                <button
+                  className="button button-ghost"
+                  disabled={busy || syncing}
+                  onClick={() => void resolvePending(job, false)}
+                >
+                  放棄待同步修改
+                </button>
+              </div>
+            ))}
           </section>
         )}
         {!account && (
@@ -2556,6 +2631,7 @@ export function MealJournal({
                   enrichRestoredOnMount={enrichRestoredOnMount}
                   calorieCorrection={draft.calorieCorrection}
                   mealNote={draft.journalNote}
+                  validationAttempt={validationAttempt}
                   manual={manual}
                   onDraftChange={onDraftChange}
                   onNutritionPendingChange={setNutritionPending}
@@ -2598,21 +2674,33 @@ export function MealJournal({
                       required
                       disabled={busy}
                       value={draft.date}
+                      validationAttempt={validationAttempt}
                       onChange={(date) => setDraft({ ...draft, date })}
                     />
                   </div>
-                  <label>
-                    時間
+                  <div className="metadata-time">
+                    <label htmlFor={mealTimeId}>時間</label>
                     <input
+                      id={mealTimeId}
                       required
                       disabled={busy}
                       type="time"
                       value={draft.time}
-                      onChange={(e) =>
-                        setDraft({ ...draft, time: e.target.value })
-                      }
+                      {...fieldErrorAria(mealTimeId, mealTimeError)}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        setDraft({ ...draft, time: next });
+                        if (next.trim()) setTimeBlurred(false);
+                      }}
+                      onBlur={() => setTimeBlurred(true)}
                     />
-                  </label>
+                    <FormFieldError
+                      as="span"
+                      id={fieldErrorId(mealTimeId)}
+                      className="date-input-error"
+                      message={mealTimeError}
+                    />
+                  </div>
                   <label>
                     餐次
                     <select

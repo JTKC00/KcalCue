@@ -61,6 +61,7 @@ interface ResultViewProps {
   mode: "live" | "demo" | "manual";
   nutritionPending?: boolean;
   calorieCorrection?: MealCalorieCorrection | null;
+  validationAttempt?: number;
   previewUrl: string | null;
   previewFailed: boolean;
   isHeic: boolean;
@@ -162,6 +163,7 @@ export function ResultView({
   mode,
   nutritionPending = false,
   calorieCorrection,
+  validationAttempt = 0,
   previewUrl,
   previewFailed,
   isHeic,
@@ -435,6 +437,7 @@ export function ResultView({
                     mealContext={mealContext}
                     unitClassification={unitClassification}
                     hasUnitProfile={Boolean(unitProfile)}
+                    validationAttempt={validationAttempt}
                     onNameChange={(name) => onNameChange(item.id, name)}
                     onPortionPreview={
                       onPortionPreview

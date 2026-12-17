@@ -169,6 +169,7 @@ it("counts normalized journal-note code points and blocks values above 500", asy
   );
   fireEvent.click(await screen.findByRole("button", { name: "繼續草稿" }));
 
+  const main = screen.getByRole("main");
   const note = screen.getByLabelText("餐點備註（選填）");
   await act(async () => {
     fireEvent.change(note, {
@@ -176,13 +177,15 @@ it("counts normalized journal-note code points and blocks values above 500", asy
     });
   });
   expect(screen.getByText("500/500")).toBeVisible();
-  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(within(main).queryByRole("alert")).not.toBeInTheDocument();
 
   await act(async () => {
     fireEvent.change(note, { target: { value: "🧸".repeat(501) } });
   });
   expect(screen.getByText("501/500")).toBeVisible();
-  expect(screen.getByRole("alert")).toHaveTextContent("已超出 500 個字元");
+  expect(within(main).getByRole("alert")).toHaveTextContent(
+    "已超出 500 個字元"
+  );
   expect(screen.getByRole("button", { name: "離線儲存餐點" })).toBeDisabled();
 });
 
@@ -1050,6 +1053,7 @@ it("shows inline error state for invalid History filter dates and clears it on r
 
   fireEvent.click(screen.getByRole("button", { name: "歷史" }));
 
+  const main = screen.getByRole("main");
   const getFilterInput = () =>
     screen.getByLabelText("按日期查看") as HTMLInputElement;
   let filterInput = getFilterInput();
@@ -1057,13 +1061,13 @@ it("shows inline error state for invalid History filter dates and clears it on r
 
   expect(filterInput).not.toHaveAttribute("aria-invalid");
   expect(filterInput).not.toHaveAttribute("aria-describedby");
-  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(within(main).queryByRole("alert")).not.toBeInTheDocument();
 
   // Typing an invalid date activates aria-invalid, aria-describedby, and inline alert
   fireEvent.change(filterInput, { target: { value: "32/13/2026" } });
   expect(filterInput).toHaveAttribute("aria-invalid", "true");
   expect(filterInput).toHaveAttribute("aria-describedby", initialErrorId);
-  const errorAlert = screen.getByRole("alert");
+  const errorAlert = within(main).getByRole("alert");
   expect(errorAlert).toHaveAttribute("id", initialErrorId);
   expect(errorAlert).toHaveClass("date-input-error");
   expect(errorAlert).toHaveTextContent(
@@ -1076,17 +1080,17 @@ it("shows inline error state for invalid History filter dates and clears it on r
   expect(filterInput).toHaveValue("");
   expect(filterInput).not.toHaveAttribute("aria-invalid");
   expect(filterInput).not.toHaveAttribute("aria-describedby");
-  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(within(main).queryByRole("alert")).not.toBeInTheDocument();
 
   // Typing an invalid date then recovering with a valid date clears error state
   fireEvent.change(filterInput, { target: { value: "99/99/2026" } });
   expect(filterInput).toHaveAttribute("aria-invalid", "true");
-  expect(screen.getByRole("alert")).toHaveTextContent("請輸入有效日期");
+  expect(within(main).getByRole("alert")).toHaveTextContent("請輸入有效日期");
 
   fireEvent.change(filterInput, { target: { value: "29/11/2026" } });
   expect(filterInput).not.toHaveAttribute("aria-invalid");
   expect(filterInput).not.toHaveAttribute("aria-describedby");
-  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(within(main).queryByRole("alert")).not.toBeInTheDocument();
 
   // Typing an invalid date then selecting from the native calendar picker clears error state
   fireEvent.change(filterInput, { target: { value: "32/13/2026" } });
@@ -1099,7 +1103,7 @@ it("shows inline error state for invalid History filter dates and clears it on r
   expect(filterInput).toHaveValue("07/10/2026");
   expect(filterInput).not.toHaveAttribute("aria-invalid");
   expect(filterInput).not.toHaveAttribute("aria-describedby");
-  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(within(main).queryByRole("alert")).not.toBeInTheDocument();
 });
 
 it("shows persistent inline error state for required and invalid Meal Editor dates and preserves native validity", async () => {
@@ -1118,6 +1122,7 @@ it("shows persistent inline error state for required and invalid Meal Editor dat
   );
   fireEvent.click(await screen.findByRole("button", { name: "繼續草稿" }));
 
+  const main = screen.getByRole("main");
   const dateInput = screen.getByLabelText("日期") as HTMLInputElement;
   const errorId = `${dateInput.id}-error`;
 
@@ -1129,8 +1134,8 @@ it("shows persistent inline error state for required and invalid Meal Editor dat
   expect(dateInput).toHaveAttribute("aria-invalid", "true");
   expect(dateInput).toHaveAttribute("aria-describedby", errorId);
   expect(dateInput.validity.valid).toBe(false);
-  expect(screen.getByRole("alert")).toHaveAttribute("id", errorId);
-  expect(screen.getByRole("alert")).toHaveTextContent(
+  expect(within(main).getByRole("alert")).toHaveAttribute("id", errorId);
+  expect(within(main).getByRole("alert")).toHaveTextContent(
     "請輸入日期（日/月/年，例如 29/11/2026）"
   );
 
@@ -1138,7 +1143,7 @@ it("shows persistent inline error state for required and invalid Meal Editor dat
   fireEvent.blur(dateInput);
   expect(dateInput).toHaveAttribute("aria-invalid", "true");
   expect(dateInput).toHaveAttribute("aria-describedby", errorId);
-  expect(screen.getByRole("alert")).toHaveTextContent(
+  expect(within(main).getByRole("alert")).toHaveTextContent(
     "請輸入日期（日/月/年，例如 29/11/2026）"
   );
 
@@ -1147,7 +1152,7 @@ it("shows persistent inline error state for required and invalid Meal Editor dat
   expect(dateInput).toHaveAttribute("aria-invalid", "true");
   expect(dateInput).toHaveAttribute("aria-describedby", errorId);
   expect(dateInput.validity.valid).toBe(false);
-  expect(screen.getByRole("alert")).toHaveTextContent(
+  expect(within(main).getByRole("alert")).toHaveTextContent(
     "請輸入有效日期（日/月/年，例如 29/11/2026）"
   );
 
@@ -1163,7 +1168,7 @@ it("shows persistent inline error state for required and invalid Meal Editor dat
   expect(dateInput).not.toHaveAttribute("aria-invalid");
   expect(dateInput).not.toHaveAttribute("aria-describedby");
   expect(dateInput.validity.valid).toBe(true);
-  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(within(main).queryByRole("alert")).not.toBeInTheDocument();
 });
 
 it("resets stale invalid DateInput text on same-day in-place draft switch and allows saving", async () => {
@@ -1184,11 +1189,12 @@ it("resets stale invalid DateInput text on same-day in-place draft switch and al
   );
   fireEvent.click(await screen.findByRole("button", { name: "繼續草稿" }));
 
+  const main = screen.getByRole("main");
   const beforeSwitch = screen.getByLabelText("日期") as HTMLInputElement;
   fireEvent.change(beforeSwitch, { target: { value: "32/13/2026" } });
   expect(beforeSwitch).toHaveAttribute("aria-invalid", "true");
   expect(beforeSwitch.validity.valid).toBe(false);
-  expect(screen.getByRole("alert")).toHaveTextContent(
+  expect(within(main).getByRole("alert")).toHaveTextContent(
     "請輸入有效日期（日/月/年，例如 29/11/2026）"
   );
 
@@ -1200,7 +1206,7 @@ it("resets stale invalid DateInput text on same-day in-place draft switch and al
   expect(afterSwitch).not.toHaveAttribute("aria-invalid");
   expect(afterSwitch).not.toHaveAttribute("aria-describedby");
   expect(afterSwitch.validity.valid).toBe(true);
-  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(within(main).queryByRole("alert")).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "離線儲存餐點" }));
   await waitFor(() => expect(fixture.save).toHaveBeenCalledTimes(1));
@@ -1224,11 +1230,12 @@ it("resets cleared required DateInput state on same-day in-place draft switch an
   );
   fireEvent.click(await screen.findByRole("button", { name: "繼續草稿" }));
 
+  const main = screen.getByRole("main");
   const beforeSwitch = screen.getByLabelText("日期") as HTMLInputElement;
   fireEvent.change(beforeSwitch, { target: { value: "" } });
   expect(beforeSwitch).toHaveAttribute("aria-invalid", "true");
   expect(beforeSwitch.validity.valid).toBe(false);
-  expect(screen.getByRole("alert")).toHaveTextContent(
+  expect(within(main).getByRole("alert")).toHaveTextContent(
     "請輸入日期（日/月/年，例如 29/11/2026）"
   );
 
@@ -1240,7 +1247,7 @@ it("resets cleared required DateInput state on same-day in-place draft switch an
   expect(afterSwitch).not.toHaveAttribute("aria-invalid");
   expect(afterSwitch).not.toHaveAttribute("aria-describedby");
   expect(afterSwitch.validity.valid).toBe(true);
-  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(within(main).queryByRole("alert")).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "離線儲存餐點" }));
   await waitFor(() => expect(fixture.save).toHaveBeenCalledTimes(1));
@@ -1290,4 +1297,56 @@ it("links #meal-journal-note-error in #meal-journal-note aria-describedby only w
     "meal-journal-note-help meal-journal-note-count"
   );
   expect(document.getElementById("meal-journal-note-error")).toBeNull();
+});
+
+it("shows inline error and focuses required meal time input on blur and submit without calling reportValidity", async () => {
+  fixture.list.mockResolvedValue([]);
+  fixture.cachedDraft = {
+    ...newDraft(),
+    date: "2026-10-07",
+    time: "12:30",
+    userId: "a",
+    updatedAt: "2026-10-07T00:00:00.000Z",
+    mutationId: crypto.randomUUID(),
+    items: createEditableFoodItems(demoFoodAnalysis.foods),
+  } as MealRecord;
+  render(<MealJournal initialProviderMode="live" />);
+  await act(async () =>
+    fixture.callback!({ uid: "a", email: "a@example.com" })
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "繼續草稿" }));
+
+  const timeInput = screen.getByLabelText("時間") as HTMLInputElement;
+  const errorId = `${timeInput.id}-error`;
+  const reportValiditySpy = vi.spyOn(timeInput, "reportValidity");
+
+  expect(timeInput).not.toHaveAttribute("aria-invalid");
+  expect(timeInput).not.toHaveAttribute("aria-describedby");
+
+  // Clear time without blurring and click Save
+  fireEvent.change(timeInput, { target: { value: "" } });
+  expect(document.getElementById(errorId)).toBeNull();
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "離線儲存餐點" }));
+  });
+
+  expect(reportValiditySpy).not.toHaveBeenCalled();
+  expect(timeInput).toHaveFocus();
+  expect(timeInput).toHaveAttribute("aria-invalid", "true");
+  expect(timeInput).toHaveAttribute("aria-describedby", errorId);
+  expect(document.getElementById(errorId)).toHaveTextContent("請輸入時間。");
+  expect(fixture.save).not.toHaveBeenCalled();
+
+  // Enter valid time -> clears error
+  fireEvent.change(timeInput, { target: { value: "13:00" } });
+  expect(timeInput).not.toHaveAttribute("aria-invalid");
+  expect(timeInput).not.toHaveAttribute("aria-describedby");
+  expect(document.getElementById(errorId)).toBeNull();
+
+  // Clear time and blur -> shows error on blur too
+  fireEvent.change(timeInput, { target: { value: "" } });
+  fireEvent.blur(timeInput);
+  expect(timeInput).toHaveAttribute("aria-invalid", "true");
+  expect(document.getElementById(errorId)).toHaveTextContent("請輸入時間。");
 });

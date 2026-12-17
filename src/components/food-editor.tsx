@@ -38,6 +38,11 @@ import {
 } from "@/lib/nutrition/photo-milk";
 import { PHOTO_MILK_OTHER_REASON } from "@/lib/nutrition/negative-rules";
 import { portionValueAfterProgrammaticFill } from "./portion-fill";
+import {
+  fieldErrorAria,
+  fieldErrorId,
+  FormFieldError,
+} from "./form-field-error";
 import { TrashIcon } from "./icons";
 
 export interface RecognitionBadge {
@@ -58,6 +63,7 @@ interface FoodEditorProps {
   mealContext?: MealPlantMilkContext;
   unitClassification?: PortionUnitClassification;
   hasUnitProfile?: boolean;
+  validationAttempt?: number;
   onNameChange: (name: string) => void;
   onPortionPreview?: (
     field: "portionMin" | "portionMax",
@@ -86,11 +92,21 @@ function selectPortion(input: HTMLInputElement) {
   input.select();
 }
 
+const PORTION_RANGE_ERROR = "請輸入 0.1 至 5000 的份量。";
+const FOOD_NAME_REQUIRED_ERROR = "請輸入食物名稱。";
+
+function isPortionTextInvalid(raw: string): boolean {
+  if (!raw) return false;
+  const parsed = Number(raw);
+  return !Number.isFinite(parsed) || parsed < 0.1 || parsed > 5000;
+}
+
 function PortionInput({
   id,
   value,
   peerValue,
   unit,
+  validationAttempt = 0,
   onPreview,
   onCommit,
 }: {
@@ -98,6 +114,7 @@ function PortionInput({
   value: number | null;
   peerValue: number | null;
   unit: PortionUnit;
+  validationAttempt?: number;
   onPreview?: (
     preview: PortionPreviewUpdate | null,
     peerAnchor?: number | null
@@ -108,7 +125,8 @@ function PortionInput({
     text: string;
     unit: PortionUnit;
   } | null>(null);
-  const [error, setError] = useState(false);
+  const [blurError, setBlurError] = useState(false);
+  const [dismissedAttempt, setDismissedAttempt] = useState(0);
   const peerAnchorRef = useRef<{ active: boolean; value: number | null }>({
     active: false,
     value: null,
@@ -116,6 +134,10 @@ function PortionInput({
   const activeEditing = editing && editing.unit === unit ? editing.text : null;
   const formattedValue = value == null ? "" : formatDisplayPortion(value, unit);
   const shown = activeEditing ?? formattedValue;
+  const invalidShown = isPortionTextInvalid(shown);
+  const showError =
+    invalidShown && (blurError || validationAttempt > dismissedAttempt);
+  const errorMessage = showError ? PORTION_RANGE_ERROR : "";
   return (
     <>
       <input
@@ -127,8 +149,7 @@ function PortionInput({
         step="any"
         value={shown}
         placeholder="未知"
-        aria-invalid={error || undefined}
-        aria-describedby={error ? `${id}-error` : undefined}
+        {...fieldErrorAria(id, errorMessage)}
         onFocus={(event) => {
           event.currentTarget.dataset.portionOnFocus =
             event.currentTarget.value;
@@ -156,7 +177,8 @@ function PortionInput({
           );
           input.dataset.portionOnFocus = next;
           setEditing({ text: next, unit });
-          setError(false);
+          setBlurError(false);
+          setDismissedAttempt(validationAttempt);
           if (!peerAnchorRef.current.active) {
             peerAnchorRef.current = { active: true, value: peerValue };
           }
@@ -188,30 +210,29 @@ function PortionInput({
           peerAnchorRef.current = { active: false, value: null };
           onPreview?.(null);
           if (activeEditing === null && raw === formattedValue) {
-            setError(false);
+            setBlurError(false);
+            setDismissedAttempt(validationAttempt);
             return;
           }
           const number = Number(raw);
           if (!raw) {
             onCommit(null);
             setEditing(null);
-            setError(false);
+            setBlurError(false);
+            setDismissedAttempt(validationAttempt);
             return;
           }
           if (!Number.isFinite(number) || number < 0.1 || number > 5000) {
-            setError(true);
+            setBlurError(true);
             return;
           }
           onCommit(number, anchor);
           setEditing(null);
-          setError(false);
+          setBlurError(false);
+          setDismissedAttempt(validationAttempt);
         }}
       />
-      {error && (
-        <small id={`${id}-error`} role="alert">
-          請輸入 0.1 至 5000 的份量。
-        </small>
-      )}
+      <FormFieldError as="small" id={fieldErrorId(id)} message={errorMessage} />
     </>
   );
 }
@@ -230,6 +251,7 @@ export function FoodEditor({
   mealContext,
   unitClassification,
   hasUnitProfile,
+  validationAttempt = 0,
   onNameChange,
   onPortionPreview,
   onPortionChange,
@@ -240,6 +262,8 @@ export function FoodEditor({
   onConfirmSeparateMilk,
 }: FoodEditorProps) {
   const [reselectingMilk, setReselectingMilk] = useState(false);
+  const [nameBlurred, setNameBlurred] = useState(false);
+  const [nameDismissedAttempt, setNameDismissedAttempt] = useState(0);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const unitSelectRef = useRef<HTMLSelectElement | null>(null);
   const firstMilkChoiceRef = useRef<HTMLButtonElement | null>(null);
@@ -247,6 +271,12 @@ export function FoodEditor({
   const { queueFocus } = useFocusHandoff();
   const nutrition = calculation.match;
   const fieldId = `food-${item.id}`;
+  const nameFieldId = `${fieldId}-name`;
+  const nameBlank = item.displayName.trim() === "";
+  const nameErrorMessage =
+    nameBlank && (nameBlurred || validationAttempt > nameDismissedAttempt)
+      ? FOOD_NAME_REQUIRED_ERROR
+      : "";
   const choseOther =
     item.userMilkTypeChoice === "other" ||
     item.otherMilkNotice === PHOTO_MILK_OTHER_REASON ||
@@ -298,10 +328,10 @@ export function FoodEditor({
           {number ?? (item.displayName.trim().slice(0, 1) || "＋")}
         </div>
         <div className="food-title-wrap">
-          <label htmlFor={`${fieldId}-name`}>食物名稱</label>
+          <label htmlFor={nameFieldId}>食物名稱</label>
           <input
             ref={nameInputRef}
-            id={`${fieldId}-name`}
+            id={nameFieldId}
             className="food-name-input"
             list="supported-foods"
             value={item.displayName}
@@ -309,10 +339,23 @@ export function FoodEditor({
             autoComplete="off"
             required
             maxLength={80}
+            {...fieldErrorAria(nameFieldId, nameErrorMessage)}
             onChange={(event) => {
+              const next = event.currentTarget.value;
               setReselectingMilk(false);
-              onNameChange(event.currentTarget.value);
+              setNameDismissedAttempt(validationAttempt);
+              if (next.trim() !== "") {
+                setNameBlurred(false);
+              }
+              onNameChange(next);
             }}
+            onBlur={() => {
+              setNameBlurred(true);
+            }}
+          />
+          <FormFieldError
+            id={fieldErrorId(nameFieldId)}
+            message={nameErrorMessage}
           />
         </div>
         <button
@@ -411,6 +454,7 @@ export function FoodEditor({
             value={item.portionMin}
             peerValue={item.portionMax}
             unit={item.unit}
+            validationAttempt={validationAttempt}
             onPreview={(preview, peerAnchor) =>
               onPortionPreview?.("portionMin", preview, peerAnchor)
             }
@@ -429,6 +473,7 @@ export function FoodEditor({
             value={item.portionMax}
             peerValue={item.portionMin}
             unit={item.unit}
+            validationAttempt={validationAttempt}
             onPreview={(preview, peerAnchor) =>
               onPortionPreview?.("portionMax", preview, peerAnchor)
             }

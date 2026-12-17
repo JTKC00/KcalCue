@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, type MutableRefObject } from "react";
+import { LiveRegion } from "./live-region";
 
 interface InstallEvent extends Event {
   prompt(): Promise<void>;
@@ -131,21 +132,29 @@ export function PwaControls({
   }
   const showInstallCard =
     visible || (!dismissed && (install || ios) && !installed);
-  if (!waiting && !showInstallCard && !message) return null;
+  const hasVisibleContent = Boolean(waiting || showInstallCard || message);
 
-  const content = (
-    <>
-      {waiting && (
-        <div className="journal-notice">
-          有新版本可用
-          <button
-            className="button button-secondary"
-            onClick={() => void update()}
-          >
-            保存草稿並更新
-          </button>
-        </div>
-      )}
+  return (
+    <div
+      className={asLandmark && hasVisibleContent ? "pwa-region" : undefined}
+      role={asLandmark && hasVisibleContent ? "complementary" : undefined}
+      aria-label={
+        asLandmark && hasVisibleContent ? "應用程式安裝與更新" : undefined
+      }
+    >
+      <LiveRegion politeness="polite" empty={!waiting}>
+        {waiting && (
+          <div className="journal-notice">
+            有新版本可用
+            <button
+              className="button button-secondary"
+              onClick={() => void update()}
+            >
+              保存草稿並更新
+            </button>
+          </div>
+        )}
+      </LiveRegion>
       {showInstallCard && (
         <section className="pwa-card journal-card">
           <h2>安裝 KcalCue</h2>
@@ -189,19 +198,9 @@ export function PwaControls({
           )}
         </section>
       )}
-      {message && (
-        <p className="journal-notice" role="status">
-          {message}
-        </p>
-      )}
-    </>
-  );
-
-  return asLandmark ? (
-    <aside className="pwa-region" aria-label="應用程式安裝與更新">
-      {content}
-    </aside>
-  ) : (
-    content
+      <LiveRegion politeness="polite" empty={!message}>
+        {message && <p className="journal-notice">{message}</p>}
+      </LiveRegion>
+    </div>
   );
 }

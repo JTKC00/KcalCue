@@ -359,7 +359,10 @@ main#main-content:focus:not(:focus-visible) {
   max-width: 100%;
 }
 
-.date-input-error {
+.date-input-error,
+.form-field-error,
+.journal-card .form-field-error {
+  margin: 0;
   color: var(--sign);
   font-size: 0.8125rem;
   font-weight: 700;
@@ -594,7 +597,9 @@ main#main-content:focus:not(:focus-visible) {
   flex: 1 1 220px;
 }
 
-.journal-notice[role="alert"] {
+.journal-notice[role="alert"],
+[role="alert"] > .journal-notice,
+.journal-notice.is-alert {
   border-color: var(--sign);
   box-shadow: inset 0 0 0 1px var(--sign);
 }
@@ -1542,7 +1547,8 @@ main#main-content:focus:not(:focus-visible) {
 }
 
 .metadata-grid > label,
-.metadata-grid > .metadata-date {
+.metadata-grid > .metadata-date,
+.metadata-grid > .metadata-time {
   min-width: 0;
   display: grid;
   gap: 4px;
@@ -2808,8 +2814,20 @@ main#main-content:focus:not(:focus-visible) {
   font-weight: 700;
 }
 
-.account-form p[role="status"]:empty {
-  display: none;
+.account-field {
+  display: grid;
+  gap: 6px;
+}
+
+.journal-card.account-form .account-error,
+.account-form .account-error {
+  margin: 0;
+  color: var(--sign);
+  font-weight: 700;
+}
+
+.account-form .account-status {
+  margin: 0;
 }
 
 /* ---------- Bottom navigation ---------- */

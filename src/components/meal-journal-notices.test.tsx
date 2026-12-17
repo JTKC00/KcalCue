@@ -319,9 +319,11 @@ it("keeps a blocked cloud save journal note and retries that same mutation", asy
     fireEvent.click(screen.getByRole("button", { name: "重試儲存" }));
   });
   await screen.findByRole("heading", { name: "今日飲食" });
-  await waitFor(() =>
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
-  );
+  await waitFor(() => {
+    expect(document.querySelector(".journal-notice")).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("");
+    expect(screen.getByRole("alert")).toHaveClass("sr-only");
+  });
   expect(fixture.save).toHaveBeenCalledOnce();
   expect(fixture.sync).toHaveBeenCalledWith("notice-user", true);
   await waitFor(() => expect(cache.draft).toBeNull());
@@ -862,4 +864,64 @@ it("does not leave an unsaved draft banner after viewing a saved meal without ed
     fireEvent.click(screen.getByRole("button", { name: "今日" }));
   });
   expect(screen.getByText("有一份未儲存草稿")).toBeVisible();
+});
+
+it("keeps notice live regions mounted while empty and announces deduplicated job.error sync failures assertively", async () => {
+  const mealA = record("叉燒飯");
+  const mealB = record("凍檸茶");
+  state.remote = [mealA, mealB];
+  await start();
+
+  const noticeRegion = screen.getByRole("region", { name: "系統通知" });
+  const politeSlot = within(noticeRegion).getByRole("status");
+  const assertiveSlot = within(noticeRegion).getByRole("alert");
+
+  expect(document.querySelector(".journal-notice")).not.toBeInTheDocument();
+  expect(politeSlot).toHaveAttribute("aria-live", "polite");
+  expect(politeSlot).toHaveAttribute("aria-atomic", "true");
+  expect(politeSlot).toHaveClass("sr-only");
+  expect(politeSlot).toHaveTextContent("");
+
+  expect(assertiveSlot).toHaveAttribute("aria-live", "assertive");
+  expect(assertiveSlot).toHaveAttribute("aria-atomic", "true");
+  expect(assertiveSlot).toHaveClass("sr-only");
+  expect(assertiveSlot).toHaveTextContent("");
+
+  // Populate two failed sync jobs (plus one duplicate record.id that must be deduplicated)
+  state = {
+    remote: [],
+    syncedAt: new Date().toISOString(),
+    jobs: [
+      {
+        id: "job-a-1",
+        kind: "save",
+        record: mealA,
+        expectedVersion: 1,
+        error: "conflict",
+      },
+      {
+        id: "job-a-2",
+        kind: "save",
+        record: mealA,
+        expectedVersion: 1,
+        error: "conflict",
+      },
+      {
+        id: "job-b-1",
+        kind: "save",
+        record: mealB,
+        expectedVersion: 1,
+        error: "invalid_request",
+      },
+    ],
+  };
+
+  await refresh();
+
+  // The same persistent assertive DOM node announces both deduplicated sync errors once
+  expect(within(noticeRegion).getByRole("alert")).toBe(assertiveSlot);
+  expect(assertiveSlot).toHaveClass("sr-only");
+  expect(assertiveSlot.textContent).toContain("叉燒飯");
+  expect(assertiveSlot.textContent).toContain("凍檸茶");
+  expect(assertiveSlot.textContent?.match(/叉燒飯/g)).toHaveLength(1);
 });

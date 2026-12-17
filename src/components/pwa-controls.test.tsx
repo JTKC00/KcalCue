@@ -60,20 +60,45 @@ it("activates a waiting service worker only after draft durability succeeds", as
   expect(screen.getByText("草稿已保留，正在更新…")).toBeVisible();
 });
 
-it("wraps content in a named complementary landmark when asLandmark is true and renders nothing when empty", async () => {
+it("wraps visible content in a named complementary landmark when asLandmark is true while keeping live regions mounted when empty", async () => {
   const beforeUpdate = vi.fn().mockResolvedValue(undefined);
-  const { container } = render(
+  render(
     <PwaControls visible={false} asLandmark beforeUpdate={beforeUpdate} />
   );
-  expect(container).toBeEmptyDOMElement();
 
-  offerUpdate(vi.fn());
+  // No landmark or visual notice chrome while empty, but polite live regions stay mounted
+  expect(
+    screen.queryByRole("complementary", { name: "應用程式安裝與更新" })
+  ).not.toBeInTheDocument();
+  expect(document.querySelector(".journal-notice")).not.toBeInTheDocument();
+  const initialLiveRegions = screen.getAllByRole("status");
+  expect(initialLiveRegions).toHaveLength(2);
+  for (const region of initialLiveRegions) {
+    expect(region).toHaveAttribute("aria-live", "polite");
+    expect(region).toHaveAttribute("aria-atomic", "true");
+    expect(region).toHaveClass("sr-only");
+    expect(region).toHaveTextContent("");
+  }
+
+  const postMessage = vi.fn();
+  offerUpdate(postMessage);
   const landmark = await screen.findByRole("complementary", {
     name: "應用程式安裝與更新",
   });
   expect(landmark).toContainElement(
     screen.getByRole("button", { name: "保存草稿並更新" })
   );
+  // Persistent live region updated in place without remounting
+  expect(screen.getAllByRole("status")[0]).toBe(initialLiveRegions[0]);
+  expect(initialLiveRegions[0]).not.toHaveClass("sr-only");
+  expect(initialLiveRegions[0]).toHaveTextContent("有新版本可用");
+
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿並更新" }));
+  await waitFor(() =>
+    expect(initialLiveRegions[1]).toHaveTextContent("草稿已保留，正在更新…")
+  );
+  expect(screen.getAllByRole("status")[1]).toBe(initialLiveRegions[1]);
+  expect(initialLiveRegions[1]).not.toHaveClass("sr-only");
 });
 
 it("preserves install prompt, waiting update, and draft protection when mount position changes", async () => {
