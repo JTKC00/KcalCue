@@ -823,7 +823,7 @@ for (const viewport of [
       page.getByRole("button", { name: "新增食物", exact: true })
     ).toBeFocused();
 
-    // 7. In-place photo toggles: 移除草稿圖片 on unsaved draft focuses #meal-journal-note without remounting KcalCueApp.
+    // 7. 移除草稿圖片 on an unsaved draft remounts KcalCueApp (clearing its selected file) and focuses #meal-journal-note.
     await page.evaluate(() => {
       const editorRoot = document.querySelector(".editor-fields > *");
       if (editorRoot) {
@@ -843,10 +843,16 @@ for (const viewport of [
         (HTMLElement & { __mountToken?: string }) | null;
       return editorRoot?.__mountToken === "alive-draft";
     });
-    expect(draftMountAlive).toBe(true);
+    expect(draftMountAlive).toBe(false);
+    // With no foods left, the remounted editor is back on the photo picker.
+    await expect(
+      page.getByRole("heading", { name: "影相或者揀相", exact: true })
+    ).toBeVisible();
 
     // 8. Save a meal with a saved photo, reopen it, and verify 移除已保存圖片 <-> 保留原附圖 stay in place.
-    await page.getByRole("button", { name: "新增食物", exact: true }).click();
+    await page
+      .getByRole("button", { name: "手動加入食物", exact: true })
+      .click();
     await page
       .getByRole("combobox", { name: "食物名稱", exact: true })
       .fill("白飯");

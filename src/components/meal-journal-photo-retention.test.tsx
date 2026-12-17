@@ -462,7 +462,8 @@ it("updates saved and draft photo flags in place without remounting KcalCueApp a
     editorProbe
   );
 
-  // Select a draft photo and remove it in place without remounting KcalCueApp.
+  // Removing a draft photo remounts KcalCueApp (it holds the selected file)
+  // and still hands focus to the saved-photo toggle.
   fireEvent.click(editorProbe);
   const removeDraftBtn = await screen.findByRole("button", {
     name: "移除草稿圖片",
@@ -473,7 +474,7 @@ it("updates saved and draft photo flags in place without remounting KcalCueApp a
   expect(document.activeElement).toBe(
     screen.getByRole("button", { name: "移除已保存圖片" })
   );
-  expect(screen.getByRole("button", { name: "模擬AI起草並選圖" })).toBe(
+  expect(screen.getByRole("button", { name: "模擬AI起草並選圖" })).not.toBe(
     editorProbe
   );
 });

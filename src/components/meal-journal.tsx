@@ -2844,20 +2844,20 @@ export function MealJournal({
                     type="button"
                     disabled={busy}
                     onClick={() => {
-                      updateDraftPhoto(
-                        (value) => ({
-                          ...value,
-                          photo: undefined,
-                          photoPath: null,
-                          savePhoto: false,
-                        }),
-                        [
-                          removeSavedPhotoButtonRef,
-                          keepSavedPhotoButtonRef,
-                          photoPickerButtonRef,
-                          "#meal-journal-note",
-                        ]
-                      );
+                      // Remount the editor: KcalCueApp keeps its own selected
+                      // file, which only a remount clears.
+                      openDraft({
+                        ...draft,
+                        photo: undefined,
+                        photoPath: null,
+                        savePhoto: false,
+                      });
+                      queueEditorFocus([
+                        removeSavedPhotoButtonRef,
+                        keepSavedPhotoButtonRef,
+                        photoPickerButtonRef,
+                        "#meal-journal-note",
+                      ]);
                       setNotice("已移除草稿圖片。");
                     }}
                   >
