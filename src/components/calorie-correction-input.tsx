@@ -1,6 +1,7 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useRef } from "react";
+import { useFocusHandoff } from "@/lib/a11y/use-focus-handoff";
 import {
   MAX_MANUAL_KCAL,
   type MealCalorieCorrection,
@@ -23,6 +24,9 @@ export function CalorieCorrectionInput({
   onChange,
 }: Props) {
   const id = useId();
+  const manualInputRef = useRef<HTMLInputElement | null>(null);
+  const openManualButtonRef = useRef<HTMLButtonElement | null>(null);
+  const { queueFocus } = useFocusHandoff();
   const active = input !== undefined || correction != null;
   const raw = input ?? (correction ? String(correction.kcal) : "");
   const kcal = Number(raw);
@@ -58,6 +62,7 @@ export function CalorieCorrectionInput({
               disabled={disabled}
               value={raw}
               ref={(field) => {
+                manualInputRef.current = field;
                 field?.setCustomValidity(
                   valid ? "" : "請重新填寫 0 至 20,000 的整數，或恢復參考估算。"
                 );
@@ -92,21 +97,24 @@ export function CalorieCorrectionInput({
             className="button button-secondary"
             type="button"
             disabled={disabled}
-            onClick={() =>
-              onChange({ calorieCorrection: null, calorieInput: undefined })
-            }
+            onClick={() => {
+              queueFocus(openManualButtonRef);
+              onChange({ calorieCorrection: null, calorieInput: undefined });
+            }}
           >
             恢復參考估算
           </button>
         </>
       ) : (
         <button
+          ref={openManualButtonRef}
           className="button button-secondary"
           type="button"
           disabled={disabled}
-          onClick={() =>
-            onChange({ calorieCorrection: null, calorieInput: "" })
-          }
+          onClick={() => {
+            queueFocus(manualInputRef);
+            onChange({ calorieCorrection: null, calorieInput: "" });
+          }}
         >
           自行填寫本餐卡路里
         </button>

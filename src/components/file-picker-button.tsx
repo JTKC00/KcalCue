@@ -10,6 +10,7 @@ import {
 type FilePickerButtonBaseProps = {
   className?: string;
   disabled?: boolean;
+  buttonRef?: RefObject<HTMLButtonElement | null>;
   children: ReactNode;
 };
 
@@ -35,6 +36,7 @@ export function FilePickerButton({
   capture,
   className = "button button-secondary",
   disabled = false,
+  buttonRef,
   inputRef,
   onFileSelected,
   children,
@@ -65,6 +67,7 @@ export function FilePickerButton({
         />
       )}
       <button
+        ref={buttonRef}
         className={className}
         type="button"
         disabled={disabled}

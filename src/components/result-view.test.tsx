@@ -6,7 +6,10 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { copy } from "@/content/zh-HK";
-import { createEditableFoodItems } from "@/lib/domain/editable-meal";
+import {
+  createEditableFoodItems,
+  type UnitPortionMemory,
+} from "@/lib/domain/editable-meal";
 import { foodAnalysisSchema } from "@/lib/domain/food-analysis";
 import { SUSPECTED_DUPLICATE_MILK_NOTICE } from "@/lib/domain/milk-dedupe";
 import { mealPlantMilkContext } from "@/lib/nutrition/canonical";
@@ -544,5 +547,185 @@ describe("ResultView coverage copy", () => {
         unitSelect.querySelectorAll('optgroup[label="需手動填寫份量"] option')
       ).map((opt) => opt.getAttribute("value"))
     ).toEqual(expect.arrayContaining(["g", "cup"]));
+  });
+
+  it("transfers focus across milk chooser, unit restore, separate milk confirmation, and food deletion", async () => {
+    const { useState } = await import("react");
+    const user = userEvent.setup();
+    const provider = new LocalNutritionProvider();
+    const analysis = foodAnalysisSchema.parse({
+      analysisStatus: "success",
+      foods: [
+        {
+          ...food("白飯", "cooked white rice"),
+          portionMin: 150,
+          portionMax: 200,
+          unit: "g" as const,
+        },
+        {
+          ...food("牛奶", "milk"),
+          portionMin: 250,
+          portionMax: 250,
+          unit: "ml" as const,
+        },
+        {
+          ...food("燕麥奶", "oat milk"),
+          portionMin: 250,
+          portionMax: 250,
+          unit: "ml" as const,
+          suspectedDuplicateMilk: true,
+        },
+      ],
+      uncertaintyReasons: [],
+      visibleEvidence: [],
+      estimatedInformation: [],
+      unknownInformation: [],
+    });
+    const initialItems = createEditableFoodItems(
+      analysis.foods,
+      analysis.foods.map((item) =>
+        provider.resolve({
+          ...item,
+          portionMin: item.portionMin ?? 100,
+          portionMax: item.portionMax ?? 100,
+          entrySource: "photo",
+        })
+      )
+    ).map((item) => ({
+      ...item,
+      entrySource: "photo" as const,
+    }));
+
+    function InteractiveResult() {
+      const [items, setItems] = useState(initialItems);
+      const [unitPortionMemory, setUnitPortionMemory] =
+        useState<UnitPortionMemory>({});
+      return (
+        <ResultView
+          analysis={analysis}
+          items={items}
+          unitPortionMemory={unitPortionMemory}
+          mode="live"
+          previewUrl={null}
+          previewFailed={false}
+          isHeic={false}
+          onNameChange={noop}
+          onPortionChange={noop}
+          onUnitChange={(id, unit) => {
+            if (unit === "piece") {
+              setUnitPortionMemory((prev) => ({
+                ...prev,
+                [id]: {
+                  byUnit: {
+                    g: {
+                      unit: "g",
+                      portionMin: 150,
+                      portionMax: 200,
+                      originalPortionMin: 150,
+                      originalPortionMax: 200,
+                    },
+                  },
+                  unknownReason: "unconvertible_switch",
+                  lastKnownUnit: "g",
+                },
+              }));
+            } else {
+              setUnitPortionMemory((prev) => ({
+                ...prev,
+                [id]: {
+                  byUnit: prev[id]?.byUnit ?? {},
+                  lastKnownUnit: unit,
+                },
+              }));
+            }
+            setItems((prev) =>
+              prev.map((item) =>
+                item.id === id
+                  ? {
+                      ...item,
+                      unit,
+                      portionMin: unit === "piece" ? null : 150,
+                      portionMax: unit === "piece" ? null : 200,
+                    }
+                  : item
+              )
+            );
+          }}
+          onPreset={noop}
+          onDelete={(id) =>
+            setItems((prev) => prev.filter((item) => item.id !== id))
+          }
+          onMilkChoice={(id, choice) =>
+            setItems((prev) =>
+              prev.map((item) =>
+                item.id === id ? { ...item, userMilkTypeChoice: choice } : item
+              )
+            )
+          }
+          onConfirmSeparateMilk={(id) =>
+            setItems((prev) =>
+              prev.map((item) =>
+                item.id === id
+                  ? { ...item, suspectedDuplicateMilk: undefined }
+                  : item
+              )
+            )
+          }
+          onAdd={noop}
+          onReset={noop}
+        />
+      );
+    }
+
+    render(<InteractiveResult />);
+
+    // 1. Selecting a milk choice focuses 重新選擇飲品種類.
+    await user.click(screen.getByRole("button", { name: "燕麥奶" }));
+    const rechooseBtn = screen.getByRole("button", {
+      name: "重新選擇飲品種類",
+    });
+    expect(document.activeElement).toBe(rechooseBtn);
+
+    // 2. Opening milk chooser focuses the first choice button; cancelling returns focus.
+    await user.click(rechooseBtn);
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "全脂牛奶" })
+    );
+    await user.click(screen.getByRole("button", { name: "取消" }));
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "重新選擇飲品種類" })
+    );
+
+    // 3. Restoring an unconvertible unit focuses the unit <select>.
+    const unitSelects = screen.getAllByLabelText("單位");
+    await user.selectOptions(unitSelects[0], "piece");
+    const restoreBtn = screen.getByRole("button", {
+      name: /切回「.*」還原份量/,
+    });
+    await user.click(restoreBtn);
+    expect(document.activeElement).toBe(screen.getAllByLabelText("單位")[0]);
+
+    // 4. Confirming separate milk focuses that card's food name input.
+    await user.click(screen.getByRole("button", { name: "係另一份，計入" }));
+    const nameInputs = screen.getAllByLabelText("食物名稱");
+    expect(document.activeElement).toBe(nameInputs[2]);
+
+    // 5. Deleting a middle card focuses the next card's name input.
+    await user.click(screen.getByRole("button", { name: "刪除 牛奶" }));
+    expect(document.activeElement).toBe(
+      screen.getAllByLabelText("食物名稱")[1]
+    );
+
+    // 6. Deleting the last card focuses the previous card's name input.
+    await user.click(screen.getByRole("button", { name: "刪除 燕麥奶" }));
+    expect(document.activeElement).toBe(
+      screen.getAllByLabelText("食物名稱")[0]
+    );
+
+    // 7. Deleting the only remaining card focuses 新增食物.
+    await user.click(screen.getByRole("button", { name: "刪除 白飯" }));
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: copy.addFood })
+    );
   });
 });
