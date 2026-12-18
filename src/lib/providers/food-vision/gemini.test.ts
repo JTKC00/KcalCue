@@ -220,4 +220,70 @@ describe("GeminiFoodVisionProvider", () => {
     ).resolves.toMatchObject({ analysisStatus: "success" });
     expect(generateContentMock).toHaveBeenCalledOnce();
   });
+
+  it("preserves the mapped FoodVisionError when diagnostic logging throws", async () => {
+    vi.mocked(console.error).mockImplementation(() => {
+      throw new Error("diagnostic sink failed");
+    });
+    generateContentMock.mockRejectedValueOnce(new MockApiError(429));
+
+    await expect(
+      provider().analyzeImage({ data: jpeg, mimeType: "image/jpeg" })
+    ).rejects.toMatchObject({
+      name: "FoodVisionError",
+      code: "rate_limited",
+      message: "Gemini rate limit reached.",
+      diagnostic: {
+        stage: "gemini_request",
+        httpStatus: 429,
+        openaiErrorCode: null,
+      },
+    });
+  });
+
+  it.each([
+    ["Request is unauthenticated", "invalid_key"],
+    ["Request is unauthorized", "unknown"],
+    ["The model `gemini-3.8-flash` is not supported", "model_unavailable"],
+    ["Invalid inline_data payload", "image_rejected"],
+  ])(
+    "classifies Gemini HTTP 400 from its message: %s",
+    async (message, code) => {
+      generateContentMock.mockRejectedValueOnce(new MockApiError(400, message));
+
+      await expect(
+        provider().analyzeImage({ data: jpeg, mimeType: "image/jpeg" })
+      ).rejects.toMatchObject({ name: "FoodVisionError", code });
+    }
+  );
+
+  it("records providerErrorCode with null openaiErrorCode on Gemini diagnostics", async () => {
+    generateContentMock.mockRejectedValueOnce(
+      new MockApiError(
+        400,
+        JSON.stringify({
+          error: {
+            message: "Request contains an invalid argument.",
+            code: "INVALID_ARGUMENT",
+          },
+        })
+      )
+    );
+
+    const error = await provider()
+      .analyzeImage({ data: jpeg, mimeType: "image/jpeg" })
+      .catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({
+      name: "FoodVisionError",
+      code: "unknown",
+      diagnostic: {
+        stage: "gemini_request",
+        httpStatus: 400,
+        openaiErrorCode: null,
+        providerErrorCode: "INVALID_ARGUMENT",
+        safeMessage: "Request contains an invalid argument.",
+      },
+    });
+  });
 });
