@@ -2846,12 +2846,16 @@ export function MealJournal({
                     onClick={() => {
                       // Remount the editor: KcalCueApp keeps its own selected
                       // file, which only a remount clears.
-                      openDraft({
-                        ...draft,
-                        photo: undefined,
-                        photoPath: null,
-                        savePhoto: false,
-                      });
+                      openDraft(
+                        {
+                          ...draft,
+                          photo: undefined,
+                          photoPath: null,
+                          savePhoto: false,
+                        },
+                        manual,
+                        savedDraftBaseline
+                      );
                       queueEditorFocus([
                         removeSavedPhotoButtonRef,
                         keepSavedPhotoButtonRef,
