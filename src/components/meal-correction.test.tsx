@@ -8,6 +8,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEditableFoodItems } from "@/lib/domain/editable-meal";
 import {
@@ -473,5 +474,128 @@ describe("meal identity correction", () => {
       portionMax: null,
       nutritionMatch: null,
     });
+  });
+
+  it("clears invalid portion state when clicking the same-value regular preset", () => {
+    const changed = vi.fn();
+    render(
+      <KcalCueApp
+        initialProviderMode="live"
+        initialDraft={draft()}
+        onDraftChange={changed}
+      />
+    );
+    const min = screen.getByLabelText("最少份量") as HTMLInputElement;
+    fireEvent.change(min, { target: { value: "0" } });
+    fireEvent.blur(min);
+    expect(min).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "請輸入 0.1 至 5000 的份量。"
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "普通" }));
+    expect(min).not.toHaveAttribute("aria-invalid");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(min).toHaveValue(100);
+  });
+
+  it("clears invalid portion state when clicking a value-changing preset", () => {
+    const changed = vi.fn();
+    render(
+      <KcalCueApp
+        initialProviderMode="live"
+        initialDraft={draft()}
+        onDraftChange={changed}
+      />
+    );
+    const max = screen.getByLabelText("最多份量") as HTMLInputElement;
+    fireEvent.change(max, { target: { value: "6000" } });
+    fireEvent.blur(max);
+    expect(max).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "請輸入 0.1 至 5000 的份量。"
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "少 -25%" }));
+    expect(max).not.toHaveAttribute("aria-invalid");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(max).toHaveValue(changed.mock.lastCall![0].items[0].portionMax);
+  });
+
+  it("clears invalid portion state on unit change and does not resurrect it on switch-back", () => {
+    const changed = vi.fn();
+    render(
+      <KcalCueApp
+        initialProviderMode="live"
+        initialDraft={draft()}
+        onDraftChange={changed}
+      />
+    );
+    const min = screen.getByLabelText("最少份量") as HTMLInputElement;
+    const unit = screen.getByLabelText("單位") as HTMLSelectElement;
+
+    fireEvent.change(min, { target: { value: "0" } });
+    fireEvent.blur(min);
+    expect(min).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+
+    fireEvent.change(unit, { target: { value: "ml" } });
+    expect(min).not.toHaveAttribute("aria-invalid");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    fireEvent.change(unit, { target: { value: "g" } });
+    expect(min).not.toHaveAttribute("aria-invalid");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(min).toHaveValue(100);
+  });
+
+  it("clears invalid portion state when the peer portion field is cleared", () => {
+    const changed = vi.fn();
+    render(
+      <KcalCueApp
+        initialProviderMode="live"
+        initialDraft={draft()}
+        onDraftChange={changed}
+      />
+    );
+    const min = screen.getByLabelText("最少份量") as HTMLInputElement;
+    const max = screen.getByLabelText("最多份量") as HTMLInputElement;
+
+    fireEvent.change(max, { target: { value: "6000" } });
+    fireEvent.blur(max);
+    expect(max).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+
+    fireEvent.change(min, { target: { value: "" } });
+    fireEvent.blur(min);
+    expect(max).not.toHaveAttribute("aria-invalid");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(max).toHaveValue(null);
+    expect(max.value).toBe("");
+  });
+
+  it("preserves the decimal point when typing 1. followed by 5 during live preview commits", async () => {
+    vi.useRealTimers();
+    const user = userEvent.setup();
+    const changed = vi.fn();
+    render(
+      <KcalCueApp
+        initialProviderMode="live"
+        initialDraft={draft()}
+        onDraftChange={changed}
+      />
+    );
+    const min = screen.getByLabelText("最少份量") as HTMLInputElement;
+    await user.clear(min);
+    await user.type(min, "1.");
+    expect(changed.mock.lastCall![0].items[0].portionMin).toBe(1);
+
+    await user.keyboard("5");
+    expect(min).toHaveValue(1.5);
+    expect(changed.mock.lastCall![0].items[0].portionMin).toBe(1.5);
+
+    fireEvent.blur(min);
+    expect(min).toHaveValue(1.5);
+    expect(changed.mock.lastCall![0].items[0].portionMin).toBe(1.5);
   });
 });

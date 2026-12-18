@@ -86,11 +86,23 @@ function selectPortion(input: HTMLInputElement) {
   input.select();
 }
 
+function editingMatchesValue(
+  editing: string | null,
+  value: number | null
+): boolean {
+  if (editing === null || value === null || editing.trim() === "") {
+    return false;
+  }
+  const parsed = Number(editing);
+  return Number.isFinite(parsed) && parsed === value;
+}
+
 function PortionInput({
   id,
   value,
   peerValue,
   unit,
+  resetVersion,
   onPreview,
   onCommit,
 }: {
@@ -98,24 +110,45 @@ function PortionInput({
   value: number | null;
   peerValue: number | null;
   unit: PortionUnit;
+  resetVersion: number;
   onPreview?: (
     preview: PortionPreviewUpdate | null,
     peerAnchor?: number | null
   ) => void;
   onCommit: (value: number | null, peerAnchor?: number | null) => void;
 }) {
-  const [editing, setEditing] = useState<{
-    text: string;
-    unit: PortionUnit;
-  } | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState(false);
+  const [syncedProps, setSyncedProps] = useState({
+    value,
+    unit,
+    resetVersion,
+  });
   const peerAnchorRef = useRef<{ active: boolean; value: number | null }>({
     active: false,
     value: null,
   });
-  const activeEditing = editing && editing.unit === unit ? editing.text : null;
+
+  const unitOrResetChanged =
+    syncedProps.unit !== unit || syncedProps.resetVersion !== resetVersion;
+  const valueChanged = syncedProps.value !== value;
+
+  if (unitOrResetChanged || valueChanged) {
+    setSyncedProps({ value, unit, resetVersion });
+    if (unitOrResetChanged) {
+      if (editing !== null) setEditing(null);
+      if (error) setError(false);
+    } else if (
+      valueChanged &&
+      (error || !editingMatchesValue(editing, value))
+    ) {
+      if (editing !== null) setEditing(null);
+      if (error) setError(false);
+    }
+  }
+
   const formattedValue = value == null ? "" : formatDisplayPortion(value, unit);
-  const shown = activeEditing ?? formattedValue;
+  const shown = editing ?? formattedValue;
   return (
     <>
       <input
@@ -155,7 +188,7 @@ function PortionInput({
             inputType
           );
           input.dataset.portionOnFocus = next;
-          setEditing({ text: next, unit });
+          setEditing(next);
           setError(false);
           if (!peerAnchorRef.current.active) {
             peerAnchorRef.current = { active: true, value: peerValue };
@@ -187,7 +220,7 @@ function PortionInput({
             : undefined;
           peerAnchorRef.current = { active: false, value: null };
           onPreview?.(null);
-          if (activeEditing === null && raw === formattedValue) {
+          if (editing === null && raw === formattedValue) {
             setError(false);
             return;
           }
@@ -240,6 +273,7 @@ export function FoodEditor({
   onConfirmSeparateMilk,
 }: FoodEditorProps) {
   const [reselectingMilk, setReselectingMilk] = useState(false);
+  const [portionResetVersion, setPortionResetVersion] = useState(0);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const unitSelectRef = useRef<HTMLSelectElement | null>(null);
   const firstMilkChoiceRef = useRef<HTMLButtonElement | null>(null);
@@ -395,7 +429,10 @@ export function FoodEditor({
               key={preset}
               type="button"
               disabled={item.portionMin === null}
-              onClick={() => onPreset(preset)}
+              onClick={() => {
+                setPortionResetVersion((version) => version + 1);
+                onPreset(preset);
+              }}
             >
               {presetLabels[preset]}
             </button>
@@ -411,6 +448,7 @@ export function FoodEditor({
             value={item.portionMin}
             peerValue={item.portionMax}
             unit={item.unit}
+            resetVersion={portionResetVersion}
             onPreview={(preview, peerAnchor) =>
               onPortionPreview?.("portionMin", preview, peerAnchor)
             }
@@ -429,6 +467,7 @@ export function FoodEditor({
             value={item.portionMax}
             peerValue={item.portionMin}
             unit={item.unit}
+            resetVersion={portionResetVersion}
             onPreview={(preview, peerAnchor) =>
               onPortionPreview?.("portionMax", preview, peerAnchor)
             }
