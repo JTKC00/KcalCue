@@ -5,25 +5,9 @@ import { HttpError } from "@/lib/server/auth";
 import { accountPath } from "./admin";
 import { checkedAttachedPhotoAsset } from "./meals";
 import { photoAssetRef } from "./photo-assets";
+import { runPhotoAssetScanBatch } from "./photo-scanner";
 
 const cursorPath = "kcalcuePhotoAttachedTombstones/current";
-const assetPath = /^kcalcueUsers\/([^/]+)\/photoAssets\/([0-9a-fA-F-]{36})$/;
-
-function validCursorPath(path: unknown): path is string {
-  if (
-    typeof path !== "string" ||
-    path.length > 1024 ||
-    /[\x00-\x1f]/u.test(path)
-  )
-    return false;
-  const segments = path.split("/");
-  return (
-    segments.length >= 2 &&
-    segments.length % 2 === 0 &&
-    segments.every(Boolean) &&
-    segments.at(-2) === "photoAssets"
-  );
-}
 
 export type AttachedTombstoneResult =
   "deleting" | "meal_not_deleted" | "not_attached";
@@ -83,52 +67,18 @@ export async function runAttachedPhotoTombstoneBatch(
   db: Firestore,
   maxItems = 5
 ): Promise<AttachedTombstoneBatchResult> {
-  if (!Number.isInteger(maxItems) || maxItems < 1 || maxItems > 10)
-    throw new HttpError(400, "invalid_photo_tombstone_batch");
-  const cursorRef = db.doc(cursorPath);
-  const previous = (await cursorRef.get()).data()?.lastPath ?? null;
-  if (previous !== null && !validCursorPath(previous))
-    throw new HttpError(503, "photo_tombstone_cursor_corrupt");
-  const base = db
-    .collectionGroup("photoAssets")
-    .where("state", "==", "attached")
-    .orderBy(FieldPath.documentId());
-  let page = await (previous === null ? base : base.startAfter(previous))
-    .limit(maxItems)
-    .get();
-  let wrapped = false;
-  if (page.empty && previous !== null) {
-    page = await base.limit(maxItems).get();
-    wrapped = true;
-  }
-  const next = page.docs.at(-1)?.ref.path ?? null;
-  await db.runTransaction(async (tx) => {
-    const current = await tx.get(cursorRef);
-    if ((current.data()?.lastPath ?? null) !== previous)
-      throw new HttpError(409, "photo_tombstone_cursor_conflict");
-    tx.set(cursorRef, { lastPath: next, updatedAt: Timestamp.now() });
+  return runPhotoAssetScanBatch<AttachedTombstoneResult>({
+    db,
+    cursorPath,
+    query: db
+      .collectionGroup("photoAssets")
+      .where("state", "==", "attached")
+      .orderBy(FieldPath.documentId()),
+    maxItems,
+    invalidBatchCode: "invalid_photo_tombstone_batch",
+    cursorCorruptCode: "photo_tombstone_cursor_corrupt",
+    cursorConflictCode: "photo_tombstone_cursor_conflict",
+    processItem: (uid, uploadId) =>
+      reconcileAttachedPhotoTombstone(db, uid, uploadId),
   });
-  const outcomes: AttachedTombstoneBatchResult["outcomes"] = [];
-  for (const doc of page.docs) {
-    const match = assetPath.exec(doc.ref.path);
-    if (!match) {
-      outcomes.push({ path: doc.ref.path, result: "invalid_path" });
-      continue;
-    }
-    try {
-      const result = await reconcileAttachedPhotoTombstone(
-        db,
-        match[1],
-        match[2]
-      );
-      outcomes.push({ path: doc.ref.path, result });
-    } catch (error) {
-      outcomes.push({
-        path: doc.ref.path,
-        result: "error",
-        code: error instanceof HttpError ? error.code : "service_unavailable",
-      });
-    }
-  }
-  return { scanned: page.size, wrapped, cursor: next, outcomes };
 }
