@@ -3,21 +3,23 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
-      - "!docs/research/nutrition-coverage-baseline.json"
-      - "!docs/research/nutrition-coverage-baseline.md"
-      - "LICENSE"
-      - ".gitignore"
+    paths:
+      - "**"
+      - "!**.md"
+      - "!docs/**"
+      - "!LICENSE"
+      - "!.gitignore"
+      - "docs/research/nutrition-coverage-baseline.json"
+      - "docs/research/nutrition-coverage-baseline.md"
   pull_request:
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
-      - "!docs/research/nutrition-coverage-baseline.json"
-      - "!docs/research/nutrition-coverage-baseline.md"
-      - "LICENSE"
-      - ".gitignore"
+    paths:
+      - "**"
+      - "!**.md"
+      - "!docs/**"
+      - "!LICENSE"
+      - "!.gitignore"
+      - "docs/research/nutrition-coverage-baseline.json"
+      - "docs/research/nutrition-coverage-baseline.md"
 
 permissions:
   contents: read
