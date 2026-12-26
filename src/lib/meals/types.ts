@@ -15,8 +15,7 @@ import {
   analysisProvenanceMetadataSchema,
   type AnalysisProvenance,
 } from "@/lib/domain/analysis-provenance";
-import { NutritionService } from "@/lib/nutrition/service";
-import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
+import { calculateMealCached } from "./nutrition-cache";
 import {
   classifyMealCoverage,
   displayFoodCalories,
@@ -215,10 +214,9 @@ export const mealInputSchema = z.object({
   photoAction: photoActionSchema.optional(),
 });
 export function dayNutrition(records: MealRecord[]) {
-  const service = new NutritionService(new LocalNutritionProvider());
   const perMeal = records
     .filter((r) => r.mode !== "demo")
-    .map((r) => service.calculateMeal(r.items));
+    .map((r) => calculateMealCached(r.items));
   const foods = perMeal.flatMap((calculated) => calculated.foods);
   const totals = {
     calories: { min: 0, max: 0 },

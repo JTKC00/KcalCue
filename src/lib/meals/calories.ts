@@ -3,8 +3,7 @@ import {
   effectivePortion,
   type EditableFoodItem,
 } from "@/lib/domain/editable-meal";
-import { NutritionService } from "@/lib/nutrition/service";
-import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
+import { calculateMealCached } from "./nutrition-cache";
 import {
   classifyMealCoverage,
   displayFoodCalories,
@@ -108,9 +107,7 @@ export function mealCalories(meal: CalorieMeal): MealCalorieSummary {
   if (hasUnknownConfirmedPortion(meal.items)) {
     return { ...unknown, coverage: "insufficient" };
   }
-  const reference = new NutritionService(
-    new LocalNutritionProvider()
-  ).calculateMeal(meal.items);
+  const reference = calculateMealCached(meal.items);
   const coverage = mealReferenceEligibility(reference);
   if (!mealShowsTotal(coverage)) {
     return { ...unknown, coverage };
@@ -141,7 +138,6 @@ export interface DayCalorieSummary {
 
 export function dayCalories(records: CalorieMeal[]): DayCalorieSummary {
   const meals = records.filter((record) => record.mode !== "demo");
-  const service = new NutritionService(new LocalNutritionProvider());
   let range: NutrientRange | null = null;
   let manualCount = 0;
   let referenceCount = 0;
@@ -175,7 +171,7 @@ export function dayCalories(records: CalorieMeal[]): DayCalorieSummary {
       continue;
     }
 
-    const reference = service.calculateMeal(meal.items);
+    const reference = calculateMealCached(meal.items);
     let mealCalorieIncluded = 0;
     let mealConfirmedCount = 0;
     for (const food of reference.foods) {
