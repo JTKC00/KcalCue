@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import "fake-indexeddb/auto";
 import { newDraft, type MealRecord } from "./types";
 import {
@@ -8,6 +8,7 @@ import {
   enqueuePhotoMeal,
   markPhotoUploadStaged,
   readPhotoPayload,
+  replaceExpiredPhotoJobAndPayload,
   type PendingMeal,
   type PhotoUploadIntent,
 } from "./outbox";
@@ -264,5 +265,65 @@ describe("photo outbox transaction", () => {
       oldTab.close();
     }
     expect((await changeSyncState("a")).jobs).toEqual([]);
+  });
+
+  it("aborts cleanly on unexpected throws inside guarded transaction callbacks", async () => {
+    const first = job("a");
+    await enqueuePhotoMeal("a", first, photo("original"));
+
+    const replacementUploadId = crypto.randomUUID();
+    await expect(
+      replaceExpiredPhotoJobAndPayload(
+        "a",
+        first.photoUpload.uploadId,
+        replacementUploadId,
+        photo("replacement"),
+        () => {
+          throw new Error("unexpected replace failure");
+        }
+      )
+    ).rejects.toThrow("unexpected replace failure");
+
+    expect((await changeSyncState("a")).jobs).toHaveLength(1);
+    expect(
+      await (await readPhotoPayload("a", first.photoUpload.uploadId))?.text()
+    ).toBe("original");
+    expect(await readPhotoPayload("a", replacementUploadId)).toBeNull();
+
+    const second = job("a");
+    const putSpy = vi
+      .spyOn(IDBObjectStore.prototype, "put")
+      .mockImplementationOnce(() => {
+        throw new Error("unexpected payload write failure");
+      });
+    try {
+      await expect(
+        enqueuePhotoMeal("a", second, photo("second"))
+      ).rejects.toThrow("unexpected payload write failure");
+    } finally {
+      putSpy.mockRestore();
+    }
+
+    expect((await changeSyncState("a")).jobs.map((item) => item.id)).toEqual([
+      first.id,
+    ]);
+    expect(await readPhotoPayload("a", second.photoUpload.uploadId)).toBeNull();
+
+    const stagePutSpy = vi
+      .spyOn(IDBObjectStore.prototype, "put")
+      .mockImplementationOnce(() => {
+        throw new Error("unexpected stage write failure");
+      });
+    try {
+      await expect(
+        markPhotoUploadStaged("a", first.photoUpload.uploadId)
+      ).rejects.toThrow("unexpected stage write failure");
+    } finally {
+      stagePutSpy.mockRestore();
+    }
+
+    expect((await changeSyncState("a")).jobs[0].photoUpload?.status).toBe(
+      "pending"
+    );
   });
 });
