@@ -22,7 +22,11 @@ import { KcalCueApp } from "./kcalcue-app";
 
 const mocks = vi.hoisted(() => ({
   previousMeal: vi.fn(),
-  commitMeal: vi.fn(async (_db, _uid, record) => record),
+  commitMeal: vi.fn(async (_db, _uid, record) => ({
+    record,
+    revision: "rev-next",
+    previousRevision: "rev-prev",
+  })),
   pending: [] as Array<{
     resolve: (match: NutritionMatch) => void;
     local: NutritionMatch;

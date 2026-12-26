@@ -4,12 +4,20 @@ import "fake-indexeddb/auto";
 import { createEditableFoodItems } from "@/lib/domain/editable-meal";
 import { foodEstimateSchema } from "@/lib/domain/food-analysis";
 import { demoFoodAnalysis } from "@/lib/providers/food-vision/demo";
-import { CURRENT_MEAL_SCHEMA_VERSION, dayNutrition, newDraft } from "./types";
+import {
+  CURRENT_MEAL_SCHEMA_VERSION,
+  dayNutrition,
+  newDraft,
+  type MealRecord,
+} from "./types";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
 import { MealRepository } from "./repository";
 import { changeSyncState, clearSyncState, readPhotoPayload } from "./outbox";
 import { dayCalories } from "./calories";
 import { provenance } from "@/test/provenance-fixture";
+import { commitMeal, deleteMeal, listMealPage } from "@/lib/firebase/meals";
+import { accountPath } from "@/lib/firebase/admin";
+import type { Firestore } from "firebase-admin/firestore";
 
 const fixture = vi.hoisted(() => ({ uid: "a", fetch: vi.fn() }));
 vi.mock("@/lib/firebase/client", () => ({
@@ -1581,5 +1589,362 @@ describe("durable offline meal outbox", () => {
     await expect(
       repository.requeueExpiredPhotoUpload(first.id, mutationId)
     ).rejects.toMatchObject({ status: 409, code: "conflict" });
+  });
+
+  it("advances state.revision across single and chained writes when previousRevision matches and sends updated since", async () => {
+    const existing = {
+      ...newDraft(),
+      userId: "a",
+      version: 1,
+      mutationId: crypto.randomUUID(),
+      items: createEditableFoodItems(demoFoodAnalysis.foods),
+      originalItems: createEditableFoodItems(demoFoodAnalysis.foods),
+      updatedAt: "2026-09-26T10:00:00.000Z",
+    };
+    await changeSyncState("a", () => ({
+      remote: [existing],
+      jobs: [],
+      syncedAt: "2026-09-26T10:00:00.000Z",
+      revision: "rev-1",
+    }));
+
+    // Queue two chained writes (a new save + deleting the existing meal) offline
+    const saved = await repository.save(draft(), crypto.randomUUID());
+    await repository.delete(existing);
+
+    const serverSaved = {
+      ...saved,
+      updatedAt: "2026-09-26T10:05:00.000Z",
+    };
+    fixture.fetch
+      .mockResolvedValueOnce(
+        Response.json({
+          record: serverSaved,
+          revision: "rev-2",
+          previousRevision: "rev-1",
+        })
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          ok: true,
+          revision: "rev-3",
+          previousRevision: "rev-2",
+        })
+      )
+      .mockResolvedValueOnce(Response.json({ revision: "rev-3" }));
+
+    await repository.sync();
+
+    const getCalls = fixture.fetch.mock.calls.filter(
+      ([, init]) => !init?.method || init.method === "GET"
+    );
+    expect(getCalls).toHaveLength(1);
+    expect(getCalls[0][0]).toBe("/api/meals?paged=1&since=rev-3");
+    const state = await repository.state();
+    expect(state.revision).toBe("rev-3");
+    expect(state.remote).toEqual([serverSaved]);
+    expect(state.jobs).toHaveLength(0);
+  });
+
+  it("preserves stale since and runs a full paged refresh when previousRevision mismatches due to a concurrent device edit", async () => {
+    const deviceAMeal = {
+      ...newDraft(),
+      userId: "a",
+      version: 1,
+      mutationId: crypto.randomUUID(),
+      items: createEditableFoodItems(demoFoodAnalysis.foods),
+      originalItems: createEditableFoodItems(demoFoodAnalysis.foods),
+      updatedAt: "2026-09-26T10:00:00.000Z",
+    };
+    const deviceBMeal = {
+      ...newDraft(),
+      userId: "a",
+      version: 1,
+      mutationId: crypto.randomUUID(),
+      time: "18:45",
+      items: createEditableFoodItems(demoFoodAnalysis.foods),
+      originalItems: createEditableFoodItems(demoFoodAnalysis.foods),
+      updatedAt: "2026-09-26T10:01:00.000Z",
+    };
+    await changeSyncState("a", () => ({
+      remote: [deviceAMeal],
+      jobs: [],
+      syncedAt: "2026-09-26T10:00:00.000Z",
+      revision: "rev-1",
+    }));
+
+    const localSave = await repository.save(draft(), crypto.randomUUID());
+    const serverSaved = { ...localSave, updatedAt: "2026-09-26T10:02:00.000Z" };
+
+    // Device B already moved account revision from rev-1 -> rev-device-b,
+    // so Device A's write returns previousRevision="rev-device-b" (mismatch!).
+    fixture.fetch
+      .mockResolvedValueOnce(
+        Response.json({
+          record: serverSaved,
+          revision: "rev-3",
+          previousRevision: "rev-device-b",
+        })
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          records: [deviceAMeal, deviceBMeal],
+          nextCursor: deviceBMeal.id,
+          revision: "rev-3",
+        })
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          records: [serverSaved],
+          revision: "rev-3",
+        })
+      );
+
+    await repository.sync();
+
+    const getCalls = fixture.fetch.mock.calls.filter(
+      ([, init]) => !init?.method || init.method === "GET"
+    );
+    expect(getCalls).toHaveLength(2);
+    expect(getCalls[0][0]).toBe("/api/meals?paged=1&since=rev-1");
+    expect(getCalls[1][0]).toBe(
+      `/api/meals?paged=1&cursor=${encodeURIComponent(deviceBMeal.id)}&revision=rev-3`
+    );
+    const state = await repository.state();
+    expect(state.revision).toBe("rev-3");
+    expect(state.remote.map((r) => r.id)).toEqual([
+      deviceAMeal.id,
+      deviceBMeal.id,
+      serverSaved.id,
+    ]);
+  });
+
+  it("keeps state.revision unchanged when previousRevision is omitted or local revision is empty/absent", async () => {
+    for (const initialRevision of [undefined, "empty", "rev-1"] as const) {
+      await clearSyncState("a");
+      fixture.fetch.mockReset();
+      await changeSyncState("a", () => ({
+        remote: [],
+        jobs: [],
+        syncedAt: null,
+        ...(initialRevision !== undefined ? { revision: initialRevision } : {}),
+      }));
+      const saved = await repository.save(draft(), crypto.randomUUID());
+      const serverSaved = { ...saved, updatedAt: "2026-09-26T10:05:00.000Z" };
+      fixture.fetch
+        .mockResolvedValueOnce(
+          Response.json({
+            record: serverSaved,
+            revision: "rev-2",
+            ...(initialRevision === "rev-1"
+              ? {}
+              : { previousRevision: initialRevision ?? "empty" }),
+          })
+        )
+        .mockResolvedValueOnce(
+          Response.json({ records: [serverSaved], revision: "rev-2" })
+        );
+
+      await repository.sync();
+
+      const getCalls = fixture.fetch.mock.calls.filter(
+        ([, init]) => !init?.method || init.method === "GET"
+      );
+      expect(getCalls).toHaveLength(1);
+      expect(getCalls[0][0]).toBe(
+        initialRevision
+          ? `/api/meals?paged=1&since=${encodeURIComponent(initialRevision)}`
+          : "/api/meals?paged=1"
+      );
+      expect((await repository.state()).revision).toBe("rev-2");
+    }
+  });
+
+  it("regression (N=500): online save and delete each execute at most 1 GET /api/meals and 0 meal document reads", async () => {
+    const uid = "a";
+    const basePath = accountPath(uid);
+    const baseItems = createEditableFoodItems(demoFoodAnalysis.foods);
+    const seeded: MealRecord[] = Array.from({ length: 500 }, (_, i) => ({
+      ...newDraft(),
+      id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+      userId: uid,
+      version: 1,
+      mutationId: `10000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+      schemaVersion: CURRENT_MEAL_SCHEMA_VERSION,
+      photoRef: null,
+      journalNote: null,
+      items: baseItems,
+      originalItems: baseItems,
+      createdAt: "2026-09-26T10:00:00.000Z",
+      updatedAt: "2026-09-26T10:00:00.000Z",
+    }));
+
+    const docs = new Map<string, Record<string, unknown>>();
+    docs.set(basePath, { revision: "rev-seed" });
+    for (const record of seeded) {
+      docs.set(`${basePath}/meals/${record.id}`, {
+        deleted: false,
+        version: record.version,
+        mutationId: record.mutationId,
+        record,
+      });
+    }
+
+    let mealQueryReads = 0;
+    const docRef = (path: string) => ({
+      path,
+      id: path.split("/").at(-1)!,
+      get: async () => {
+        const data = docs.get(path);
+        return {
+          exists: data !== undefined,
+          id: path.split("/").at(-1)!,
+          data: () => (data ? structuredClone(data) : undefined),
+        };
+      },
+      set: async (
+        data: Record<string, unknown>,
+        opts?: { merge?: boolean }
+      ) => {
+        const prev = opts?.merge ? (docs.get(path) ?? {}) : {};
+        docs.set(path, { ...prev, ...structuredClone(data) });
+      },
+    });
+    const db = {
+      doc: (path: string) => docRef(path),
+      collection: (colPath: string) => ({
+        doc: (id: string) => docRef(`${colPath}/${id}`),
+        where: (field: string, op: string, value: unknown) => {
+          const makeQuery = (cursor?: string, limitCount?: number) => ({
+            orderBy: () => makeQuery(cursor, limitCount),
+            limit: (n: number) => makeQuery(cursor, n),
+            startAfter: (c: string) => makeQuery(c, limitCount),
+            get: async () => {
+              const prefix = `${colPath}/`;
+              let entries = [...docs.entries()]
+                .filter(
+                  ([k, v]) =>
+                    k.startsWith(prefix) && op === "==" && v[field] === value
+                )
+                .map(([k, v]) => ({ id: k.slice(prefix.length), data: v }))
+                .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+              if (cursor) entries = entries.filter((e) => e.id > cursor);
+              if (limitCount !== undefined)
+                entries = entries.slice(0, limitCount);
+              mealQueryReads += entries.length;
+              return {
+                size: entries.length,
+                docs: entries.map((e) => ({
+                  id: e.id,
+                  data: () => structuredClone(e.data),
+                })),
+              };
+            },
+          });
+          return makeQuery();
+        },
+      }),
+      runTransaction: async <T>(
+        fn: (tx: {
+          get: (
+            ref: ReturnType<typeof docRef>
+          ) => ReturnType<ReturnType<typeof docRef>["get"]>;
+          set: (
+            ref: ReturnType<typeof docRef>,
+            data: Record<string, unknown>,
+            opts?: { merge?: boolean }
+          ) => void;
+        }) => Promise<T>
+      ) => {
+        const writes: Array<() => Promise<void>> = [];
+        const tx = {
+          get: (ref: ReturnType<typeof docRef>) => ref.get(),
+          set: (
+            ref: ReturnType<typeof docRef>,
+            data: Record<string, unknown>,
+            opts?: { merge?: boolean }
+          ) => {
+            writes.push(() => ref.set(data, opts));
+          },
+        };
+        const out = await fn(tx);
+        for (const write of writes) await write();
+        return out;
+      },
+    } as unknown as Firestore;
+
+    await changeSyncState(uid, () => ({
+      remote: seeded,
+      jobs: [],
+      syncedAt: "2026-09-26T10:00:00.000Z",
+      revision: "rev-seed",
+    }));
+
+    let getRequests = 0;
+    fixture.fetch.mockImplementation(
+      async (url: string, init?: RequestInit) => {
+        const method = init?.method ?? "GET";
+        const parsed = new URL(`http://localhost${url}`);
+        if (method === "GET") {
+          getRequests += 1;
+          const revision =
+            (await db.doc(basePath).get()).data()?.revision ?? "empty";
+          const cursor = parsed.searchParams.get("cursor");
+          if (
+            cursor === null &&
+            revision !== "empty" &&
+            parsed.searchParams.get("since") === revision
+          ) {
+            return Response.json({ revision });
+          }
+          const page = await listMealPage(db, uid, cursor ?? undefined);
+          return Response.json({ ...page, revision });
+        }
+        if (method === "POST") {
+          const payload = JSON.parse(init!.body as string);
+          const committed = await commitMeal(
+            db,
+            uid,
+            {
+              ...payload,
+              userId: uid,
+              version: payload.version + 1,
+              originalItems: payload.items,
+            },
+            payload.version
+          );
+          return Response.json(committed);
+        }
+        if (method === "DELETE") {
+          const id = parsed.pathname.split("/").at(-1)!;
+          const version = Number(parsed.searchParams.get("version"));
+          const mutationId = parsed.searchParams.get("mutationId")!;
+          const deleted = await deleteMeal(db, uid, id, version, mutationId);
+          return Response.json({ ok: true, ...deleted });
+        }
+        throw new Error(`Unexpected request: ${method} ${url}`);
+      }
+    );
+
+    // 1. Online save
+    const created = await repository.save(draft(), crypto.randomUUID(), uid);
+    getRequests = 0;
+    mealQueryReads = 0;
+    await repository.sync(uid);
+    expect(getRequests).toBe(1);
+    expect(mealQueryReads).toBe(0);
+    expect((await repository.list(uid)).length).toBe(501);
+
+    // 2. Online delete
+    const savedRecord = (await repository.list(uid)).find(
+      (record) => record.id === created.id
+    )!;
+    await repository.delete(savedRecord);
+    getRequests = 0;
+    mealQueryReads = 0;
+    await repository.sync(uid);
+    expect(getRequests).toBe(1);
+    expect(mealQueryReads).toBe(0);
+    expect((await repository.list(uid)).length).toBe(500);
   });
 });

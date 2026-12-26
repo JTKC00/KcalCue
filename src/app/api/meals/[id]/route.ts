@@ -19,9 +19,19 @@ export async function DELETE(
       version < 0
     )
       throw new HttpError(400, "invalid_request");
-    await deleteMeal(db, user.id, id, version, mutationId!);
+    const { revision, previousRevision } = await deleteMeal(
+      db,
+      user.id,
+      id,
+      version,
+      mutationId!
+    );
     return Response.json(
-      { ok: true },
+      {
+        ok: true,
+        revision,
+        ...(previousRevision !== undefined ? { previousRevision } : {}),
+      },
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (error) {

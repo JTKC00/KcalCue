@@ -1384,7 +1384,7 @@ describe("Firebase meal API against real Firestore emulator", () => {
       expect((await response.json()).record).toEqual(previous);
       // Transaction-level retry, independent of the route's preflight fast path.
       expect(await commitMeal(db, uid, { ...previous, version: 2 }, 0)).toEqual(
-        previous
+        { record: previous, revision: revision ?? "empty" }
       );
       const after = await ref.get();
       expect(after.updateTime?.isEqual(before.updateTime!)).toBe(true);
