@@ -2,6 +2,23 @@ name: Private trial container
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - src/**
+      - public/**
+      - Dockerfile
+      - .dockerignore
+      - .gcloudignore
+      - deploy/cloudbuild.yaml
+      - package.json
+      - package-lock.json
+      - next.config.ts
+      - tsconfig.json
+      - next-env.d.ts
+      - scripts/check-codecs.mjs
+      - scripts/smoke-container.mjs
+      - .github/workflows/container.yml
   pull_request:
     paths:
       - src/**
@@ -24,7 +41,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   container:
