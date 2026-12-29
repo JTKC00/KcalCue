@@ -36,6 +36,7 @@ function run(
     | "access-promote",
   failure = "",
   options: {
+    openaiModel?: string;
     nutritionSecretVersion?: string;
     smokeTag?: string;
     omitSmokeTag?: boolean;
@@ -81,6 +82,7 @@ function run(
       ...(options.qaShadowAllowedEmails
         ? { qaShadowAllowedEmails: options.qaShadowAllowedEmails }
         : {}),
+      openaiModel: options.openaiModel,
       openaiSecretVersion: "1",
       ...(options.nutritionSecretVersion
         ? { nutritionSecretVersion: options.nutritionSecretVersion }
@@ -211,6 +213,10 @@ else if (matches('run', 'services', 'update') || matches('run', 'deploy')) {
     ] : []),
     { name: 'OPENAI_API_KEY', valueFrom: { secretKeyRef: { name: 'kcalcue-openai', key: '1' } } },
   ];
+  if (isCurrent && failure === 'terra-serving') {
+    env.find(e => e.name === 'OPENAI_MODEL').value = 'gpt-5.6-terra';
+    env.find(e => e.name === 'OPENAI_API_KEY').valueFrom.secretKeyRef.key = '2';
+  }
   const nutritionVersion = process.env.KCAL_TEST_NUTRITION_VERSION || '';
   const builtFromDeploy = isNew && mutated && failure !== 'gemini-candidate' && failure !== 'digest-mismatch';
   if (!builtFromDeploy && nutritionVersion && !gemini && !(failure === 'rollback-omit-nutrition' && isRollbackTarget) && !env.some(entry => entry.name === 'NUTRITION_API_KEY')) {
@@ -270,7 +276,7 @@ else if (matches('run', 'services', 'update') || matches('run', 'deploy')) {
   const cpu = runtimeDrift(isCurrent ? 'serving-cpu-drift' : 'candidate-cpu-drift') ? '2' : '1';
   const memory = runtimeDrift(isCurrent ? 'serving-memory-drift' : 'candidate-memory-drift') ? '2Gi' : '1Gi';
   emit({
-    metadata: { annotations: {
+    metadata: { name: isNew && failure === 'wrong-revision' ? 'kcalcue-00004-other' : revision, annotations: {
       'autoscaling.knative.dev/minScale': '0',
       'autoscaling.knative.dev/maxScale': '1',
       'run.googleapis.com/cpu-throttling': 'true',
@@ -1449,5 +1455,38 @@ describe("Cloud Run status.imageDigest normalization", () => {
     expect(cloudbuild).toMatch(
       /options:\r?\n\s+logging:\s+CLOUD_LOGGING_ONLY\r?\n\s+requestedVerifyOption:\s+VERIFIED/
     );
+  });
+});
+
+describe("Cloud Run model selection", () => {
+  const terra = { openaiModel: "gpt-5.6-terra" };
+  it("stages explicit Terra without routing", () => {
+    const { result, calls, finalState } = run("stage", "", terra);
+    expect(result.status).toBe(0);
+    expect(finalState.candidateEnv?.OPENAI_MODEL).toBe(terra.openaiModel);
+    expect(trafficChanged(calls)).toBe(false);
+  });
+  it("defaults to Luna and can roll back from Terra v2 to Luna v1", () => {
+    expect(run("stage").finalState.candidateEnv?.OPENAI_MODEL).toBe(
+      "gpt-5.6-luna"
+    );
+    const { result, finalState } = run("rollback", "terra-serving");
+    expect(result.status).toBe(0);
+    expect(finalState.routedRevision).toBe("kcalcue-00002-old");
+  });
+  it("rejects an unknown model before gcloud", () => {
+    const { result, calls } = run("stage", "", { openaiModel: "gpt-unknown" });
+    expect(result.status).toBe(1);
+    expect(calls).toEqual([]);
+  });
+  it("rejects a Luna revision when Terra is expected", () => {
+    const { result, calls } = run("promote", "", terra);
+    expect(result.stderr).toContain("OpenAI model is not gpt-5.6-terra");
+    expect(trafficChanged(calls)).toBe(false);
+  });
+  it("rejects a mismatched revision identity", () => {
+    const { result, calls } = run("promote", "wrong-revision");
+    expect(result.stderr).toContain("Revision identity mismatch");
+    expect(trafficChanged(calls)).toBe(false);
   });
 });
