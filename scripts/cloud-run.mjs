@@ -45,6 +45,9 @@ const schema = z
       .min(1)
       .max(10)
       .optional(),
+    openaiModel: z
+      .enum(["gpt-5.6-luna", "gpt-5.6-terra"])
+      .default("gpt-5.6-luna"),
     openaiSecretVersion: z.string().regex(/^[1-9]\d*$/),
     nutritionSecretVersion: z
       .string()
@@ -64,7 +67,6 @@ const actions = [
   "access-stage",
   "access-promote",
 ];
-const productionModel = "gpt-5.6-luna";
 const deployRetired =
   "deploy was split for safety and no longer stages and promotes in one step. Use stage to create a zero-traffic candidate, then promote --revision <candidate> after inspection and approval.";
 
@@ -94,6 +96,7 @@ function main() {
       "Provide --config pointing to a private trial configuration."
     );
   const config = schema.parse(JSON.parse(readFileSync(values.config, "utf8")));
+  const productionModel = config.openaiModel;
   const brandedDomain =
     config.projectId === "gen-lang-client-0116641325" &&
     config.firebaseAuthDomain === "kcalcue.snugzap.com";
@@ -234,6 +237,8 @@ function main() {
         true
       )
     );
+    if (described?.metadata?.name !== revision)
+      throw new Error("Revision identity mismatch; traffic was not changed.");
     const containers = described?.spec?.containers;
     if (!Array.isArray(containers) || containers.length !== 1)
       throw new Error(
@@ -392,7 +397,7 @@ function main() {
       );
     if (envValue(container, "OPENAI_MODEL") !== productionModel)
       throw new Error(
-        "OpenAI model is not gpt-5.6-luna; traffic was not changed."
+        `OpenAI model is not ${productionModel}; traffic was not changed.`
       );
     assertProductionSecrets(described, container);
     assertPinnedImage(container, described, expectedImage);
