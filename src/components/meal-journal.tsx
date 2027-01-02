@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   useFocusHandoff,
   type FocusHandoffTarget,
@@ -40,6 +48,7 @@ import { copy as zhCopy, unitCopy } from "@/content/zh-HK";
 import {
   foodAnalysisSchema,
   formatDisplayPortion,
+  type FoodAnalysis,
 } from "@/lib/domain/food-analysis";
 import { assignEntrySource, hasKnownPortion } from "@/lib/domain/editable-meal";
 import { readAnalysisProvenance } from "@/lib/domain/analysis-provenance";
@@ -55,7 +64,7 @@ import {
   needsServerCatalogCheck,
 } from "@/lib/nutrition/client";
 import { LocalNutritionProvider } from "@/lib/nutrition/local-provider";
-import { NutritionService } from "@/lib/nutrition/service";
+import { calculateMealCached } from "@/lib/meals/nutrition-cache";
 import { KcalCueApp, type EditorFlushResult } from "./kcalcue-app";
 import { PwaControls, type PwaControlsState } from "./pwa-controls";
 import { CalorieCorrectionInput } from "./calorie-correction-input";
@@ -64,6 +73,7 @@ import {
   dayCalories,
   mealCalories,
   sameCalorieBasis,
+  type DayCalorieSummary,
   type MealCalorieSummary,
 } from "@/lib/meals/calories";
 import {
@@ -298,7 +308,6 @@ interface MealView {
   calorieKnown: boolean;
 }
 
-let placardService: NutritionService | null = null;
 const mealViewCache = new WeakMap<MealRecord, MealView>();
 
 function mealView(record: MealRecord): MealView {
@@ -308,10 +317,7 @@ function mealView(record: MealRecord): MealView {
   // A whole-meal user kcal replaces the reference estimate; per-item reference
   // ranges beside it would read as a competing total, so those placards show names only.
   const userTotal = calories.source === "user";
-  placardService ??= new NutritionService(new LocalNutritionProvider());
-  const foods = userTotal
-    ? []
-    : placardService.calculateMeal(record.items).foods;
+  const foods = userTotal ? [] : calculateMealCached(record.items).foods;
   const placards = record.items.map((item, index): MealPlacard => {
     const food = foods[index];
     const range = food ? displayFoodCalories(food) : null;
@@ -550,12 +556,36 @@ function journalDateLabel(date: string) {
       });
 }
 
-function OriginalAnalysisDetails({ record }: { record: MealRecord }) {
-  if (record.mode !== "live") return null;
+const originalAnalysisCache = new WeakMap<object, FoodAnalysis | null>();
+
+function parseOriginalAnalysis(
+  analysis: MealRecord["analysis"]
+): FoodAnalysis | null {
+  if (!analysis || typeof analysis !== "object") {
+    return null;
+  }
+  if (originalAnalysisCache.has(analysis)) {
+    return originalAnalysisCache.get(analysis) ?? null;
+  }
+  const parsed = foodAnalysisSchema.safeParse(analysis);
+  const result = parsed.success ? parsed.data : null;
+  originalAnalysisCache.set(analysis, result);
+  return result;
+}
+
+const OriginalAnalysisDetails = memo(function OriginalAnalysisDetails({
+  record,
+}: {
+  record: MealRecord;
+}) {
   // Cloud records predating schema validation can contain truthy, incomplete
   // analysis objects. Render only a complete original analysis as AI evidence.
-  const parsed = foodAnalysisSchema.safeParse(record.analysis);
-  const analysis = parsed.success ? parsed.data : null;
+  const analysis = useMemo(
+    () =>
+      record.mode === "live" ? parseOriginalAnalysis(record.analysis) : null,
+    [record.mode, record.analysis]
+  );
+  if (record.mode !== "live") return null;
   return (
     <details className="meal-original-analysis">
       <summary>{analysis ? "查看原始 AI 辨識" : "原始 AI 辨識未保存"}</summary>
@@ -594,6 +624,13 @@ function OriginalAnalysisDetails({ record }: { record: MealRecord }) {
       )}
     </details>
   );
+});
+
+interface JournalDayBucket {
+  date: string;
+  meals: MealRecord[];
+  nutrition: ReturnType<typeof dayNutrition>;
+  calories: DayCalorieSummary;
 }
 
 export function MealJournal({
@@ -2146,14 +2183,49 @@ export function MealJournal({
       void refresh();
     }
   }
-  const visible = records
-    .filter(
-      (r) =>
-        r.mode !== "demo" &&
-        (tab === "today" ? r.date === today : !filter || r.date === filter)
-    )
-    .sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`));
-  const days = [...new Set(visible.map((record) => record.date))];
+  const showJournalList =
+    !account && ready && (tab === "today" || tab === "history");
+  const effectiveToday = tab === "today" ? today : "";
+  const effectiveFilter = tab === "history" ? filter : "";
+  const { visibleCount, dayBuckets } = useMemo(() => {
+    if (!showJournalList) {
+      return { visibleCount: 0, dayBuckets: [] as JournalDayBucket[] };
+    }
+    const filtered: MealRecord[] = [];
+    for (const record of records) {
+      if (record.mode === "demo") continue;
+      if (tab === "today") {
+        if (record.date !== effectiveToday) continue;
+      } else if (effectiveFilter && record.date !== effectiveFilter) {
+        continue;
+      }
+      filtered.push(record);
+    }
+    filtered.sort((a, b) => {
+      if (b.date !== a.date) return b.date < a.date ? -1 : 1;
+      if (b.time !== a.time) return b.time < a.time ? -1 : 1;
+      return 0;
+    });
+    const byDate = new Map<string, MealRecord[]>();
+    for (const record of filtered) {
+      let bucket = byDate.get(record.date);
+      if (!bucket) {
+        bucket = [];
+        byDate.set(record.date, bucket);
+      }
+      bucket.push(record);
+    }
+    const buckets: JournalDayBucket[] = [];
+    for (const [date, meals] of byDate) {
+      buckets.push({
+        date,
+        meals,
+        nutrition: dayNutrition(meals),
+        calories: dayCalories(meals),
+      });
+    }
+    return { visibleCount: filtered.length, dayBuckets: buckets };
+  }, [showJournalList, records, tab, effectiveToday, effectiveFilter]);
   const cloudRecordsUnknown = userId !== "guest" && !syncedAt;
   const blockedSaveNotice =
     typeof notice === "object" && notice.kind === "blocked-save"
@@ -3090,12 +3162,12 @@ export function MealJournal({
                 </button>
               </div>
             )}
-            {cloudRecordsUnknown && !!visible.length && (
+            {cloudRecordsUnknown && !!visibleCount && (
               <p className="journal-card" role="status">
                 雲端記錄尚未確認；以下只顯示本機已知餐點。
               </p>
             )}
-            {tab === "today" && !visible.length && !cloudRecordsUnknown && (
+            {tab === "today" && !visibleCount && !cloudRecordsUnknown && (
               <div
                 className="day-summary journal-card today-summary is-empty"
                 role="region"
@@ -3114,8 +3186,8 @@ export function MealJournal({
                 </div>
               </div>
             )}
-            {tab === "today" && !visible.length && entryActions}
-            {!visible.length && (
+            {tab === "today" && !visibleCount && entryActions}
+            {!visibleCount && (
               <section className="journal-card empty-journal">
                 <div className="empty-journal-copy">
                   <h2>
@@ -3167,10 +3239,7 @@ export function MealJournal({
                 </div>
               </section>
             )}
-            {days.map((date) => {
-              const meals = visible.filter((r) => r.date === date);
-              const nutrition = dayNutrition(meals);
-              const calories = dayCalories(meals);
+            {dayBuckets.map(({ date, meals, nutrition, calories }) => {
               const calorieRange = calories.range;
               const groups =
                 tab === "today"
