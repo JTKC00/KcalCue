@@ -120,7 +120,7 @@ export const compactCatalogEntrySchema = z.object({
 });
 export type CompactCatalogEntry = z.infer<typeof compactCatalogEntrySchema>;
 
-export const firestoreCatalogShardSchema = z.object({
+export const firestoreCatalogShardHeaderSchema = z.object({
   schemaVersion: z.literal(NUTRITION_CATALOG_SHARD_SCHEMA_VERSION),
   sourceKey: z.string().min(1).max(80),
   shardIndex: z.number().int().nonnegative(),
@@ -128,8 +128,12 @@ export const firestoreCatalogShardSchema = z.object({
   syncedAt: z.iso.datetime(),
   active: z.boolean(),
   defaults: catalogSourceDefaultsSchema,
-  entries: z.array(compactCatalogEntrySchema),
 });
+
+export const firestoreCatalogShardSchema =
+  firestoreCatalogShardHeaderSchema.extend({
+    entries: z.array(compactCatalogEntrySchema),
+  });
 export type FirestoreCatalogShard = z.infer<typeof firestoreCatalogShardSchema>;
 
 export interface IndexedCatalogEntry {
@@ -360,21 +364,61 @@ function isAsciiToken(value: string): boolean {
   return /^[a-z0-9\s]+$/.test(value);
 }
 
+const MAX_BRAND_REGEX_CACHE_SIZE = 4096;
+const containsBrandRegexCache = new Map<string, RegExp | null>();
+const stripBrandRegexCache = new Map<string, RegExp | null>();
+
+function getContainsBrandAliasRegExp(normalizedAlias: string): RegExp | null {
+  const cached = containsBrandRegexCache.get(normalizedAlias);
+  if (cached !== undefined) return cached;
+
+  let regex: RegExp | null = null;
+  if (isAsciiToken(normalizedAlias)) {
+    regex = new RegExp(
+      `(?:^|[^a-z0-9])${escapeRegExp(normalizedAlias)}(?:$|[^a-z0-9])`
+    );
+  } else if (/^[a-z0-9]/.test(normalizedAlias)) {
+    regex = new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(normalizedAlias)}`);
+  }
+
+  if (containsBrandRegexCache.size >= MAX_BRAND_REGEX_CACHE_SIZE) {
+    containsBrandRegexCache.clear();
+  }
+  containsBrandRegexCache.set(normalizedAlias, regex);
+  return regex;
+}
+
+function getStripBrandAliasRegExp(normalizedAlias: string): RegExp | null {
+  const cached = stripBrandRegexCache.get(normalizedAlias);
+  if (cached !== undefined) return cached;
+
+  let regex: RegExp | null = null;
+  if (isAsciiToken(normalizedAlias)) {
+    regex = new RegExp(
+      `(?:^|(?<=[^a-z0-9]))${escapeRegExp(normalizedAlias)}(?:$|(?=[^a-z0-9]))`,
+      "g"
+    );
+  } else if (/^[a-z0-9]/.test(normalizedAlias)) {
+    regex = new RegExp(
+      `(?:^|(?<=[^a-z0-9]))${escapeRegExp(normalizedAlias)}`,
+      "g"
+    );
+  }
+
+  if (stripBrandRegexCache.size >= MAX_BRAND_REGEX_CACHE_SIZE) {
+    stripBrandRegexCache.clear();
+  }
+  stripBrandRegexCache.set(normalizedAlias, regex);
+  return regex;
+}
+
 function containsBrandAlias(
   normalizedText: string,
   normalizedAlias: string
 ): boolean {
   if (!normalizedText || !normalizedAlias) return false;
-  if (isAsciiToken(normalizedAlias)) {
-    return new RegExp(
-      `(?:^|[^a-z0-9])${escapeRegExp(normalizedAlias)}(?:$|[^a-z0-9])`
-    ).test(normalizedText);
-  }
-  if (/^[a-z0-9]/.test(normalizedAlias)) {
-    return new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(normalizedAlias)}`).test(
-      normalizedText
-    );
-  }
+  const regex = getContainsBrandAliasRegExp(normalizedAlias);
+  if (regex) return regex.test(normalizedText);
   return normalizedText.includes(normalizedAlias);
 }
 
@@ -413,19 +457,9 @@ export function stripBrandAliases(
     .sort((left, right) => right.length - left.length);
 
   for (const alias of sorted) {
-    if (isAsciiToken(alias)) {
-      result = result.replace(
-        new RegExp(
-          `(?:^|(?<=[^a-z0-9]))${escapeRegExp(alias)}(?:$|(?=[^a-z0-9]))`,
-          "g"
-        ),
-        " "
-      );
-    } else if (/^[a-z0-9]/.test(alias)) {
-      result = result.replace(
-        new RegExp(`(?:^|(?<=[^a-z0-9]))${escapeRegExp(alias)}`, "g"),
-        " "
-      );
+    const regex = getStripBrandAliasRegExp(alias);
+    if (regex) {
+      result = result.replace(regex, " ");
     } else {
       result = result.replaceAll(alias, " ");
     }
@@ -598,6 +632,113 @@ export function emptyCatalogIndex(): CatalogIndex {
   };
 }
 
+const DEFAULT_INDEX_CHUNK_SIZE = 150;
+const DEFAULT_INDEX_MAX_SLICE_MS = 4;
+
+function yieldToEventLoop(): Promise<void> {
+  if (typeof setImmediate === "function") {
+    return new Promise((resolve) => {
+      setImmediate(resolve);
+    });
+  }
+  return new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
+
+type BrandedSourceBucket = {
+  defaults: CatalogSourceDefaults;
+  exclusiveMap: Map<string, IndexedCatalogEntry[]>;
+  brandedMap: Map<string, IndexedCatalogEntry[]>;
+};
+
+function getOrCreateBrandedBucket(
+  index: CatalogIndex,
+  defaults: CatalogSourceDefaults
+): BrandedSourceBucket {
+  let bucket = index.brandedBySource.get(defaults.sourceKey);
+  if (!bucket) {
+    bucket = {
+      defaults,
+      exclusiveMap: new Map(),
+      brandedMap: new Map(),
+    };
+    index.brandedBySource.set(defaults.sourceKey, bucket);
+  }
+  return bucket;
+}
+
+function indexCatalogEntry(
+  index: CatalogIndex,
+  defaults: CatalogSourceDefaults,
+  entry: CompactCatalogEntry,
+  brandedBucket?: BrandedSourceBucket
+): void {
+  if (defaults.kind === "branded") {
+    const bucket = brandedBucket ?? getOrCreateBrandedBucket(index, defaults);
+    const item: IndexedCatalogEntry = { entry, defaults };
+    addToKeyMap(bucket.exclusiveMap, entry.exclusiveAliases, item);
+    addToKeyMap(bucket.brandedMap, entry.brandedAliases, item);
+    index.entryCount += 1;
+    return;
+  }
+
+  if (defaults.kind === "packaged_branded") {
+    const brandAliases = entry.itemBrandAliases ?? [];
+    const rawText = entry.searchText ?? entry.displayName;
+    const stripped =
+      brandAliases.length > 0
+        ? stripBrandAliases(rawText, brandAliases)
+        : rawText;
+    const packagedTokens = tokenizePackagedText(stripped || rawText);
+    const item: IndexedCatalogEntry = { entry, defaults, packagedTokens };
+    if (entry.barcode && !index.barcodeMap.has(entry.barcode)) {
+      index.barcodeMap.set(entry.barcode, item);
+    }
+    for (const alias of brandAliases) {
+      const normalizedBrand = normalizeCatalogKey(alias);
+      if (!normalizedBrand || normalizedBrand.length < 2) continue;
+      const keys = [normalizedBrand];
+      const compact = compactCjkKey(normalizedBrand);
+      if (compact !== normalizedBrand) keys.push(compact);
+      for (const key of keys) {
+        const list = index.packagedBrandIndex.get(key);
+        if (list) {
+          if (!list.includes(item)) list.push(item);
+        } else {
+          index.packagedBrandIndex.set(key, [item]);
+        }
+      }
+    }
+    index.entryCount += 1;
+    return;
+  }
+
+  if (defaults.kind === "regional_hk" || defaults.kind === "regional_tw") {
+    const item: IndexedCatalogEntry = { entry, defaults };
+    addToKeyMap(index.regionalMap, entry.exclusiveAliases, item);
+    index.entryCount += 1;
+    return;
+  }
+
+  if (defaults.kind === "usda_offline") {
+    const searchText = entry.searchText ?? entry.displayName;
+    const tokens = tokenizeUsdaText(searchText, true);
+    if (tokens.size === 0) return;
+    const item: IndexedCatalogEntry = {
+      entry,
+      defaults,
+      searchTokens: tokens,
+    };
+    for (const token of tokens) {
+      const list = index.usdaTokenIndex.get(token);
+      if (list) list.push(item);
+      else index.usdaTokenIndex.set(token, [item]);
+    }
+    index.entryCount += 1;
+  }
+}
+
 export function buildCatalogIndex(
   shards: readonly FirestoreCatalogShard[]
 ): CatalogIndex {
@@ -606,84 +747,62 @@ export function buildCatalogIndex(
   for (const shard of shards) {
     if (!shard.active) continue;
     const { defaults, entries } = shard;
+    const brandedBucket =
+      defaults.kind === "branded"
+        ? getOrCreateBrandedBucket(index, defaults)
+        : undefined;
 
-    if (defaults.kind === "branded") {
-      let bucket = index.brandedBySource.get(defaults.sourceKey);
-      if (!bucket) {
-        bucket = {
-          defaults,
-          exclusiveMap: new Map(),
-          brandedMap: new Map(),
-        };
-        index.brandedBySource.set(defaults.sourceKey, bucket);
-      }
-      for (const entry of entries) {
-        const item: IndexedCatalogEntry = { entry, defaults };
-        addToKeyMap(bucket.exclusiveMap, entry.exclusiveAliases, item);
-        addToKeyMap(bucket.brandedMap, entry.brandedAliases, item);
-        index.entryCount += 1;
-      }
-      continue;
+    for (const entry of entries) {
+      indexCatalogEntry(index, defaults, entry, brandedBucket);
     }
+  }
 
-    if (defaults.kind === "packaged_branded") {
-      for (const entry of entries) {
-        const brandAliases = entry.itemBrandAliases ?? [];
-        const rawText = entry.searchText ?? entry.displayName;
-        const stripped =
-          brandAliases.length > 0
-            ? stripBrandAliases(rawText, brandAliases)
-            : rawText;
-        const packagedTokens = tokenizePackagedText(stripped || rawText);
-        const item: IndexedCatalogEntry = { entry, defaults, packagedTokens };
-        if (entry.barcode && !index.barcodeMap.has(entry.barcode)) {
-          index.barcodeMap.set(entry.barcode, item);
-        }
-        for (const alias of brandAliases) {
-          const normalizedBrand = normalizeCatalogKey(alias);
-          if (!normalizedBrand || normalizedBrand.length < 2) continue;
-          const keys = [normalizedBrand];
-          const compact = compactCjkKey(normalizedBrand);
-          if (compact !== normalizedBrand) keys.push(compact);
-          for (const key of keys) {
-            const list = index.packagedBrandIndex.get(key);
-            if (list) {
-              if (!list.includes(item)) list.push(item);
-            } else {
-              index.packagedBrandIndex.set(key, [item]);
-            }
-          }
-        }
-        index.entryCount += 1;
-      }
-      continue;
+  return index;
+}
+
+export async function buildCatalogIndexAsync(
+  shards: readonly FirestoreCatalogShard[],
+  options?: {
+    chunkSize?: number;
+    maxSliceMs?: number;
+    yieldFn?: () => Promise<void>;
+  }
+): Promise<CatalogIndex> {
+  const index = emptyCatalogIndex();
+  const chunkSize = Math.max(1, options?.chunkSize ?? DEFAULT_INDEX_CHUNK_SIZE);
+  const maxSliceMs = Math.max(
+    1,
+    options?.maxSliceMs ?? DEFAULT_INDEX_MAX_SLICE_MS
+  );
+  const yieldNow = options?.yieldFn ?? yieldToEventLoop;
+
+  let processedAnyShard = false;
+  for (const shard of shards) {
+    if (!shard.active) continue;
+    if (processedAnyShard) {
+      await yieldNow();
     }
+    processedAnyShard = true;
 
-    if (defaults.kind === "regional_hk" || defaults.kind === "regional_tw") {
-      for (const entry of entries) {
-        const item: IndexedCatalogEntry = { entry, defaults };
-        addToKeyMap(index.regionalMap, entry.exclusiveAliases, item);
-        index.entryCount += 1;
-      }
-      continue;
-    }
+    const { defaults, entries } = shard;
+    const brandedBucket =
+      defaults.kind === "branded"
+        ? getOrCreateBrandedBucket(index, defaults)
+        : undefined;
 
-    if (defaults.kind === "usda_offline") {
-      for (const entry of entries) {
-        const searchText = entry.searchText ?? entry.displayName;
-        const tokens = tokenizeUsdaText(searchText, true);
-        if (tokens.size === 0) continue;
-        const item: IndexedCatalogEntry = {
-          entry,
-          defaults,
-          searchTokens: tokens,
-        };
-        for (const token of tokens) {
-          const list = index.usdaTokenIndex.get(token);
-          if (list) list.push(item);
-          else index.usdaTokenIndex.set(token, [item]);
-        }
-        index.entryCount += 1;
+    let sliceStart = performance.now();
+    let processedInSlice = 0;
+    for (let i = 0; i < entries.length; i++) {
+      indexCatalogEntry(index, defaults, entries[i]!, brandedBucket);
+      processedInSlice += 1;
+      if (
+        i + 1 < entries.length &&
+        (processedInSlice >= chunkSize ||
+          performance.now() - sliceStart >= maxSliceMs)
+      ) {
+        await yieldNow();
+        sliceStart = performance.now();
+        processedInSlice = 0;
       }
     }
   }
