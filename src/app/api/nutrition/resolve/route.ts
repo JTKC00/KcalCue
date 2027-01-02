@@ -27,7 +27,10 @@ import {
 } from "@/lib/nutrition/usda";
 import { getNutritionApiKey } from "@/lib/server/env";
 import { reserveHourlyUsdaCall } from "@/lib/server/durable-nutrition-quota";
-import { acquirePublicBody } from "@/lib/server/public-body-admission";
+import {
+  acquireAuthenticatedBody,
+  acquirePublicBody,
+} from "@/lib/server/public-body-admission";
 import {
   NUTRITION_RATE_LIMIT,
   clientIpFromHeaders,
@@ -40,6 +43,8 @@ import {
   readBoundedRequestBody,
   RequestBodyTimeoutError,
   RequestBodyTooLargeError,
+  UNAUTHENTICATED_BODY_IDLE_TIMEOUT_MS,
+  UNAUTHENTICATED_BODY_TIMEOUT_MS,
 } from "@/lib/server/request-body";
 import { z } from "zod";
 
@@ -135,22 +140,59 @@ export async function POST(request: Request) {
     return rateLimitedResponse();
   }
 
-  const bodyAdmission = acquirePublicBody("nutrition");
+  const hasBearer = Boolean(
+    request.headers.get("authorization")?.startsWith("Bearer ")
+  );
+  let preAuthAccount: Awaited<ReturnType<typeof authenticated>> | null = null;
+  let preAuthError: unknown = null;
+  let uidRateLimitConsumed = false;
+  let anonymousRateLimitConsumed = false;
+
+  if (hasBearer) {
+    try {
+      preAuthAccount = await authenticated(request);
+    } catch (error) {
+      preAuthError = error;
+    }
+  }
+
+  // Enforce rate limits before acquiring a body-read slot or parsing the body.
+  if (preAuthAccount) {
+    if (
+      !consumeRateLimit(
+        `nutrition:uid:${preAuthAccount.user.id}`,
+        NUTRITION_RATE_LIMIT
+      ).allowed
+    ) {
+      return rateLimitedResponse();
+    }
+    uidRateLimitConsumed = true;
+  } else if (ip === "unknown") {
+    if (
+      !consumeRateLimit("nutrition:anonymous", NUTRITION_RATE_LIMIT).allowed
+    ) {
+      return rateLimitedResponse();
+    }
+    anonymousRateLimitConsumed = true;
+  }
+
+  const bodyAdmission = preAuthAccount
+    ? acquireAuthenticatedBody()
+    : acquirePublicBody("nutrition");
   if (!bodyAdmission.release) {
     return rateLimitedResponse(bodyAdmission.retryAfterSeconds);
   }
 
   let body: unknown;
   try {
-    const bytes = await readBoundedRequestBody(request, 150_000);
+    const bytes = preAuthAccount
+      ? await readBoundedRequestBody(request, 150_000)
+      : await readBoundedRequestBody(request, 150_000, {
+          timeoutMs: UNAUTHENTICATED_BODY_TIMEOUT_MS,
+          idleTimeoutMs: UNAUTHENTICATED_BODY_IDLE_TIMEOUT_MS,
+        });
     body = JSON.parse(new TextDecoder().decode(bytes));
   } catch (error) {
-    if (
-      ip === "unknown" &&
-      !consumeRateLimit("nutrition:anonymous", NUTRITION_RATE_LIMIT).allowed
-    ) {
-      return rateLimitedResponse();
-    }
     return NextResponse.json(
       {
         error: {
@@ -175,12 +217,6 @@ export async function POST(request: Request) {
 
   const parsed = requestSchema.safeParse(body);
   if (!parsed.success) {
-    if (
-      ip === "unknown" &&
-      !consumeRateLimit("nutrition:anonymous", NUTRITION_RATE_LIMIT).allowed
-    ) {
-      return rateLimitedResponse();
-    }
     return NextResponse.json(
       { error: { code: "invalid_request" } },
       { status: 400 }
@@ -200,48 +236,6 @@ export async function POST(request: Request) {
   const startedAt = performance.now();
 
   try {
-    const hasBearer = Boolean(
-      request.headers.get("authorization")?.startsWith("Bearer ")
-    );
-    let preAuthAccount: Awaited<ReturnType<typeof authenticated>> | null = null;
-    let preAuthError: unknown = null;
-    let uidRateLimitConsumed = false;
-    let anonymousRateLimitConsumed = false;
-
-    // Enforce rate limits BEFORE any Firestore catalog load or expensive catalog matching.
-    if (hasBearer) {
-      try {
-        preAuthAccount = await authenticated(request);
-        if (
-          !consumeRateLimit(
-            `nutrition:uid:${preAuthAccount.user.id}`,
-            NUTRITION_RATE_LIMIT
-          ).allowed
-        ) {
-          return rateLimitedResponse();
-        }
-        uidRateLimitConsumed = true;
-      } catch (error) {
-        preAuthError = error;
-        if (ip === "unknown") {
-          if (
-            !consumeRateLimit("nutrition:anonymous", NUTRITION_RATE_LIMIT)
-              .allowed
-          ) {
-            return rateLimitedResponse();
-          }
-          anonymousRateLimitConsumed = true;
-        }
-      }
-    } else if (ip === "unknown") {
-      if (
-        !consumeRateLimit("nutrition:anonymous", NUTRITION_RATE_LIMIT).allowed
-      ) {
-        return rateLimitedResponse();
-      }
-      anonymousRateLimitConsumed = true;
-    }
-
     const catalogDb = getNutritionCatalogDb();
     const catalogIndexes = catalogDb
       ? effectiveFoods.flatMap((food, index) => {

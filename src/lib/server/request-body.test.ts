@@ -261,4 +261,140 @@ describe("readBoundedRequestBody", () => {
       )
     ).toEqual(new Uint8Array());
   });
+
+  it("cancels a stalled stream when the per-chunk idle timeout expires before the total deadline", async () => {
+    const cancel = vi.fn();
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull: () => new Promise<void>(() => {}),
+        cancel,
+      },
+      { highWaterMark: 0 }
+    );
+    const request = new Request("http://localhost", {
+      method: "POST",
+      body,
+      duplex: "half",
+    } as RequestInit);
+
+    await expect(
+      readBoundedRequestBody(request, 5, {
+        timeoutMs: 5_000,
+        idleTimeoutMs: 15,
+      })
+    ).rejects.toBeInstanceOf(RequestBodyTimeoutError);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(request.body?.locked).toBe(false);
+  });
+
+  it("resets the idle timer on non-empty chunks and aborts if the stream stalls mid-body", async () => {
+    const cancel = vi.fn();
+    let count = 0;
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          count++;
+          if (count <= 2) {
+            return new Promise<void>((resolve) => {
+              setTimeout(() => {
+                controller.enqueue(new Uint8Array([count]));
+                resolve();
+              }, 10);
+            });
+          }
+          return new Promise<void>(() => {});
+        },
+        cancel,
+      },
+      { highWaterMark: 0 }
+    );
+    const request = new Request("http://localhost", {
+      method: "POST",
+      body,
+      duplex: "half",
+    } as RequestInit);
+
+    await expect(
+      readBoundedRequestBody(request, 5, {
+        timeoutMs: 5_000,
+        idleTimeoutMs: 30,
+      })
+    ).rejects.toBeInstanceOf(RequestBodyTimeoutError);
+    expect(count).toBe(3);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(request.body?.locked).toBe(false);
+  });
+
+  it("does not reset the idle timer on empty chunks", async () => {
+    let pendingTimer: ReturnType<typeof setTimeout> | undefined;
+    const cancel = vi.fn(() => {
+      if (pendingTimer !== undefined) clearTimeout(pendingTimer);
+    });
+    let pulls = 0;
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          pulls++;
+          return new Promise<void>((resolve) => {
+            pendingTimer = setTimeout(() => {
+              controller.enqueue(new Uint8Array(0));
+              resolve();
+            }, 8);
+          });
+        },
+        cancel,
+      },
+      { highWaterMark: 0 }
+    );
+    const request = new Request("http://localhost", {
+      method: "POST",
+      body,
+      duplex: "half",
+    } as RequestInit);
+
+    await expect(
+      readBoundedRequestBody(request, 5, {
+        timeoutMs: 5_000,
+        idleTimeoutMs: 25,
+      })
+    ).rejects.toBeInstanceOf(RequestBodyTimeoutError);
+    expect(pulls).toBeGreaterThanOrEqual(2);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(request.body?.locked).toBe(false);
+  });
+
+  it("still enforces the total timeout when slow non-empty chunks keep resetting the idle timer", async () => {
+    let pendingTimer: ReturnType<typeof setTimeout> | undefined;
+    const cancel = vi.fn(() => {
+      if (pendingTimer !== undefined) clearTimeout(pendingTimer);
+    });
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          return new Promise<void>((resolve) => {
+            pendingTimer = setTimeout(() => {
+              controller.enqueue(new Uint8Array([1]));
+              resolve();
+            }, 10);
+          });
+        },
+        cancel,
+      },
+      { highWaterMark: 0 }
+    );
+    const request = new Request("http://localhost", {
+      method: "POST",
+      body,
+      duplex: "half",
+    } as RequestInit);
+
+    await expect(
+      readBoundedRequestBody(request, 100, {
+        timeoutMs: 35,
+        idleTimeoutMs: 500,
+      })
+    ).rejects.toBeInstanceOf(RequestBodyTimeoutError);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(request.body?.locked).toBe(false);
+  });
 });

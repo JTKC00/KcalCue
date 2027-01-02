@@ -20,6 +20,7 @@ vi.mock("@/lib/server/public-body-admission", async (importOriginal) => ({
   ...(await importOriginal<
     typeof import("@/lib/server/public-body-admission")
   >()),
+  acquireAuthenticatedBody: vi.fn(),
   acquirePublicBody: vi.fn(),
 }));
 
@@ -53,7 +54,9 @@ import {
   createLiveAnalysisAdmission,
 } from "@/lib/server/live-analysis-admission";
 import {
+  acquireAuthenticatedBody,
   acquirePublicBody,
+  createBodyAdmissionPools,
   createPublicBodyAdmission,
 } from "@/lib/server/public-body-admission";
 import { reserveDailyLiveAnalysis } from "@/lib/server/durable-analysis-quota";
@@ -168,9 +171,13 @@ describe("POST /api/analyze", () => {
     vi.mocked(acquireLiveAnalysis)
       .mockReset()
       .mockImplementation(createLiveAnalysisAdmission());
+    const pools = createBodyAdmissionPools();
     vi.mocked(acquirePublicBody)
       .mockReset()
-      .mockImplementation(createPublicBodyAdmission());
+      .mockImplementation(pools.acquirePublicBody);
+    vi.mocked(acquireAuthenticatedBody)
+      .mockReset()
+      .mockImplementation(pools.acquireAuthenticatedBody);
     vi.mocked(reserveDailyLiveAnalysis)
       .mockReset()
       .mockResolvedValue({ allowed: true, retryAfterSeconds: 0 });
@@ -697,10 +704,16 @@ describe("POST /api/analyze", () => {
 
   it("shares verified UID quota across different IPs and ignores untrusted user headers", async () => {
     analyzeImage.mockResolvedValue(demoFoodAnalysis);
+    const verifiedDistinctIpRequest = (index: number) =>
+      jpegRequest("meal.jpg", "image/jpeg", {
+        Authorization: "Bearer verified-token",
+        "x-forwarded-for": `198.51.100.${index}`,
+        "x-user-id": `untrusted-user-${index}`,
+      });
     for (let attempt = 0; attempt < 5; attempt++) {
-      expect((await POST(distinctIpRequest(attempt))).status).toBe(200);
+      expect((await POST(verifiedDistinctIpRequest(attempt))).status).toBe(200);
     }
-    const blocked = await POST(distinctIpRequest(5));
+    const blocked = await POST(verifiedDistinctIpRequest(5));
     expect(blocked.status).toBe(429);
     expect(blocked.headers.get("Retry-After")).toBe("60");
     expect(await blocked.json()).toEqual({ error: { code: "rate_limited" } });
@@ -715,11 +728,17 @@ describe("POST /api/analyze", () => {
 
   it("keeps another verified user's quota independent", async () => {
     analyzeImage.mockResolvedValue(demoFoodAnalysis);
+    const verifiedDistinctIpRequest = (index: number) =>
+      jpegRequest("meal.jpg", "image/jpeg", {
+        Authorization: "Bearer verified-token",
+        "x-forwarded-for": `198.51.100.${index}`,
+        "x-user-id": `untrusted-user-${index}`,
+      });
     for (let attempt = 0; attempt < 5; attempt++)
-      await POST(distinctIpRequest(attempt));
+      await POST(verifiedDistinctIpRequest(attempt));
     authorize.mockResolvedValueOnce({ user: { id: "another-verified-user" } });
-    expect((await POST(distinctIpRequest(5))).status).toBe(200);
-    expect((await POST(distinctIpRequest(6))).status).toBe(429);
+    expect((await POST(verifiedDistinctIpRequest(5))).status).toBe(200);
+    expect((await POST(verifiedDistinctIpRequest(6))).status).toBe(429);
     expect(analyzeImage).toHaveBeenCalledTimes(6);
   });
 
@@ -841,6 +860,7 @@ describe("POST /api/analyze", () => {
     authorize.mockRejectedValueOnce(new HttpError(401, "login_required"));
     const blockedUnauthenticated = await POST(
       jpegRequest("meal.jpg", "image/jpeg", {
+        Authorization: "Bearer invalid-token",
         "x-forwarded-for": "198.51.100.100",
         "x-real-ip": "192.0.2.100",
       })
@@ -849,7 +869,11 @@ describe("POST /api/analyze", () => {
     expect(blockedUnauthenticated.headers.get("Retry-After")).toBe("60");
 
     // A verified user is still admitted despite anonymous bucket exhaustion.
-    const verifiedLive = await POST(jpegRequest());
+    const verifiedLive = await POST(
+      jpegRequest("meal.jpg", "image/jpeg", {
+        Authorization: "Bearer valid-token",
+      })
+    );
     expect(verifiedLive.status).toBe(200);
   });
 
@@ -899,12 +923,20 @@ describe("POST /api/analyze", () => {
     // Unauthenticated live request also shares the exhausted anonymous bucket and gets 429.
     const { HttpError } = await import("@/lib/server/auth");
     authorize.mockRejectedValueOnce(new HttpError(401, "login_required"));
-    const unauthAfterMalformed = await POST(jpegRequest());
+    const unauthAfterMalformed = await POST(
+      jpegRequest("meal.jpg", "image/jpeg", {
+        Authorization: "Bearer invalid-token",
+      })
+    );
     expect(unauthAfterMalformed.status).toBe(429);
     expect(unauthAfterMalformed.headers.get("Retry-After")).toBe("60");
 
     // Verified UID live analysis still succeeds despite anonymous bucket exhaustion.
-    const verifiedAfterMalformed = await POST(jpegRequest());
+    const verifiedAfterMalformed = await POST(
+      jpegRequest("meal.jpg", "image/jpeg", {
+        Authorization: "Bearer valid-token",
+      })
+    );
     expect(verifiedAfterMalformed.status).toBe(200);
     expect(authorize).toHaveBeenCalledTimes(2);
 
@@ -936,7 +968,15 @@ describe("POST /api/analyze", () => {
     );
     expect(blockedOversized.status).toBe(429);
     expect(blockedOversized.headers.get("Retry-After")).toBe("60");
-    expect((await POST(jpegRequest())).status).toBe(200);
+    expect(
+      (
+        await POST(
+          jpegRequest("meal.jpg", "image/jpeg", {
+            Authorization: "Bearer valid-token",
+          })
+        )
+      ).status
+    ).toBe(200);
 
     // 3. Timed-out multipart flood
     clearRateLimitStore();
@@ -973,7 +1013,15 @@ describe("POST /api/analyze", () => {
     expect(blockedTimeout.status).toBe(429);
     expect(blockedTimeout.headers.get("Retry-After")).toBe("60");
     readSpy.mockRestore();
-    expect((await POST(jpegRequest())).status).toBe(200);
+    expect(
+      (
+        await POST(
+          jpegRequest("meal.jpg", "image/jpeg", {
+            Authorization: "Bearer valid-token",
+          })
+        )
+      ).status
+    ).toBe(200);
   });
 
   it("rejects an oversized multipart request before parsing the body", async () => {
@@ -1026,6 +1074,94 @@ describe("POST /api/analyze", () => {
     ).toEqual([400, 400]);
     analyzeImage.mockResolvedValue(demoFoodAnalysis);
     expect((await POST(distinctIpRequest(4))).status).toBe(200);
+  });
+
+  it("admits authenticated analyze requests while two unauthenticated uploads stall and rejects invalid Bearer tokens via the public pool", async () => {
+    const controllers = [new AbortController(), new AbortController()];
+    const pulls = [vi.fn(), vi.fn()];
+    const stalled = controllers.map((controller, index) =>
+      POST(
+        new Request("http://localhost/api/analyze", {
+          method: "POST",
+          headers: {
+            "content-type": "multipart/form-data; boundary=test",
+            "x-forwarded-for": `198.51.100.${index + 1}`,
+          },
+          body: new ReadableStream<Uint8Array>(
+            { pull: pulls[index] },
+            { highWaterMark: 0 }
+          ),
+          signal: controller.signal,
+          duplex: "half",
+        } as RequestInit)
+      )
+    );
+    await vi.waitFor(() =>
+      expect(pulls.every((pull) => pull.mock.calls.length > 0)).toBe(true)
+    );
+
+    // An authenticated demo request succeeds without 429 starvation.
+    const demoForm = new FormData();
+    demoForm.set("mode", "demo");
+    const authDemo = await POST(
+      new Request("http://localhost/api/analyze", {
+        method: "POST",
+        headers: { Authorization: "Bearer valid-token" },
+        body: demoForm,
+      })
+    );
+    expect(authDemo.status).toBe(200);
+    expect((await authDemo.json()).mode).toBe("demo");
+
+    // An authenticated live request also succeeds while public slots are stalled.
+    analyzeImage.mockResolvedValueOnce(demoFoodAnalysis);
+    const authLive = await POST(
+      jpegRequest("meal.jpg", "image/jpeg", {
+        Authorization: "Bearer valid-token",
+      })
+    );
+    expect(authLive.status).toBe(200);
+
+    // A failed Bearer request falls back to the saturated public pool and gets 429.
+    const { HttpError } = await import("@/lib/server/auth");
+    authorize.mockRejectedValueOnce(new HttpError(401, "login_required"));
+    const invalidBearer = await POST(
+      jpegRequest("meal.jpg", "image/jpeg", {
+        Authorization: "Bearer invalid-token",
+      })
+    );
+    expect(invalidBearer.status).toBe(429);
+    expect(invalidBearer.headers.get("Retry-After")).toBe("5");
+
+    controllers.forEach((controller) => controller.abort());
+    await Promise.all(stalled);
+  });
+
+  it("aborts stalled unauthenticated analyze uploads with 408 within the short idle timeout", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const pull = vi.fn(() => new Promise<void>(() => {}));
+      const pending = POST(
+        new Request("http://localhost/api/analyze", {
+          method: "POST",
+          headers: {
+            "content-type": "multipart/form-data; boundary=test",
+          },
+          body: new ReadableStream<Uint8Array>({ pull }, { highWaterMark: 0 }),
+          duplex: "half",
+        } as RequestInit)
+      );
+      await vi.waitFor(() => expect(pull).toHaveBeenCalledOnce());
+
+      await vi.advanceTimersByTimeAsync(5_000);
+      const response = await pending;
+      expect(response.status).toBe(408);
+      expect(await response.json()).toEqual({
+        error: { code: "network_timeout" },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("holds a fixed public budget when forwarded IP values rotate", async () => {

@@ -27,12 +27,17 @@ import {
 import { elapsedMs, logSafeTiming } from "@/lib/server/timing";
 import { authenticated, apiError } from "@/lib/server/auth";
 import { acquireLiveAnalysis } from "@/lib/server/live-analysis-admission";
-import { acquirePublicBody } from "@/lib/server/public-body-admission";
+import {
+  acquireAuthenticatedBody,
+  acquirePublicBody,
+} from "@/lib/server/public-body-admission";
 import { reserveDailyLiveAnalysis } from "@/lib/server/durable-analysis-quota";
 import {
   readBoundedRequestBody,
   RequestBodyTimeoutError,
   RequestBodyTooLargeError,
+  UNAUTHENTICATED_BODY_IDLE_TIMEOUT_MS,
+  UNAUTHENTICATED_BODY_TIMEOUT_MS,
 } from "@/lib/server/request-body";
 
 export const runtime = "nodejs";
@@ -90,20 +95,54 @@ export async function POST(request: Request) {
       return rateLimitedResponse();
     }
 
-    const bodyAdmission = acquirePublicBody("analyze");
+    const hasBearer = Boolean(
+      request.headers.get("authorization")?.startsWith("Bearer ")
+    );
+    let preAuthAccount: Awaited<ReturnType<typeof authenticated>> | null = null;
+    let preAuthError: unknown = null;
+    let anonymousRateLimitConsumed = false;
+
+    if (hasBearer) {
+      try {
+        preAuthAccount = await authenticated(request);
+      } catch (error) {
+        preAuthError = error;
+      }
+    }
+
+    if (!preAuthAccount && ip === "unknown") {
+      if (!consumeRateLimit("analyze:anonymous", ANALYZE_RATE_LIMIT).allowed) {
+        return rateLimitedResponse();
+      }
+      anonymousRateLimitConsumed = true;
+    }
+
+    const bodyAdmission = preAuthAccount
+      ? acquireAuthenticatedBody()
+      : acquirePublicBody("analyze");
     if (!bodyAdmission.release) {
       return rateLimitedResponse(bodyAdmission.retryAfterSeconds);
     }
 
     let formData: FormData;
     try {
-      const bytes = await readBoundedRequestBody(request, MAX_MULTIPART_BYTES);
+      const bytes = preAuthAccount
+        ? await readBoundedRequestBody(request, MAX_MULTIPART_BYTES)
+        : await readBoundedRequestBody(request, MAX_MULTIPART_BYTES, {
+            timeoutMs: UNAUTHENTICATED_BODY_TIMEOUT_MS,
+            idleTimeoutMs: UNAUTHENTICATED_BODY_IDLE_TIMEOUT_MS,
+          });
       formData = await new Response(bytes, {
         headers: request.headers,
       }).formData();
     } catch (error) {
-      if (
+      if (preAuthAccount) {
+        if (!allowPreAdmissionReject(ip, preAuthAccount.user.id)) {
+          return rateLimitedResponse();
+        }
+      } else if (
         ip === "unknown" &&
+        !anonymousRateLimitConsumed &&
         !consumeRateLimit("analyze:anonymous", ANALYZE_RATE_LIMIT).allowed
       ) {
         return rateLimitedResponse();
@@ -124,16 +163,19 @@ export async function POST(request: Request) {
 
     if (provider.mode === "demo") {
       if (ip === "unknown") {
-        let demoBucket = "analyze:anonymous";
-        if (request.headers.get("authorization")?.startsWith("Bearer ")) {
-          try {
-            const { user } = await authenticated(request);
-            demoBucket = `analyze:uid:${user.id}`;
-          } catch {
-            demoBucket = "analyze:anonymous";
+        if (preAuthAccount) {
+          if (
+            !consumeRateLimit(
+              `analyze:uid:${preAuthAccount.user.id}`,
+              ANALYZE_RATE_LIMIT
+            ).allowed
+          ) {
+            return rateLimitedResponse();
           }
-        }
-        if (!consumeRateLimit(demoBucket, ANALYZE_RATE_LIMIT).allowed) {
+        } else if (
+          !anonymousRateLimitConsumed &&
+          !consumeRateLimit("analyze:anonymous", ANALYZE_RATE_LIMIT).allowed
+        ) {
           return rateLimitedResponse();
         }
       }
@@ -157,22 +199,35 @@ export async function POST(request: Request) {
     let userId: string;
     let userEmail: string | undefined;
     let userDb: Awaited<ReturnType<typeof authenticated>>["db"];
-    try {
-      const { user, db } = await authenticated(request);
-      userId = user.id;
+    if (preAuthAccount) {
+      userId = preAuthAccount.user.id;
       userEmail =
-        "email" in user && typeof user.email === "string"
-          ? user.email
+        "email" in preAuthAccount.user &&
+        typeof preAuthAccount.user.email === "string"
+          ? preAuthAccount.user.email
           : undefined;
-      userDb = db;
-    } catch (error) {
-      if (
-        ip === "unknown" &&
-        !consumeRateLimit("analyze:anonymous", ANALYZE_RATE_LIMIT).allowed
-      ) {
-        return rateLimitedResponse();
+      userDb = preAuthAccount.db;
+    } else if (preAuthError !== null) {
+      return apiError(preAuthError);
+    } else {
+      try {
+        const { user, db } = await authenticated(request);
+        userId = user.id;
+        userEmail =
+          "email" in user && typeof user.email === "string"
+            ? user.email
+            : undefined;
+        userDb = db;
+      } catch (error) {
+        if (
+          ip === "unknown" &&
+          !anonymousRateLimitConsumed &&
+          !consumeRateLimit("analyze:anonymous", ANALYZE_RATE_LIMIT).allowed
+        ) {
+          return rateLimitedResponse();
+        }
+        return apiError(error);
       }
-      return apiError(error);
     }
     if (process.env.KCALCUE_ANALYSIS_ENABLED === "false") {
       if (!allowPreAdmissionReject(ip, userId)) return rateLimitedResponse();
