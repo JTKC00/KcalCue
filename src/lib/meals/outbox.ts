@@ -274,44 +274,167 @@ function clearPhotoRows(
   };
 }
 
-async function purgeOrphanedPhotoOutbox(
-  db: IDBDatabase,
-  uid: string
-): Promise<void> {
-  const hasPhotoJobs = db.objectStoreNames.contains(PHOTO_JOBS_STORE);
-  const hasPhotos = db.objectStoreNames.contains(PHOTO_STORE);
-  if (!hasPhotoJobs && !hasPhotos) return;
-  const storeNames = [
-    "accounts",
-    ...(hasPhotoJobs ? [PHOTO_JOBS_STORE] : []),
-    ...(hasPhotos ? [PHOTO_STORE] : []),
-  ];
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(storeNames, "readwrite");
+interface PreparedPhotoUploadPayload {
+  photoUpload: PhotoUploadIntent;
+  payload: PhotoPayload;
+}
+
+async function preparePhotoUploadPayload(
+  uid: string,
+  uploadId: string,
+  blob: Blob,
+  pipelineVersion = 1
+): Promise<PreparedPhotoUploadPayload> {
+  if (
+    !uid ||
+    !uuidPattern.test(uploadId) ||
+    pipelineVersion !== 1 ||
+    blob.type !== "image/jpeg" ||
+    blob.size < 1 ||
+    blob.size > MAX_PHOTO_BYTES
+  )
+    throw new Error("Invalid photo upload intent");
+  const buffer = await blob.arrayBuffer();
+  const digest = await crypto.subtle.digest("SHA-256", buffer);
+  const sha256 = Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
+  const payloadBytes = new Uint8Array(buffer);
+  const photoUpload: PhotoUploadIntent = {
+    uploadId,
+    pipelineVersion,
+    sha256,
+    byteSize: blob.size,
+    status: "pending",
+  };
+  return {
+    photoUpload,
+    payload: {
+      uid,
+      uploadId,
+      bytes: payloadBytes,
+      type: blob.type,
+      sha256,
+      byteSize: blob.size,
+    },
+  };
+}
+
+interface SplitOutboxTransactionOptions<T> {
+  db: IDBDatabase;
+  uid: string;
+  storeNames: string[];
+  mode: IDBTransactionMode;
+  onAbort?: (resolve: (value: T) => void) => boolean;
+}
+
+interface SplitOutboxContext<T> {
+  tx: IDBTransaction;
+  accounts: IDBObjectStore;
+  photoJobsStore: IDBObjectStore | null;
+  photos: IDBObjectStore | null;
+  accountResult: StoredAccountState | undefined;
+  photoJobsResult: StoredPhotoJobs | PendingMeal[] | undefined;
+  base: StoredAccountState;
+  photoState: { jobs: PendingMeal[]; epoch?: string; orphaned: boolean };
+  current: SyncState;
+  setResult: (result: T) => void;
+  commit: (
+    nextState: StoredAccountState,
+    jobs: PendingMeal[],
+    existingEpoch?: string
+  ) => SyncState;
+  abort: (error: unknown) => void;
+  guard: <Args extends unknown[]>(
+    fn: (...args: Args) => void
+  ) => (...args: Args) => void;
+}
+
+function runSplitOutboxTransaction<T>(
+  options: SplitOutboxTransactionOptions<T>,
+  run: (ctx: SplitOutboxContext<T>) => void
+): Promise<T> {
+  const { db, uid, storeNames, mode, onAbort } = options;
+  const hasPhotoJobs = storeNames.includes(PHOTO_JOBS_STORE);
+  const hasPhotos = storeNames.includes(PHOTO_STORE);
+  return new Promise<T>((resolve, reject) => {
+    const tx = db.transaction(storeNames, mode);
     const accounts = tx.objectStore("accounts");
     const photoJobsStore = hasPhotoJobs
       ? tx.objectStore(PHOTO_JOBS_STORE)
       : null;
+    const photos = hasPhotos ? tx.objectStore(PHOTO_STORE) : null;
     const accountRequest = accounts.get(uid);
     const photoJobsRequest = photoJobsStore ? photoJobsStore.get(uid) : null;
+    let value = undefined as T;
     let accountResult: StoredAccountState | undefined;
     let photoJobsResult: StoredPhotoJobs | PendingMeal[] | undefined;
     let accountLoaded = false;
     let photoJobsLoaded = !photoJobsRequest;
 
-    const tryRun = () => {
-      if (!accountLoaded || !photoJobsLoaded) return;
-      const hasActiveEpoch =
-        typeof accountResult?.photoEpoch === "string" &&
-        accountResult.photoEpoch.length > 0;
-      const photoState = hasPhotoJobs
-        ? readStoredPhotoJobs(photoJobsResult, accountResult?.photoEpoch)
-        : { jobs: [], orphaned: false };
-      if (!photoState.orphaned && hasActiveEpoch) return;
-      if (photoJobsStore && photoJobsResult !== undefined)
-        photoJobsStore.delete(uid);
-      if (hasPhotos) clearPhotoRows(tx.objectStore(PHOTO_STORE), uid);
+    const abort = (error: unknown) => {
+      abortWith(tx, error, reject);
     };
+
+    const guard =
+      <Args extends unknown[]>(fn: (...args: Args) => void) =>
+      (...args: Args) => {
+        try {
+          fn(...args);
+        } catch (error) {
+          abort(error);
+        }
+      };
+
+    const commit = (
+      nextState: StoredAccountState,
+      jobs: PendingMeal[],
+      existingEpoch?: string
+    ): SyncState => {
+      const split = splitJobs(jobs);
+      const publicState = toPublicSyncState(
+        nextState,
+        mergeJobs(split.accountJobs, split.photoJobs)
+      );
+      writeSplitState(
+        accounts,
+        photoJobsStore,
+        uid,
+        nextState,
+        split,
+        existingEpoch
+      );
+      return publicState;
+    };
+
+    const tryRun = guard(() => {
+      if (!accountLoaded || !photoJobsLoaded) return;
+      const base: StoredAccountState = accountResult ?? empty();
+      const photoState = hasPhotoJobs
+        ? readStoredPhotoJobs(photoJobsResult, base.photoEpoch)
+        : { jobs: [], orphaned: false };
+      const current = toPublicSyncState(
+        base,
+        mergeJobs(base.jobs, photoState.jobs)
+      );
+      run({
+        tx,
+        accounts,
+        photoJobsStore,
+        photos,
+        accountResult,
+        photoJobsResult,
+        base,
+        photoState,
+        current,
+        setResult: (nextValue) => {
+          value = nextValue;
+        },
+        commit,
+        abort,
+        guard,
+      });
+    });
 
     accountRequest.onsuccess = () => {
       accountResult = accountRequest.result;
@@ -325,9 +448,44 @@ async function purgeOrphanedPhotoOutbox(
         tryRun();
       };
     }
-    tx.oncomplete = () => resolve();
-    tx.onerror = tx.onabort = () => reject(storageError(tx, accountRequest));
+    tx.oncomplete = () => resolve(value);
+    tx.onerror = tx.onabort = () => {
+      if (onAbort?.(resolve)) return;
+      reject(storageError(tx, accountRequest));
+    };
   });
+}
+
+async function purgeOrphanedPhotoOutbox(
+  db: IDBDatabase,
+  uid: string
+): Promise<void> {
+  const hasPhotoJobs = db.objectStoreNames.contains(PHOTO_JOBS_STORE);
+  const hasPhotos = db.objectStoreNames.contains(PHOTO_STORE);
+  if (!hasPhotoJobs && !hasPhotos) return;
+  const storeNames = [
+    "accounts",
+    ...(hasPhotoJobs ? [PHOTO_JOBS_STORE] : []),
+    ...(hasPhotos ? [PHOTO_STORE] : []),
+  ];
+  await runSplitOutboxTransaction<void>(
+    { db, uid, storeNames, mode: "readwrite" },
+    ({
+      accountResult,
+      photoJobsResult,
+      photoState,
+      photoJobsStore,
+      photos,
+    }) => {
+      const hasActiveEpoch =
+        typeof accountResult?.photoEpoch === "string" &&
+        accountResult.photoEpoch.length > 0;
+      if (!photoState.orphaned && hasActiveEpoch) return;
+      if (photoJobsStore && photoJobsResult !== undefined)
+        photoJobsStore.delete(uid);
+      if (photos) clearPhotoRows(photos, uid);
+    }
+  );
 }
 
 function stableStringify(value: unknown): string {
@@ -368,63 +526,38 @@ export async function enqueuePhotoMeal(
   blob: Blob
 ): Promise<SyncState> {
   const { uploadId, pipelineVersion } = job.photoUpload;
-  if (
-    !uid ||
-    job.kind !== "save" ||
-    job.record.userId !== uid ||
-    !uuidPattern.test(uploadId) ||
-    pipelineVersion !== 1 ||
-    blob.type !== "image/jpeg" ||
-    blob.size < 1 ||
-    blob.size > MAX_PHOTO_BYTES
-  )
+  if (job.kind !== "save" || job.record.userId !== uid)
     throw new Error("Invalid photo upload intent");
-  const buffer = await blob.arrayBuffer();
-  const digest = await crypto.subtle.digest("SHA-256", buffer);
-  const sha256 = Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, "0")
-  ).join("");
-  const payloadBytes = new Uint8Array(buffer);
-  const photoUpload: PhotoUploadIntent = {
-    uploadId,
-    pipelineVersion,
-    sha256,
-    byteSize: blob.size,
-    status: "pending",
-  };
+  const { photoUpload, payload: photoPayload } =
+    await preparePhotoUploadPayload(uid, uploadId, blob, pipelineVersion);
   const queued: PendingMeal = { ...job, photoUpload };
   const db = await openForPhoto();
   try {
-    return await new Promise<SyncState>((resolve, reject) => {
-      const tx = db.transaction(
-        ["accounts", PHOTO_JOBS_STORE, PHOTO_STORE],
-        "readwrite"
-      );
-      const accounts = tx.objectStore("accounts");
-      const photoJobsStore = tx.objectStore(PHOTO_JOBS_STORE);
-      const photos = tx.objectStore(PHOTO_STORE);
-      const request = accounts.get(uid);
-      const photoJobsRequest = photoJobsStore.get(uid);
-      let value: SyncState;
-      let accountResult: StoredAccountState | undefined;
-      let photoJobsResult: StoredPhotoJobs | PendingMeal[] | undefined;
-      let accountLoaded = false;
-      let photoJobsLoaded = false;
-
-      const tryRun = () => {
-        if (!accountLoaded || !photoJobsLoaded) return;
-        const base: StoredAccountState = accountResult ?? empty();
-        const photoState = readStoredPhotoJobs(
-          photoJobsResult,
-          base.photoEpoch
-        );
-        const current = toPublicSyncState(
-          base,
-          mergeJobs(base.jobs, photoState.jobs)
-        );
+    return await runSplitOutboxTransaction<SyncState>(
+      {
+        db,
+        uid,
+        storeNames: ["accounts", PHOTO_JOBS_STORE, PHOTO_STORE],
+        mode: "readwrite",
+      },
+      ({
+        photoJobsStore,
+        photos,
+        base,
+        photoState,
+        current,
+        setResult,
+        commit,
+        abort,
+        guard,
+      }) => {
+        if (!photoJobsStore || !photos) {
+          abort(new Error("Photo storage unavailable"));
+          return;
+        }
         const runEnqueue = () => {
           if (current.remote.some((record) => record.mutationId === job.id)) {
-            abortWith(tx, new Error("Mutation already acknowledged"), reject);
+            abort(new Error("Mutation already acknowledged"));
             return;
           }
           const existing = current.jobs.find(
@@ -437,18 +570,18 @@ export async function enqueuePhotoMeal(
                 (pending.error || pending.kind === "delete")
             )
           ) {
-            abortWith(tx, new Error("Conflicting pending meal"), reject);
+            abort(new Error("Conflicting pending meal"));
             return;
           }
           if (existing && !sameJobIntent(existing, queued)) {
-            abortWith(tx, new Error("Conflicting photo mutation"), reject);
+            abort(new Error("Conflicting photo mutation"));
             return;
           }
           if (
             !existing &&
             !hasCurrentMealVersion(current, job.record.id, job.expectedVersion)
           ) {
-            abortWith(tx, new Error("Conflicting pending meal"), reject);
+            abort(new Error("Conflicting pending meal"));
             return;
           }
           if (
@@ -458,78 +591,47 @@ export async function enqueuePhotoMeal(
                 pending.photoUpload?.uploadId === uploadId
             )
           ) {
-            abortWith(tx, new Error("Photo upload ID already queued"), reject);
+            abort(new Error("Photo upload ID already queued"));
             return;
           }
           const payloadRequest = photos.get([uid, uploadId]);
-          payloadRequest.onsuccess = () => {
+          payloadRequest.onsuccess = guard(() => {
             const payload = payloadRequest.result as PhotoPayload | undefined;
             if (existing) {
               if (
                 !payload ||
-                payload.sha256 !== sha256 ||
-                payload.byteSize !== blob.size
+                payload.sha256 !== photoUpload.sha256 ||
+                payload.byteSize !== photoUpload.byteSize
               ) {
-                abortWith(tx, new Error("Conflicting photo payload"), reject);
+                abort(new Error("Conflicting photo payload"));
                 return;
               }
-              value = current;
+              setResult(current);
             } else {
               if (payload) {
-                abortWith(
-                  tx,
-                  new Error("Photo upload ID already exists"),
-                  reject
-                );
+                abort(new Error("Photo upload ID already exists"));
                 return;
               }
-              const nextJobs = [...current.jobs, queued];
-              const split = splitJobs(nextJobs);
-              value = toPublicSyncState(
-                base,
-                mergeJobs(split.accountJobs, split.photoJobs)
-              );
-              photos.put({
-                uid,
-                uploadId,
-                bytes: payloadBytes,
-                type: blob.type,
-                sha256,
-                byteSize: blob.size,
-              } satisfies PhotoPayload);
-              writeSplitState(
-                accounts,
-                photoJobsStore,
-                uid,
-                base,
-                split,
-                photoState.orphaned ? undefined : photoState.epoch
+              photos.put(photoPayload);
+              setResult(
+                commit(
+                  base,
+                  [...current.jobs, queued],
+                  photoState.orphaned ? undefined : photoState.epoch
+                )
               );
             }
-          };
+          });
         };
 
         if (photoState.orphaned) {
           photoJobsStore.delete(uid);
-          clearPhotoRows(photos, uid, undefined, runEnqueue);
+          clearPhotoRows(photos, uid, undefined, guard(runEnqueue));
         } else {
           runEnqueue();
         }
-      };
-
-      request.onsuccess = () => {
-        accountResult = request.result;
-        accountLoaded = true;
-        tryRun();
-      };
-      photoJobsRequest.onsuccess = () => {
-        photoJobsResult = photoJobsRequest.result;
-        photoJobsLoaded = true;
-        tryRun();
-      };
-      tx.oncomplete = () => resolve(value);
-      tx.onerror = tx.onabort = () => reject(storageError(tx, request));
-    });
+      }
+    );
   } finally {
     db.close();
   }
@@ -624,48 +726,43 @@ export async function markPhotoUploadStaged(
       !db.objectStoreNames.contains(PHOTO_JOBS_STORE)
     )
       throw new Error("Photo storage unavailable");
-    return await new Promise<SyncState>((resolve, reject) => {
-      const tx = db.transaction(
-        ["accounts", PHOTO_JOBS_STORE, PHOTO_STORE],
-        "readwrite"
-      );
-      const accounts = tx.objectStore("accounts");
-      const photoJobsStore = tx.objectStore(PHOTO_JOBS_STORE);
-      const request = accounts.get(uid);
-      const photoJobsRequest = photoJobsStore.get(uid);
-      let value: SyncState;
-      let accountResult: StoredAccountState | undefined;
-      let photoJobsResult: StoredPhotoJobs | PendingMeal[] | undefined;
-      let accountLoaded = false;
-      let photoJobsLoaded = false;
-
-      const tryRun = () => {
-        if (!accountLoaded || !photoJobsLoaded) return;
-        const base: StoredAccountState = accountResult ?? empty();
-        const photoState = readStoredPhotoJobs(
-          photoJobsResult,
-          base.photoEpoch
-        );
-        const current = toPublicSyncState(
-          base,
-          mergeJobs(base.jobs, photoState.jobs)
-        );
+    return await runSplitOutboxTransaction<SyncState>(
+      {
+        db,
+        uid,
+        storeNames: ["accounts", PHOTO_JOBS_STORE, PHOTO_STORE],
+        mode: "readwrite",
+      },
+      ({
+        photos,
+        base,
+        photoState,
+        current,
+        setResult,
+        commit,
+        abort,
+        guard,
+      }) => {
+        if (!photos) {
+          abort(new Error("Photo storage unavailable"));
+          return;
+        }
         const job = current.jobs.find(
           (pending) => pending.photoUpload?.uploadId === uploadId
         );
         if (!job?.photoUpload) {
-          abortWith(tx, new Error("Photo upload intent missing"), reject);
+          abort(new Error("Photo upload intent missing"));
           return;
         }
-        const payloadRequest = tx.objectStore(PHOTO_STORE).get([uid, uploadId]);
-        payloadRequest.onsuccess = () => {
+        const payloadRequest = photos.get([uid, uploadId]);
+        payloadRequest.onsuccess = guard(() => {
           const payload = payloadRequest.result as PhotoPayload | undefined;
           if (
             !payload ||
             payload.sha256 !== job.photoUpload?.sha256 ||
             payload.byteSize !== job.photoUpload.byteSize
           ) {
-            abortWith(tx, new Error("Photo upload payload missing"), reject);
+            abort(new Error("Photo upload payload missing"));
             return;
           }
           const updatedJobs = current.jobs.map((pending) =>
@@ -679,35 +776,10 @@ export async function markPhotoUploadStaged(
                 }
               : pending
           );
-          const split = splitJobs(updatedJobs);
-          value = toPublicSyncState(
-            base,
-            mergeJobs(split.accountJobs, split.photoJobs)
-          );
-          writeSplitState(
-            accounts,
-            photoJobsStore,
-            uid,
-            base,
-            split,
-            photoState.epoch
-          );
-        };
-      };
-
-      request.onsuccess = () => {
-        accountResult = request.result;
-        accountLoaded = true;
-        tryRun();
-      };
-      photoJobsRequest.onsuccess = () => {
-        photoJobsResult = photoJobsRequest.result;
-        photoJobsLoaded = true;
-        tryRun();
-      };
-      tx.oncomplete = () => resolve(value);
-      tx.onerror = tx.onabort = () => reject(storageError(tx, request));
-    });
+          setResult(commit(base, updatedJobs, photoState.epoch));
+        });
+      }
+    );
   } finally {
     db.close();
   }
@@ -720,111 +792,41 @@ export async function replaceExpiredPhotoJobAndPayload(
   blob: Blob,
   replaceJob: (state: SyncState, newIntent: PhotoUploadIntent) => SyncState
 ): Promise<SyncState> {
-  if (
-    !uid ||
-    !uuidPattern.test(newUploadId) ||
-    blob.type !== "image/jpeg" ||
-    blob.size < 1 ||
-    blob.size > MAX_PHOTO_BYTES
-  )
-    throw new Error("Invalid photo upload intent");
-  const buffer = await blob.arrayBuffer();
-  const digest = await crypto.subtle.digest("SHA-256", buffer);
-  const sha256 = Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, "0")
-  ).join("");
-  const payloadBytes = new Uint8Array(buffer);
-  const newIntent: PhotoUploadIntent = {
-    uploadId: newUploadId,
-    sha256,
-    byteSize: blob.size,
-    pipelineVersion: 1,
-    status: "pending",
-  };
+  const { photoUpload: newIntent, payload: photoPayload } =
+    await preparePhotoUploadPayload(uid, newUploadId, blob);
   const db = await openForPhoto();
   try {
-    return await new Promise<SyncState>((resolve, reject) => {
-      const tx = db.transaction(
-        ["accounts", PHOTO_JOBS_STORE, PHOTO_STORE],
-        "readwrite"
-      );
-      const accounts = tx.objectStore("accounts");
-      const photoJobsStore = tx.objectStore(PHOTO_JOBS_STORE);
-      const photos = tx.objectStore(PHOTO_STORE);
-      const request = accounts.get(uid);
-      const photoJobsRequest = photoJobsStore.get(uid);
-      let value: SyncState;
-      let accountResult: StoredAccountState | undefined;
-      let photoJobsResult: StoredPhotoJobs | PendingMeal[] | undefined;
-      let accountLoaded = false;
-      let photoJobsLoaded = false;
-
-      const tryRun = () => {
-        if (!accountLoaded || !photoJobsLoaded) return;
-        const base: StoredAccountState = accountResult ?? empty();
-        const photoState = readStoredPhotoJobs(
-          photoJobsResult,
-          base.photoEpoch
-        );
-        const current = toPublicSyncState(
-          base,
-          mergeJobs(base.jobs, photoState.jobs)
-        );
+    return await runSplitOutboxTransaction<SyncState>(
+      {
+        db,
+        uid,
+        storeNames: ["accounts", PHOTO_JOBS_STORE, PHOTO_STORE],
+        mode: "readwrite",
+      },
+      ({ photos, photoState, current, setResult, commit, abort, guard }) => {
+        if (!photos) {
+          abort(new Error("Photo storage unavailable"));
+          return;
+        }
         const payloadRequest = photos.get([uid, newUploadId]);
-        payloadRequest.onsuccess = () => {
+        payloadRequest.onsuccess = guard(() => {
           if (payloadRequest.result) {
-            abortWith(tx, new Error("Photo upload ID already exists"), reject);
+            abort(new Error("Photo upload ID already exists"));
             return;
           }
-          try {
-            const next = replaceJob(current, newIntent);
-            if (
-              next.jobs.some(
-                (pending) => pending.photoUpload?.uploadId === oldUploadId
-              )
+          const next = replaceJob(current, newIntent);
+          if (
+            next.jobs.some(
+              (pending) => pending.photoUpload?.uploadId === oldUploadId
             )
-              throw new Error("Cannot clear a queued photo payload");
-            const split = splitJobs(next.jobs);
-            value = toPublicSyncState(
-              next,
-              mergeJobs(split.accountJobs, split.photoJobs)
-            );
-            photos.put({
-              uid,
-              uploadId: newUploadId,
-              bytes: payloadBytes,
-              type: blob.type,
-              sha256,
-              byteSize: blob.size,
-            } satisfies PhotoPayload);
-            clearPhotoRows(photos, uid, [oldUploadId]);
-            writeSplitState(
-              accounts,
-              photoJobsStore,
-              uid,
-              next,
-              split,
-              photoState.epoch
-            );
-          } catch (error) {
-            abortWith(tx, error, reject);
-          }
-        };
-      };
-
-      request.onsuccess = () => {
-        accountResult = request.result;
-        accountLoaded = true;
-        tryRun();
-      };
-      photoJobsRequest.onsuccess = () => {
-        photoJobsResult = photoJobsRequest.result;
-        photoJobsLoaded = true;
-        tryRun();
-      };
-      tx.oncomplete = () => resolve(value);
-      tx.onerror = tx.onabort = () => reject(storageError(tx, request));
-    });
+          )
+            throw new Error("Cannot clear a queued photo payload");
+          photos.put(photoPayload);
+          clearPhotoRows(photos, uid, [oldUploadId]);
+          setResult(commit(next, next.jobs, photoState.epoch));
+        });
+      }
+    );
   } finally {
     db.close();
   }
@@ -846,79 +848,33 @@ export async function changeSyncStateAndClearPhotos(
       ...(hasPhotoJobs ? [PHOTO_JOBS_STORE] : []),
       ...(hasPhotos ? [PHOTO_STORE] : []),
     ];
-    return await new Promise<SyncState>((resolve, reject) => {
-      const tx = db.transaction(storeNames, "readwrite");
-      const accounts = tx.objectStore("accounts");
-      const photoJobsStore = hasPhotoJobs
-        ? tx.objectStore(PHOTO_JOBS_STORE)
-        : null;
-      const request = accounts.get(uid);
-      const photoJobsRequest = photoJobsStore ? photoJobsStore.get(uid) : null;
-      let value: SyncState;
-      let accountResult: StoredAccountState | undefined;
-      let photoJobsResult: StoredPhotoJobs | PendingMeal[] | undefined;
-      let accountLoaded = false;
-      let photoJobsLoaded = !photoJobsRequest;
-
-      const tryRun = () => {
-        if (!accountLoaded || !photoJobsLoaded) return;
-        try {
-          const base: StoredAccountState = accountResult ?? empty();
-          const photoState = hasPhotoJobs
-            ? readStoredPhotoJobs(photoJobsResult, base.photoEpoch)
-            : { jobs: [], orphaned: false };
-          const merged = toPublicSyncState(
-            base,
-            mergeJobs(base.jobs, photoState.jobs)
-          );
-          const next = change(merged);
-          if (
-            next.jobs.some(
-              (pending) =>
-                pending.photoUpload &&
-                uploadIds.includes(pending.photoUpload.uploadId)
-            )
+    return await runSplitOutboxTransaction<SyncState>(
+      { db, uid, storeNames, mode: "readwrite" },
+      ({ photos, photoState, current, setResult, commit }) => {
+        const next = change(current);
+        if (
+          next.jobs.some(
+            (pending) =>
+              pending.photoUpload &&
+              uploadIds.includes(pending.photoUpload.uploadId)
           )
-            throw new Error("Cannot clear a queued photo payload");
-          const split = splitJobs(next.jobs);
-          value = toPublicSyncState(
+        )
+          throw new Error("Cannot clear a queued photo payload");
+        setResult(
+          commit(
             next,
-            mergeJobs(split.accountJobs, split.photoJobs)
-          );
-          writeSplitState(
-            accounts,
-            photoJobsStore,
-            uid,
-            next,
-            split,
+            next.jobs,
             photoState.orphaned ? undefined : photoState.epoch
+          )
+        );
+        if (photos)
+          clearPhotoRows(
+            photos,
+            uid,
+            photoState.orphaned ? undefined : uploadIds
           );
-          if (hasPhotos)
-            clearPhotoRows(
-              tx.objectStore(PHOTO_STORE),
-              uid,
-              photoState.orphaned ? undefined : uploadIds
-            );
-        } catch (error) {
-          abortWith(tx, error, reject);
-        }
-      };
-
-      request.onsuccess = () => {
-        accountResult = request.result;
-        accountLoaded = true;
-        tryRun();
-      };
-      if (photoJobsRequest) {
-        photoJobsRequest.onsuccess = () => {
-          photoJobsResult = photoJobsRequest.result;
-          photoJobsLoaded = true;
-          tryRun();
-        };
       }
-      tx.oncomplete = () => resolve(value);
-      tx.onerror = tx.onabort = () => reject(storageError(tx, request));
-    });
+    );
   } finally {
     db.close();
   }
@@ -939,83 +895,40 @@ async function runChangeSyncState(
     : ["accounts"];
   let needsPhotoUpgrade = false;
   let needsOrphanPurge = false;
-  const state = await new Promise<SyncState>((resolve, reject) => {
-    const tx = db.transaction(storeNames, change ? "readwrite" : "readonly");
-    const accounts = tx.objectStore("accounts");
-    const photoJobsStore = hasPhotoJobs
-      ? tx.objectStore(PHOTO_JOBS_STORE)
-      : null;
-    const request = accounts.get(uid);
-    const photoJobsRequest = photoJobsStore ? photoJobsStore.get(uid) : null;
-    let value: SyncState;
-    let accountResult: StoredAccountState | undefined;
-    let photoJobsResult: StoredPhotoJobs | PendingMeal[] | undefined;
-    let accountLoaded = false;
-    let photoJobsLoaded = !photoJobsRequest;
-
-    const tryRun = () => {
-      if (!accountLoaded || !photoJobsLoaded) return;
-      try {
-        const base: StoredAccountState = accountResult ?? empty();
-        const photoState = hasPhotoJobs
-          ? readStoredPhotoJobs(photoJobsResult, base.photoEpoch)
-          : { jobs: [], orphaned: false };
-        const merged = toPublicSyncState(
-          base,
-          mergeJobs(base.jobs, photoState.jobs)
-        );
-        if (!change) {
-          if (photoState.orphaned) needsOrphanPurge = true;
-          value = merged;
-          return;
+  const state = await runSplitOutboxTransaction<SyncState>(
+    {
+      db,
+      uid,
+      storeNames,
+      mode: change ? "readwrite" : "readonly",
+      onAbort: (resolve) => {
+        if (needsPhotoUpgrade || needsOrphanPurge) {
+          resolve(empty());
+          return true;
         }
-        if (photoState.orphaned) {
-          needsOrphanPurge = true;
-          tx.abort();
-          return;
-        }
-        const next = change(structuredClone(merged));
-        if (!hasPhotoJobs && hasIsolatedJob(next.jobs)) {
-          needsPhotoUpgrade = true;
-          tx.abort();
-          return;
-        }
-        const split = splitJobs(next.jobs);
-        value = toPublicSyncState(
-          next,
-          mergeJobs(split.accountJobs, split.photoJobs)
-        );
-        writeSplitState(
-          accounts,
-          photoJobsStore,
-          uid,
-          next,
-          split,
-          photoState.epoch
-        );
-      } catch (error) {
-        abortWith(tx, error, reject);
+        return false;
+      },
+    },
+    ({ tx, photoState, current, setResult, commit }) => {
+      if (!change) {
+        if (photoState.orphaned) needsOrphanPurge = true;
+        setResult(current);
+        return;
       }
-    };
-
-    request.onsuccess = () => {
-      accountResult = request.result;
-      accountLoaded = true;
-      tryRun();
-    };
-    if (photoJobsRequest) {
-      photoJobsRequest.onsuccess = () => {
-        photoJobsResult = photoJobsRequest.result;
-        photoJobsLoaded = true;
-        tryRun();
-      };
+      if (photoState.orphaned) {
+        needsOrphanPurge = true;
+        tx.abort();
+        return;
+      }
+      const next = change(structuredClone(current));
+      if (!hasPhotoJobs && hasIsolatedJob(next.jobs)) {
+        needsPhotoUpgrade = true;
+        tx.abort();
+        return;
+      }
+      setResult(commit(next, next.jobs, photoState.epoch));
     }
-    tx.oncomplete = () => resolve(value);
-    tx.onerror = tx.onabort = () => {
-      if (needsPhotoUpgrade || needsOrphanPurge) resolve(empty());
-      else reject(storageError(tx, request));
-    };
-  });
+  );
   return { state, needsPhotoUpgrade, needsOrphanPurge };
 }
 
