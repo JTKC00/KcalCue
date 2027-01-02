@@ -4,3 +4,5 @@ pre-commit:
     eslint:
       glob: "*.{js,jsx,mjs,cjs,ts,tsx}"
       run: npx --no-install eslint --no-warn-ignored --max-warnings=0 {staged_files}
+    prettier:
+      run: npx --no-install prettier --check --ignore-unknown {staged_files}

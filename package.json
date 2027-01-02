@@ -29,7 +29,7 @@
     "catalog:sync:tfnd": "node scripts/sync-nutrition-catalog.mjs --source tfnd-tw",
     "catalog:sync:usda": "node scripts/sync-nutrition-catalog.mjs --source usda-fdc",
     "catalog:sync:off-hktw": "node scripts/sync-nutrition-catalog.mjs --source openfoodfacts-hktw",
-    "prepare": "node -e \"const fs=require('node:fs'),cp=require('node:child_process');const ci=(process.env.CI||'').toLowerCase();if((ci&&ci!=='false'&&ci!=='0')||!fs.existsSync('.git'))process.exit(0);const bin=process.platform==='win32'?'node_modules/.bin/lefthook.cmd':'node_modules/.bin/lefthook';if(!fs.existsSync(bin))process.exit(0);const r=cp.spawnSync(bin,['install'],{stdio:'inherit',shell:process.platform==='win32'});process.exit(r.status??1)\""
+    "prepare": "node -e \"const fs=require('node:fs'),cp=require('node:child_process');const ci=(process.env.CI||'').toLowerCase();if((ci&&ci!=='false'&&ci!=='0')||process.env.LEFTHOOK==='0'||!fs.existsSync('.git'))process.exit(0);const bin=process.platform==='win32'?'node_modules/.bin/lefthook.cmd':'node_modules/.bin/lefthook';if(!fs.existsSync(bin))process.exit(0);const r=cp.spawnSync(bin,['install'],{stdio:'inherit',shell:process.platform==='win32'});process.exit(r.status??1)\""
   },
   "dependencies": {
     "@google/genai": "2.24.0",
