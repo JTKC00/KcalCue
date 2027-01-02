@@ -1331,4 +1331,108 @@ describe("POST /api/nutrition/resolve", () => {
     expect(body.matches[3].includedInTotal).toBe(true);
     expect(body.matches[3].profile.id).toBe("usda-9001");
   });
+
+  it("admits authenticated nutrition requests while two unauthenticated uploads stall and rejects invalid Bearer tokens via the public pool", async () => {
+    const controllers = [new AbortController(), new AbortController()];
+    const pulls = [vi.fn(), vi.fn()];
+    const stalled = controllers.map((controller, index) =>
+      POST(
+        new Request("http://localhost/api/nutrition/resolve", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-forwarded-for": `198.51.100.${index + 1}`,
+          },
+          body: new ReadableStream<Uint8Array>(
+            { pull: pulls[index] },
+            { highWaterMark: 0 }
+          ),
+          signal: controller.signal,
+          duplex: "half",
+        } as RequestInit)
+      )
+    );
+    await vi.waitFor(() =>
+      expect(pulls.every((pull) => pull.mock.calls.length > 0)).toBe(true)
+    );
+
+    // A third unauthenticated request is rejected by the public admission cap.
+    const blockedPublic = await POST(
+      new Request("http://localhost/api/nutrition/resolve", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ foods: [] }),
+      })
+    );
+    expect(blockedPublic.status).toBe(429);
+    expect(blockedPublic.headers.get("Retry-After")).toBe("5");
+
+    // An authenticated request succeeds through the dedicated authenticated pool.
+    const authResponse = await POST(
+      new Request("http://localhost/api/nutrition/resolve", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          Authorization: "Bearer valid-token",
+        },
+        body: JSON.stringify({ foods: [] }),
+      })
+    );
+    expect(authResponse.status).toBe(200);
+    expect(await authResponse.json()).toEqual({
+      matches: [],
+      provider: "kcalcue-reference",
+    });
+
+    // An invalid Bearer request falls back to the saturated public pool and gets 429.
+    vi.mocked(authenticated).mockRejectedValueOnce(
+      new HttpError(401, "login_required")
+    );
+    const invalidBearer = await POST(
+      new Request("http://localhost/api/nutrition/resolve", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          Authorization: "Bearer invalid-token",
+        },
+        body: JSON.stringify({ foods: [] }),
+      })
+    );
+    expect(invalidBearer.status).toBe(429);
+    expect(invalidBearer.headers.get("Retry-After")).toBe("5");
+
+    controllers.forEach((controller) => controller.abort());
+    await Promise.all(stalled);
+  });
+
+  it("aborts stalled unauthenticated nutrition uploads with 408 within the short idle timeout and releases the slot", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const pull = vi.fn(() => new Promise<void>(() => {}));
+    const pending = POST(
+      new Request("http://localhost/api/nutrition/resolve", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: new ReadableStream<Uint8Array>({ pull }, { highWaterMark: 0 }),
+        duplex: "half",
+      } as RequestInit)
+    );
+    await vi.waitFor(() => expect(pull).toHaveBeenCalledOnce());
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    const response = await pending;
+    expect(response.status).toBe(408);
+    expect(await response.json()).toEqual({
+      error: { code: "network_timeout" },
+    });
+
+    // Slot was released cleanly.
+    const followUp = await POST(
+      new Request("http://localhost/api/nutrition/resolve", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ foods: [] }),
+      })
+    );
+    expect(followUp.status).toBe(200);
+  });
 });
