@@ -1060,6 +1060,31 @@ describe("OpenAIFoodVisionProvider structured response handling", () => {
         safeMessage: "Request contains an invalid parameter.",
       },
     });
+    expect(
+      (error as { diagnostic?: Record<string, unknown> }).diagnostic
+    ).not.toHaveProperty("providerErrorCode");
+  });
+
+  it("preserves the mapped FoodVisionError when diagnostic logging throws", async () => {
+    vi.mocked(console.error).mockImplementation(() => {
+      throw new Error("diagnostic sink failed");
+    });
+    responsesCreateMock.mockRejectedValueOnce(new MockAPIError(429));
+
+    await expect(
+      provider().analyzeImage({
+        data: rasterImages["image/jpeg"],
+        mimeType: "image/jpeg",
+      })
+    ).rejects.toMatchObject({
+      name: "FoodVisionError",
+      code: "rate_limited",
+      message: "OpenAI rate limit reached.",
+      diagnostic: {
+        stage: "openai_request",
+        httpStatus: 429,
+      },
+    });
   });
 
   it.each([
@@ -1088,8 +1113,11 @@ describe("OpenAIFoodVisionProvider structured response handling", () => {
 
   it.each([
     ["Incorrect API key provided", "invalid_key"],
+    ["Request is unauthorized", "invalid_key"],
+    ["Request is unauthenticated", "unknown"],
     ["The model `gpt-5.6-luna` does not exist", "model_unavailable"],
     ["Unsupported image MIME type", "image_rejected"],
+    ["Invalid image_url parameter", "image_rejected"],
   ])(
     "classifies OpenAI HTTP 400 from its message: %s",
     async (message, code) => {
