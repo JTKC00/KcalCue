@@ -55,6 +55,9 @@ import {
 } from "@/lib/meals/types";
 import { HttpError } from "@/lib/server/auth";
 import { GET, POST } from "./route";
+import { DELETE } from "./[id]/route";
+import { accountPath } from "@/lib/firebase/admin";
+import type { Firestore } from "firebase-admin/firestore";
 
 const meal = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -280,8 +283,12 @@ describe("POST /api/meals bounded input", () => {
     vi.mocked(commitMeal)
       .mockReset()
       .mockImplementation(async (_db, _userId, record) => ({
-        ...record,
-        updatedAt: "2026-09-26T00:00:00.000Z",
+        record: {
+          ...record,
+          updatedAt: "2026-09-26T00:00:00.000Z",
+        },
+        revision: "rev-next",
+        previousRevision: "rev-prev",
       }));
   });
 
@@ -1547,5 +1554,245 @@ describe("POST /api/meals bounded input", () => {
     expect(body.record.items[0].nutritionMatch.reasons[0]).toBe(
       PHOTO_GENERIC_MILK_CONFIRMATION_REASON
     );
+  });
+});
+
+function createMockTransactionDb(
+  uid: string,
+  initialDocs: Record<string, Record<string, unknown>>
+) {
+  const docs = new Map<string, Record<string, unknown>>(
+    Object.entries(initialDocs).map(([k, v]) => [k, structuredClone(v)])
+  );
+  const ops: Array<{ type: "get" | "set"; path: string }> = [];
+
+  const docRef = (path: string) => ({
+    path,
+    id: path.split("/").at(-1)!,
+    get: async () => {
+      ops.push({ type: "get", path });
+      const data = docs.get(path);
+      return {
+        exists: data !== undefined,
+        id: path.split("/").at(-1)!,
+        data: () => (data ? structuredClone(data) : undefined),
+      };
+    },
+    set: async (data: Record<string, unknown>, opts?: { merge?: boolean }) => {
+      ops.push({ type: "set", path });
+      const prev = opts?.merge ? (docs.get(path) ?? {}) : {};
+      docs.set(path, { ...prev, ...structuredClone(data) });
+    },
+  });
+
+  const db = {
+    doc: (path: string) => docRef(path),
+    collection: (colPath: string) => ({
+      doc: (id: string) => docRef(`${colPath}/${id}`),
+    }),
+    runTransaction: async <T>(
+      fn: (tx: {
+        get: (
+          ref: ReturnType<typeof docRef>
+        ) => ReturnType<ReturnType<typeof docRef>["get"]>;
+        set: (
+          ref: ReturnType<typeof docRef>,
+          data: Record<string, unknown>,
+          opts?: { merge?: boolean }
+        ) => void;
+      }) => Promise<T>
+    ) => {
+      let wrote = false;
+      const writes: Array<() => Promise<void>> = [];
+      const tx = {
+        get: (ref: ReturnType<typeof docRef>) => {
+          if (wrote)
+            throw new Error(
+              "Firestore transactions require all reads before writes"
+            );
+          return ref.get();
+        },
+        set: (
+          ref: ReturnType<typeof docRef>,
+          data: Record<string, unknown>,
+          opts?: { merge?: boolean }
+        ) => {
+          wrote = true;
+          writes.push(() => ref.set(data, opts));
+        },
+      };
+      const result = await fn(tx);
+      for (const write of writes) await write();
+      return result;
+    },
+  } as unknown as Firestore;
+
+  return {
+    db,
+    ops,
+    accountRevision: () =>
+      docs.get(accountPath(uid))?.revision as string | undefined,
+  };
+}
+
+describe("POST /api/meals and DELETE /api/meals/[id] revision responses", () => {
+  beforeEach(() => {
+    authorize
+      .mockReset()
+      .mockResolvedValue({ db: {}, user: { id: "qa-user" } });
+    vi.mocked(getNutritionApiKey).mockReset().mockReturnValue(null);
+    vi.mocked(claimMealLookupAttempt)
+      .mockReset()
+      .mockResolvedValue({ state: "claimed", token: "test-token" });
+    vi.mocked(releaseMealLookupAttempt).mockReset().mockResolvedValue(true);
+    vi.mocked(previousMeal).mockReset().mockResolvedValue(undefined);
+    vi.mocked(commitMeal).mockReset();
+  });
+
+  it("returns revision and previousRevision from POST /api/meals on mutating writes", async () => {
+    vi.mocked(commitMeal).mockImplementation(async (_db, _uid, record) => ({
+      record: { ...record, updatedAt: "2026-09-26T00:00:00.000Z" },
+      revision: "rev-2",
+      previousRevision: "rev-1",
+    }));
+
+    const response = await POST(jsonRequest(JSON.stringify(meal)));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.record).toMatchObject({ id: meal.id, version: 1 });
+    expect(body.revision).toBe("rev-2");
+    expect(body.previousRevision).toBe("rev-1");
+  });
+
+  it("omits previousRevision from POST /api/meals on preflight and transaction idempotent retries", async () => {
+    const existingRecord = {
+      ...meal,
+      userId: "qa-user",
+      version: 1,
+      schemaVersion: CURRENT_MEAL_SCHEMA_VERSION,
+      photoRef: null,
+      journalNote: null,
+      originalItems: meal.items,
+      updatedAt: "2026-09-26T00:00:00.000Z",
+    } as unknown as MealRecord;
+
+    // Preflight idempotent retry
+    vi.mocked(previousMeal).mockResolvedValueOnce({
+      deleted: false,
+      version: 1,
+      mutationId: meal.mutationId,
+      record: existingRecord,
+    });
+    const preflightRes = await POST(jsonRequest(JSON.stringify(meal)));
+    const preflightBody = await preflightRes.json();
+    expect(preflightRes.status).toBe(200);
+    expect(preflightBody.record).toEqual(existingRecord);
+    expect(preflightBody).not.toHaveProperty("previousRevision");
+
+    // Transaction-level idempotent retry
+    vi.mocked(previousMeal).mockResolvedValueOnce(undefined);
+    vi.mocked(commitMeal).mockResolvedValueOnce({
+      record: existingRecord,
+      revision: "rev-1",
+    });
+    const txRes = await POST(jsonRequest(JSON.stringify(meal)));
+    const txBody = await txRes.json();
+    expect(txRes.status).toBe(200);
+    expect(txBody.record).toEqual(existingRecord);
+    expect(txBody.revision).toBe("rev-1");
+    expect(txBody).not.toHaveProperty("previousRevision");
+  });
+
+  it("returns revision and previousRevision from DELETE /api/meals/[id] on mutating delete and omits previousRevision on idempotent tombstone retry", async () => {
+    const uid = "qa-user";
+    const mealDocPath = `${accountPath(uid)}/meals/${meal.id}`;
+    const deleteMutationId = "33333333-3333-4333-8333-333333333333";
+    const store = createMockTransactionDb(uid, {
+      [accountPath(uid)]: { revision: "rev-1" },
+      [mealDocPath]: {
+        deleted: false,
+        version: 1,
+        mutationId: meal.mutationId,
+        record: {
+          ...meal,
+          userId: uid,
+          version: 1,
+          schemaVersion: CURRENT_MEAL_SCHEMA_VERSION,
+          photoRef: null,
+          journalNote: null,
+          originalItems: meal.items,
+          updatedAt: "2026-09-26T00:00:00.000Z",
+        },
+      },
+    });
+    authorize.mockResolvedValue({ db: store.db, user: { id: uid } });
+
+    const firstRes = await DELETE(
+      new Request(
+        `http://localhost/api/meals/${meal.id}?version=1&mutationId=${deleteMutationId}`,
+        { method: "DELETE" }
+      ),
+      { params: Promise.resolve({ id: meal.id }) }
+    );
+    const firstBody = await firstRes.json();
+    expect(firstRes.status).toBe(200);
+    expect(firstBody.ok).toBe(true);
+    expect(firstBody.previousRevision).toBe("rev-1");
+    expect(typeof firstBody.revision).toBe("string");
+    expect(firstBody.revision).not.toBe("rev-1");
+    expect(store.accountRevision()).toBe(firstBody.revision);
+
+    // Verify accountPath was read before any writes in the transaction
+    const firstSetIdx = store.ops.findIndex((op) => op.type === "set");
+    const accountGetIdx = store.ops.findIndex(
+      (op) => op.type === "get" && op.path === accountPath(uid)
+    );
+    expect(accountGetIdx).toBeGreaterThanOrEqual(0);
+    expect(accountGetIdx).toBeLessThan(firstSetIdx);
+
+    // Idempotent retry on existing tombstone does not rotate revision and omits previousRevision
+    const retryRes = await DELETE(
+      new Request(
+        `http://localhost/api/meals/${meal.id}?version=1&mutationId=${deleteMutationId}`,
+        { method: "DELETE" }
+      ),
+      { params: Promise.resolve({ id: meal.id }) }
+    );
+    const retryBody = await retryRes.json();
+    expect(retryRes.status).toBe(200);
+    expect(retryBody).toEqual({ ok: true, revision: firstBody.revision });
+    expect(retryBody).not.toHaveProperty("previousRevision");
+    expect(store.accountRevision()).toBe(firstBody.revision);
+  });
+
+  it("commitMeal transaction captures empty previousRevision when absent and omits previousRevision on idempotent retry", async () => {
+    const actualMeals = await vi.importActual<
+      typeof import("@/lib/firebase/meals")
+    >("@/lib/firebase/meals");
+    const uid = "qa-user";
+    const store = createMockTransactionDb(uid, {});
+
+    const candidate = {
+      ...meal,
+      userId: uid,
+      version: 1,
+      originalItems: meal.items,
+      analysis: null,
+      analysisProvenance: null,
+      journalNote: null,
+    } as unknown as Omit<MealRecord, "updatedAt">;
+
+    const first = await actualMeals.commitMeal(store.db, uid, candidate, 0);
+    expect(first.previousRevision).toBe("empty");
+    expect(typeof first.revision).toBe("string");
+    expect(first.revision).not.toBe("empty");
+    expect(store.accountRevision()).toBe(first.revision);
+
+    const retry = await actualMeals.commitMeal(store.db, uid, candidate, 0);
+    expect(retry.record).toEqual(first.record);
+    expect(retry.revision).toBe(first.revision);
+    expect(retry).not.toHaveProperty("previousRevision");
+    expect(store.accountRevision()).toBe(first.revision);
   });
 });

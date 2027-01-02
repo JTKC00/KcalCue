@@ -54,12 +54,16 @@ beforeEach(() => {
   fixture.previous.mockReset().mockResolvedValue(undefined);
   fixture.nutritionKey.mockReset().mockReturnValue(undefined);
   fixture.commit.mockReset().mockImplementation(async (_db, _uid, record) => ({
-    ...record,
-    schemaVersion: CURRENT_MEAL_SCHEMA_VERSION,
-    photoRef: record.photoRef ?? null,
-    journalNote: record.journalNote ?? null,
-    createdAt: "2026-09-26T10:00:00.000Z",
-    updatedAt: "2026-09-26T10:00:00.000Z",
+    record: {
+      ...record,
+      schemaVersion: CURRENT_MEAL_SCHEMA_VERSION,
+      photoRef: record.photoRef ?? null,
+      journalNote: record.journalNote ?? null,
+      createdAt: "2026-09-26T10:00:00.000Z",
+      updatedAt: "2026-09-26T10:00:00.000Z",
+    },
+    revision: "rev-next",
+    previousRevision: "rev-prev",
   }));
 });
 

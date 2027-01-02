@@ -291,6 +291,15 @@ export async function previousMeal(db: Firestore, uid: string, id: string) {
       }
     | undefined;
 }
+export type CommitMealResult = {
+  record: MealRecord;
+  revision: string;
+  previousRevision?: string;
+};
+export type DeleteMealResult = {
+  revision: string;
+  previousRevision?: string;
+};
 // The version comparison and write run in one transaction. An uncertain retry
 // is acknowledged by mutation ID; tombstones prevent deleted meals resurfacing.
 export async function commitMeal(
@@ -299,16 +308,26 @@ export async function commitMeal(
   record: Omit<MealRecord, "updatedAt">,
   expected: number,
   photoAction?: PhotoAction
-) {
+): Promise<CommitMealResult> {
   // Release gate: this accepts only a previously staged server-owned asset.
   // There is deliberately no upload route or storage writer in this slice;
   // never enable uploads before durable object cleanup is operational.
   const ref = mealCollection(db, uid).doc(record.id);
-  return db.runTransaction(async (tx) => {
-    const previous = (await tx.get(ref)).data();
+  const accountRef = db.doc(accountPath(uid));
+  return db.runTransaction(async (tx): Promise<CommitMealResult> => {
+    const [mealSnap, accountSnap] = await Promise.all([
+      tx.get(ref),
+      tx.get(accountRef),
+    ]);
+    const previous = mealSnap.data();
+    const currentRevision =
+      (accountSnap.data()?.revision as string | undefined) ?? "empty";
     if (previous?.deleted) throw new HttpError(409, "conflict");
     if (previous?.mutationId === record.mutationId)
-      return previous.record as MealRecord;
+      return {
+        record: previous.record as MealRecord,
+        revision: currentRevision,
+      };
     assertWritableMealSchema(previous?.record);
     if ((previous?.version ?? 0) !== expected)
       throw new HttpError(409, "conflict");
@@ -416,12 +435,9 @@ export async function commitMeal(
         })
       )
     );
-    tx.set(
-      db.doc(accountPath(uid)),
-      { revision: crypto.randomUUID() },
-      { merge: true }
-    );
-    return saved;
+    const revision = crypto.randomUUID();
+    tx.set(accountRef, { revision }, { merge: true });
+    return { record: saved, revision, previousRevision: currentRevision };
   });
 }
 export async function deleteMeal(
@@ -430,10 +446,17 @@ export async function deleteMeal(
   id: string,
   expected: number,
   mutationId: string
-) {
+): Promise<DeleteMealResult> {
   const ref = mealCollection(db, uid).doc(id);
-  await db.runTransaction(async (tx) => {
-    const previous = (await tx.get(ref)).data();
+  const accountRef = db.doc(accountPath(uid));
+  return db.runTransaction(async (tx): Promise<DeleteMealResult> => {
+    const [mealSnap, accountSnap] = await Promise.all([
+      tx.get(ref),
+      tx.get(accountRef),
+    ]);
+    const previous = mealSnap.data();
+    const currentRevision =
+      (accountSnap.data()?.revision as string | undefined) ?? "empty";
     if (previous?.deleted) {
       // Another tab may have deleted the same version with a different
       // mutation ID. The requested end state is already durable; acknowledge
@@ -443,7 +466,7 @@ export async function deleteMeal(
         previous.mutationId === mutationId ||
         previous.version === expected + 1
       )
-        return;
+        return { revision: currentRevision };
       throw new HttpError(409, "conflict");
     }
     // A version-zero DELETE must not create a tombstone for an ID that was
@@ -470,10 +493,8 @@ export async function deleteMeal(
         updatedAt: Timestamp.now(),
       });
     tx.set(ref, { deleted: true, version: expected + 1, mutationId });
-    tx.set(
-      db.doc(accountPath(uid)),
-      { revision: crypto.randomUUID() },
-      { merge: true }
-    );
+    const revision = crypto.randomUUID();
+    tx.set(accountRef, { revision }, { merge: true });
+    return { revision, previousRevision: currentRevision };
   });
 }

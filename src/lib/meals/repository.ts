@@ -772,17 +772,30 @@ export class MealRepository {
         }
 
         try {
-          const saved = await this.send(job, uid);
+          const sent = await this.send(job, uid);
           const acknowledge = (
             state: Awaited<ReturnType<typeof changeSyncState>>
-          ) => ({
-            ...state,
-            remote: [
-              ...state.remote.filter((record) => record.id !== job.record.id),
-              ...(saved ? [saved] : []),
-            ],
-            jobs: state.jobs.filter((pending) => pending.id !== job.id),
-          });
+          ) => {
+            const nextRevision =
+              typeof state.revision === "string" &&
+              state.revision.length > 0 &&
+              state.revision !== "empty" &&
+              sent.previousRevision === state.revision &&
+              typeof sent.revision === "string" &&
+              sent.revision.length > 0 &&
+              sent.revision !== "empty"
+                ? sent.revision
+                : state.revision;
+            return {
+              ...state,
+              remote: [
+                ...state.remote.filter((record) => record.id !== job.record.id),
+                ...(sent.record ? [sent.record] : []),
+              ],
+              ...(nextRevision !== undefined ? { revision: nextRevision } : {}),
+              jobs: state.jobs.filter((pending) => pending.id !== job.id),
+            };
+          };
           if (job.photoUpload)
             await changeSyncStateAndClearPhotos(uid, acknowledge, [
               job.photoUpload.uploadId,
@@ -825,16 +838,28 @@ export class MealRepository {
   private async send(
     job: PendingMeal,
     uid: string
-  ): Promise<MealRecord | null> {
+  ): Promise<{
+    record: MealRecord | null;
+    revision?: string;
+    previousRevision?: string;
+  }> {
     if (job.kind === "delete") {
-      await result(
+      const body = await result(
         await authorizedFetch(
           `/api/meals/${job.record.id}?version=${job.expectedVersion}&mutationId=${job.id}`,
           { method: "DELETE" },
           uid
         )
       );
-      return null;
+      return {
+        record: null,
+        revision:
+          typeof body?.revision === "string" ? body.revision : undefined,
+        previousRevision:
+          typeof body?.previousRevision === "string"
+            ? body.previousRevision
+            : undefined,
+      };
     }
     if (job.photoUpload && job.photoUpload.status !== "staged")
       throw new RepositoryError("photo_upload_pending", 409);
@@ -843,26 +868,32 @@ export class MealRepository {
       : job.removePhoto
         ? { kind: "remove" as const }
         : undefined;
-    return (
-      await result(
-        await authorizedFetch(
-          "/api/meals",
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              ...job.record,
-              calorieInput: undefined,
-              schemaVersion: undefined,
-              createdAt: undefined,
-              version: job.expectedVersion,
-              mutationId: job.id,
-              ...(photoAction ? { photoAction } : {}),
-            }),
-          },
-          uid
-        )
+    const body = await result(
+      await authorizedFetch(
+        "/api/meals",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...job.record,
+            calorieInput: undefined,
+            schemaVersion: undefined,
+            createdAt: undefined,
+            version: job.expectedVersion,
+            mutationId: job.id,
+            ...(photoAction ? { photoAction } : {}),
+          }),
+        },
+        uid
       )
-    ).record;
+    );
+    return {
+      record: body.record as MealRecord,
+      revision: typeof body?.revision === "string" ? body.revision : undefined,
+      previousRevision:
+        typeof body?.previousRevision === "string"
+          ? body.previousRevision
+          : undefined,
+    };
   }
 }

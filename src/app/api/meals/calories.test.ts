@@ -61,8 +61,12 @@ beforeEach(() => {
     .mockResolvedValue({ db: {}, user: { id: "verified-user" } });
   fixture.previous.mockReset().mockResolvedValue(undefined);
   fixture.commit.mockReset().mockImplementation(async (_db, _uid, record) => ({
-    ...record,
-    schemaVersion: 2,
+    record: {
+      ...record,
+      schemaVersion: 2,
+    },
+    revision: "rev-next",
+    previousRevision: "rev-prev",
   }));
 });
 
