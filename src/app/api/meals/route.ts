@@ -334,7 +334,9 @@ export async function POST(request: Request) {
       return false;
     });
     if (itemsNeedCatalog || analysisNeedsCatalog) {
-      catalogIndex = await loadFirestoreNutritionCatalogIndex(db);
+      catalogIndex = await loadFirestoreNutritionCatalogIndex(db, {
+        awaitRefreshOnExpiry: true,
+      });
     }
 
     const resolveWithCatalog = (food: Parameters<typeof local.resolve>[0]) => {

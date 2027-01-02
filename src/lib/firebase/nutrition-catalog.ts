@@ -214,6 +214,8 @@ interface CatalogCacheState {
   shardsBySource: Map<string, FirestoreCatalogShard[]>;
   expiresAt: number;
   inflight: Promise<CatalogIndex> | null;
+  inflightForceFull: boolean;
+  pendingForceRefresh: Promise<CatalogIndex> | null;
 }
 
 const cacheByDb = new WeakMap<Firestore, CatalogCacheState>();
@@ -374,10 +376,13 @@ function startCatalogRefresh(
   state: CatalogCacheState,
   ttlMs: number,
   timeoutMs: number,
-  now: number
+  now: number,
+  forceFull: boolean
 ): Promise<CatalogIndex> {
+  const skipMetadataCheck = forceFull || state.shardsBySource.size === 0;
   let settled = false;
-  const loadPromise = (async () => {
+  let loadPromise: Promise<CatalogIndex> | null = null;
+  loadPromise = (async () => {
     let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
     try {
       // Yield a microtask so `state.inflight = loadPromise` always runs before `finally`
@@ -390,6 +395,7 @@ function startCatalogRefresh(
 
       const fetchSnapshotWithTimeout = async () => {
         if (
+          !skipMetadataCheck &&
           state.shardsBySource.size > 0 &&
           typeof activeQuery.select === "function"
         ) {
@@ -535,12 +541,16 @@ function startCatalogRefresh(
     } finally {
       if (timeoutHandle !== null) clearTimeout(timeoutHandle);
       settled = true;
-      state.inflight = null;
+      if (state.inflight === loadPromise) {
+        state.inflight = null;
+        state.inflightForceFull = false;
+      }
     }
   })();
 
   if (!settled) {
     state.inflight = loadPromise;
+    state.inflightForceFull = skipMetadataCheck;
   }
   return loadPromise;
 }
@@ -551,6 +561,7 @@ export async function loadFirestoreNutritionCatalogIndex(
     ttlMs?: number;
     now?: number;
     forceRefresh?: boolean;
+    awaitRefreshOnExpiry?: boolean;
     timeoutMs?: number;
   }
 ): Promise<CatalogIndex> {
@@ -559,22 +570,30 @@ export async function loadFirestoreNutritionCatalogIndex(
   const ttlMs = options?.ttlMs ?? DEFAULT_CATALOG_CACHE_TTL_MS;
   const timeoutMs = options?.timeoutMs ?? DEFAULT_CATALOG_LOAD_TIMEOUT_MS;
   const now = options?.now ?? Date.now();
+  const forceRefresh = Boolean(options?.forceRefresh);
+  const awaitRefreshOnExpiry = Boolean(options?.awaitRefreshOnExpiry);
   const existing = cacheByDb.get(db);
 
-  if (!options?.forceRefresh && existing && existing.expiresAt > now) {
+  if (!forceRefresh && existing && existing.expiresAt > now) {
     return existing.index;
   }
 
   // Stale-while-revalidate: serve warm cached index immediately while running at most one
-  // deduplicated background refresh.
-  if (!options?.forceRefresh && existing && existing.index.entryCount > 0) {
-    if (!existing.inflight) {
+  // deduplicated background refresh (unless caller requires awaiting expiry refresh).
+  if (
+    !forceRefresh &&
+    !awaitRefreshOnExpiry &&
+    existing &&
+    existing.index.entryCount > 0
+  ) {
+    if (!existing.inflight && !existing.pendingForceRefresh) {
       const backgroundRefresh = startCatalogRefresh(
         db,
         existing,
         ttlMs,
         timeoutMs,
-        now
+        now,
+        false
       );
       void backgroundRefresh.catch(() => {
         // Errors are already logged and handled inside startCatalogRefresh.
@@ -583,8 +602,35 @@ export async function loadFirestoreNutritionCatalogIndex(
     return existing.index;
   }
 
+  if (existing?.pendingForceRefresh) {
+    return existing.pendingForceRefresh;
+  }
+
   if (existing?.inflight) {
-    return existing.inflight;
+    if (!forceRefresh || existing.inflightForceFull) {
+      return existing.inflight;
+    }
+    // A metadata-first refresh is already running; chain one deduplicated full
+    // reload once it settles so metadata-only results cannot satisfy forceRefresh
+    // and the older refresh cannot overwrite the newer forced reload.
+    const previousInflight = existing.inflight;
+    const chainedForce = (async () => {
+      try {
+        await previousInflight;
+      } catch {
+        // Errors are already logged and handled inside startCatalogRefresh.
+      }
+      if (existing.inflight && existing.inflightForceFull) {
+        return existing.inflight;
+      }
+      return startCatalogRefresh(db, existing, ttlMs, timeoutMs, now, true);
+    })().finally(() => {
+      if (existing.pendingForceRefresh === chainedForce) {
+        existing.pendingForceRefresh = null;
+      }
+    });
+    existing.pendingForceRefresh = chainedForce;
+    return chainedForce;
   }
 
   const state: CatalogCacheState = existing ?? {
@@ -592,8 +638,10 @@ export async function loadFirestoreNutritionCatalogIndex(
     shardsBySource: new Map(),
     expiresAt: 0,
     inflight: null,
+    inflightForceFull: false,
+    pendingForceRefresh: null,
   };
   cacheByDb.set(db, state);
 
-  return startCatalogRefresh(db, state, ttlMs, timeoutMs, now);
+  return startCatalogRefresh(db, state, ttlMs, timeoutMs, now, forceRefresh);
 }

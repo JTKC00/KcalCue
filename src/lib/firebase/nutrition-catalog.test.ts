@@ -315,6 +315,7 @@ describe("loadFirestoreNutritionCatalogIndex", () => {
     expect(forcedIndex).not.toBe(coldA);
     expect(forcedIndex.entryCount).toBe(2);
     expect(forcedIndex.regionalMap.has("強制更新菜式二")).toBe(true);
+    expect(mock.getCounts()).toEqual({ fullGetCount: 2, metaGetCount: 0 });
   });
 
   it("skips full fetch, gunzip, and buildCatalogIndexAsync when shard metadata is unchanged, and reloads when syncedAt or shardCount changes", async () => {
@@ -368,7 +369,7 @@ describe("loadFirestoreNutritionCatalogIndex", () => {
     mock.setDocs([v2Doc]);
     const refreshedBySyncedAt = await loadFirestoreNutritionCatalogIndex(
       mock.db,
-      { ttlMs: 1000, now: 4000, forceRefresh: true }
+      { ttlMs: 1000, now: 4000, awaitRefreshOnExpiry: true }
     );
     expect(refreshedBySyncedAt.entryCount).toBe(2);
     expect(mock.getCounts()).toEqual({ fullGetCount: 2, metaGetCount: 2 });
@@ -394,7 +395,7 @@ describe("loadFirestoreNutritionCatalogIndex", () => {
     mock.setDocs([v2Shard0, v2Shard1]);
     const refreshedByShardCount = await loadFirestoreNutritionCatalogIndex(
       mock.db,
-      { ttlMs: 1000, now: 6000, forceRefresh: true }
+      { ttlMs: 1000, now: 6000, awaitRefreshOnExpiry: true }
     );
     expect(refreshedByShardCount.entryCount).toBe(3);
     expect(mock.getCounts()).toEqual({ fullGetCount: 3, metaGetCount: 3 });
